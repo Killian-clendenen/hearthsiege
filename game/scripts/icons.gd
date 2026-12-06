@@ -86,8 +86,11 @@ func _make(entry: Array) -> Node3D:
 			g.material_override = _mat(Color(0.3, 0.6, 1.0) if id == "ring" else Color(0.9, 0.15, 0.25), 1.2, 0.2, 0.1)
 			g.position = Vector3(0, 0.42, 0.1) if id == "ring" else Vector3(0, -0.62, 0.1)
 			root.add_child(g)
+		elif _extra_item(id, root):
+			pass
 		elif id.begins_with("potion"):
-			var col := Color(0.95, 0.15, 0.15) if id == "potion_health" else Color(0.2, 0.45, 1.0)
+			var col: Color = {"potion_health": Color(0.95, 0.15, 0.15), "potion_mana": Color(0.2, 0.45, 1.0), "potion_greater": Color(0.6, 0.02, 0.1),
+				"potion_mending": Color(0.25, 0.9, 0.35), "potion_clarity": Color(0.7, 0.85, 1.0)}.get(id, Color(0.9, 0.5, 0.2))
 			var body := MeshInstance3D.new()
 			var bs := SphereMesh.new()
 			bs.radius = 0.5
@@ -172,6 +175,120 @@ func _make(entry: Array) -> Node3D:
 			"stone":
 				root.add_child(Assets.model("hex", "resource_stone"))
 	return root
+
+func _prim(root: Node3D, mesh: Mesh, col: Color, pos := Vector3.ZERO, rot := Vector3.ZERO, sc := Vector3.ONE, em := 0.0) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.material_override = _mat(col, em, 0.0, 0.6)
+	m.position = pos
+	m.rotation = rot
+	m.scale = sc
+	root.add_child(m)
+	return m
+
+func _sph(r: float, segs := 16) -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = segs
+	s.rings = max(segs / 2, 3)
+	return s
+
+func _cyl(r_top: float, r_bot: float, h: float) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = r_top
+	c.bottom_radius = r_bot
+	c.height = h
+	return c
+
+func _bowl(root: Node3D, soup: Color) -> void:
+	_prim(root, _cyl(0.6, 0.38, 0.45), Color(0.55, 0.36, 0.2))
+	_prim(root, _cyl(0.55, 0.55, 0.04), soup, Vector3(0, 0.22, 0))
+	root.rotation.x = 0.5
+
+## Icons for the v0.2 hunting, foraging, cooking and tool items. Returns true if handled.
+func _extra_item(id: String, root: Node3D) -> bool:
+	var models := {"herb": ["nature", "plant_curl", 0.4], "mushroom": ["nature", "mushrooms", 1.6], "apple": ["crops", "apple", 1.0],
+		"carrot": ["crops", "carrot", 0.5], "turnip": ["crops", "turnip", 0.5], "pumpkin": ["crops", "pumpkin", 0.7], "wheat": ["crops", "wheat", 1.6],
+		"hardwood": ["nature", "wood_log", 0.5], "seeds": ["hex", "sack", 2.0], "hunters_feast": ["dungeon", "plate_food_A", 2.0],
+		"moonpetal": ["nature", "flowers", 0.5], "berries": ["nature", "bush_berries", 0.9]}
+	if models.has(id):
+		var m := Assets.model(models[id][0], models[id][1])
+		m.scale = Vector3.ONE * float(models[id][2])
+		m.rotation.y = 0.6
+		root.add_child(m)
+		if id == "moonpetal":
+			for mi in m.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).material_override = _mat(Color(0.6, 0.75, 1.0), 1.5)
+		if id == "herb":
+			for mi in m.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).material_override = _mat(Color(0.35, 0.75, 0.38))
+		return true
+	match id:
+		"raw_meat", "roast_meat":
+			var col := Color(0.75, 0.2, 0.2) if id == "raw_meat" else Color(0.5, 0.28, 0.12)
+			_prim(root, _sph(0.5), col, Vector3.ZERO, Vector3.ZERO, Vector3(1.2, 0.8, 0.9))
+			_prim(root, _cyl(0.08, 0.08, 0.8), Color(0.95, 0.92, 0.85), Vector3(0.6, 0.2, 0), Vector3(0, 0, -1.2))
+			_prim(root, _sph(0.13), Color(0.95, 0.92, 0.85), Vector3(0.95, 0.38, 0))
+		"hide":
+			var b := BoxMesh.new()
+			b.size = Vector3(1.4, 0.06, 1.0)
+			_prim(root, b, Color(0.55, 0.36, 0.2), Vector3.ZERO, Vector3(0.9, 0.3, 0.1))
+			var b2 := BoxMesh.new()
+			b2.size = Vector3(1.0, 0.07, 0.6)
+			_prim(root, b2, Color(0.45, 0.28, 0.15), Vector3(0, 0.1, 0.05), Vector3(0.9, 0.3, 0.1))
+		"bone":
+			_prim(root, _cyl(0.1, 0.1, 1.3), Color(0.93, 0.9, 0.82), Vector3.ZERO, Vector3(0, 0, 0.8))
+			for e in [-1.0, 1.0]:
+				for o in [-0.1, 0.1]:
+					_prim(root, _sph(0.16), Color(0.93, 0.9, 0.82), Vector3(sin(0.8) * -0.65 * e + o, cos(0.8) * 0.65 * e, 0))
+		"feather":
+			_prim(root, _sph(0.5), Color(0.92, 0.9, 0.86), Vector3.ZERO, Vector3(0, 0, 0.7), Vector3(0.35, 1.4, 0.06))
+			_prim(root, _cyl(0.03, 0.03, 1.6), Color(0.7, 0.65, 0.55), Vector3.ZERO, Vector3(0, 0, 0.7))
+		"gem":
+			_prim(root, _sph(0.5, 6), Color(0.3, 0.9, 0.6), Vector3.ZERO, Vector3(0.3, 0.4, 0), Vector3(1, 1.3, 1), 1.0)
+		"bolts":
+			for i in 3:
+				var a := Assets.model("weapons", "arrow")
+				a.rotation = Vector3(0, 0, deg_to_rad(-30 - i * 15))
+				a.position = Vector3(i * 0.15, i * 0.1, 0)
+				root.add_child(a)
+		"bone_hatchet", "bone_pick":
+			_prim(root, _cyl(0.06, 0.06, 1.6), Color(0.55, 0.38, 0.22), Vector3.ZERO, Vector3(0, 0, -0.6))
+			var hd := BoxMesh.new()
+			hd.size = Vector3(0.7, 0.35, 0.12) if id == "bone_hatchet" else Vector3(1.1, 0.16, 0.14)
+			_prim(root, hd, Color(0.93, 0.9, 0.82), Vector3(0.42, 0.62, 0), Vector3(0, 0, -0.6))
+		"hunter_leathers":
+			var r := Assets.inst("res://assets/chars/Rogue_Hooded.glb")
+			_only_meshes(r, ["Rogue_Body"])
+			r.rotation.y = 0.4
+			root.add_child(r)
+			for mi in r.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).material_overlay = _mat(Color(0.5, 0.32, 0.15, 0.35))
+		"bone_helm":
+			var k := Assets.inst("res://assets/chars/Knight.glb")
+			_only_meshes(k, ["Knight_Helmet"])
+			k.rotation.y = 0.5
+			root.add_child(k)
+			for mi in k.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).material_override = _mat(Color(0.9, 0.86, 0.76))
+		"hearty_stew":
+			_bowl(root, Color(0.55, 0.3, 0.12))
+		"mushroom_soup":
+			_bowl(root, Color(0.8, 0.7, 0.5))
+		"herbal_tea":
+			_prim(root, _cyl(0.4, 0.33, 0.7), Color(0.85, 0.85, 0.8))
+			_prim(root, _cyl(0.36, 0.36, 0.04), Color(0.45, 0.65, 0.25), Vector3(0, 0.34, 0))
+			root.rotation.x = 0.35
+		"berry_tart":
+			_prim(root, _cyl(0.7, 0.6, 0.25), Color(0.85, 0.62, 0.32))
+			for i in 7:
+				var a := i * TAU / 7.0
+				_prim(root, _sph(0.14), Color(0.45, 0.1, 0.4), Vector3(cos(a) * 0.38, 0.17, sin(a) * 0.38))
+			root.rotation.x = 0.6
+		_:
+			return false
+	return true
 
 func _aabb(n: Node3D) -> AABB:
 	var out := AABB()

@@ -6,11 +6,13 @@ extends CharacterBody3D
 
 signal died(actor: Actor)
 
-enum Team { PARTY, ENEMY, NEUTRAL }
+enum Team { PARTY, ENEMY, NEUTRAL, WILD }
 
 const GRAVITY := 22.0
+const JUMP_V := 7.4            # ~1.25 m hop
+const STEP_H := 0.55           # automatic step-up height
 
-var kind := "enemy"            # player / companion / enemy / npc
+var kind := "enemy"            # player / companion / enemy / npc / animal
 var display_name := ""
 var team := Team.ENEMY
 var model: Node3D
@@ -87,6 +89,25 @@ var slot_index := 0
 var spell_cd := {}
 var boss_phase := 0
 var leader: Actor = null
+# territory (enemies and animals stay near their spawner)
+var territory := Vector3.INF
+var territory_r := 30.0
+var spawner_id := ""
+# wildlife
+var flee_range := 12.0
+var flee_t := 0.0
+var flee_from := Vector3.ZERO
+var flying := false
+var fly_t := 0.0
+# special traits
+var regen_unless_fire := 0.0   # trolls: hp/s regenerated unless burned recently
+var burn_t := 0.0
+var single_anim := false       # morph-animated models with only a run cycle
+# jumping / stepping
+var jump_req := 0.0
+var air_t := 0.0
+var auto_jump_cd := 0.0
+var last_floor_t := 0.0
 
 # visuals
 var attach_r: BoneAttachment3D
@@ -171,6 +192,8 @@ func _resolve_anims() -> void:
 		"lie": ["Lie_Idle", "Lie_Pose"],
 		"block": ["Blocking", "Block"],
 		"eat": ["Eating"],
+		"jump": ["Jump_Full_Short", "Jump_Start", "Jump", "Gallop_Jump", "Jump_Idle"],
+		"fly": ["Jump", "Walk"],
 	}
 	for k in table:
 		anims[k] = _find_anim(table[k])
@@ -187,6 +210,32 @@ func play(logical: String, blend: float = 0.15, speed: float = 1.0, restart: boo
 	if anim == null:
 		return 0.0
 	var n: String = anims.get(logical, "")
+	if single_anim:
+		var only: String = anim.get_animation_list()[0]
+		if logical in ["idle", "combat_idle", "dormant", "talk", "eat"]:
+			anim.play(only, blend)
+			anim.speed_scale = 0.0
+			cur_anim = only
+			return 0.0
+		if logical == "death" or logical == "death2":
+			anim.speed_scale = 0.0
+			if model:
+				var tw := create_tween()
+				tw.tween_property(model, "rotation:z", PI * 0.5, 0.6)
+			return 0.8
+		if logical.begins_with("attack") or logical == "hit" or logical == "hit2":
+			if model:
+				var tw := create_tween()
+				tw.tween_property(model, "rotation:x", -0.35, 0.18)
+				tw.tween_property(model, "rotation:x", 0.0, 0.3)
+			anim.play(only, blend)
+			anim.speed_scale = 1.6
+			cur_anim = only
+			return 0.9
+		anim.play(only, blend)
+		anim.speed_scale = speed
+		cur_anim = only
+		return anim.get_animation(only).length / max(speed, 0.01)
 	if n == "":
 		return 0.0
 	if n == cur_anim and not restart and anim.is_playing():
@@ -210,10 +259,14 @@ func _ready() -> void:
 		add_to_group("enemies")
 	elif team == Team.PARTY:
 		add_to_group("party")
-	collision_layer = 2 if team == Team.PARTY else (4 if team == Team.ENEMY else 2)
-	collision_mask = 1 | 2 | 4 | 16
+	elif team == Team.WILD:
+		add_to_group("wild")
+	collision_layer = 2 if team == Team.PARTY else (4 if team == Team.ENEMY or team == Team.WILD else 2)
+	collision_mask = 1 | 2 | 4 | 16 | 64
 	if kind == "npc":
-		collision_mask = 1 | 16
+		collision_mask = 1 | 16 | 64
+	if team == Team.WILD:
+		collision_mask = 1 | 16 | 64
 	floor_snap_length = 0.6
 	floor_max_angle = deg_to_rad(52)
 	safe_margin = 0.02
@@ -232,6 +285,8 @@ func _ready() -> void:
 	nav.avoidance_enabled = false
 	add_child(nav)
 	home = global_position
+	if territory == Vector3.INF:
+		territory = home
 	face_yaw = rotation.y
 	rotation.y = 0.0
 	if model:
@@ -306,6 +361,9 @@ func hostile_to(a: Actor) -> bool:
 		return false
 	if team == Team.NEUTRAL or a.team == Team.NEUTRAL:
 		return false
+	# wildlife can be hunted by the party but never picks fights
+	if team == Team.WILD or a.team == Team.WILD:
+		return team == Team.PARTY or a.team == Team.PARTY
 	return team != a.team
 
 # ------------------------------------------------------------------ orders (used by player + AI)
@@ -345,6 +403,10 @@ func _physics_process(delta: float) -> void:
 		mana = min(max_mana, mana + mana_regen * delta)
 	if hp_regen > 0 and hp < max_hp:
 		hp = min(max_hp, hp + hp_regen * delta)
+	burn_t = max(burn_t - delta, 0.0)
+	auto_jump_cd = max(auto_jump_cd - delta, 0.0)
+	if regen_unless_fire > 0.0 and hp < max_hp and burn_t <= 0.0:
+		hp = min(max_hp, hp + regen_unless_fire * delta)
 	if hit_timer >= 0.0:
 		hit_timer -= delta
 		if hit_timer < 0.0:
@@ -358,6 +420,11 @@ func _physics_process(delta: float) -> void:
 				_ai_enemy(delta)
 			"npc":
 				_ai_npc(delta)
+			"animal":
+				_ai_animal(delta)
+	if flying:
+		_fly_tick(delta)
+		return
 	_combat_tick()
 	_move_tick(delta)
 
@@ -403,6 +470,8 @@ func _combat_tick() -> void:
 func _move_tick(delta: float) -> void:
 	var want := Vector3.ZERO
 	var speed := run_speed
+	if kind == "animal" and flee_t <= 0.0:
+		speed = walk_speed
 	if anim_lock > 0.0:
 		want = Vector3.ZERO
 	elif wasd_dir.length() > 0.1:
@@ -428,21 +497,49 @@ func _move_tick(delta: float) -> void:
 		if want.length() > 0.1:
 			want = (want + want.cross(Vector3.UP) * sidestep_dir * 1.4).normalized()
 	var hv := want * speed
-	velocity.x = lerp(velocity.x, hv.x, clampf(delta * 12.0, 0, 1))
-	velocity.z = lerp(velocity.z, hv.z, clampf(delta * 12.0, 0, 1))
-	if is_on_floor():
+	var grounded := is_on_floor()
+	var accel := 12.0 if grounded else 4.0
+	velocity.x = lerp(velocity.x, hv.x, clampf(delta * accel, 0, 1))
+	velocity.z = lerp(velocity.z, hv.z, clampf(delta * accel, 0, 1))
+	if grounded:
+		last_floor_t = 0.0
+		air_t = 0.0
+	else:
+		last_floor_t += delta
+		air_t += delta
+	jump_req = max(jump_req - delta, 0.0)
+	if jump_req > 0.0 and (grounded or last_floor_t < 0.12) and anim_lock <= 0.0:
+		jump_req = 0.0
+		velocity.y = JUMP_V
+		last_floor_t = 1.0
+		air_t = 0.01
+		if want.length() > 0.1:
+			velocity.x = want.x * max(speed, 4.0)
+			velocity.z = want.z * max(speed, 4.0)
+		play("jump", 0.08, 1.2, true)
+		if kind == "player":
+			Audio.play_at("cloth1", global_position, -10.0, 0.2)
+	elif grounded and velocity.y <= 0.0:
 		velocity.y = -1.0
 	else:
 		velocity.y -= GRAVITY * delta
 	var before := global_position
 	move_and_slide()
 	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length()
+	# automatic step-up onto low ledges (foundations, stairs, curbs)
+	if want.length() > 0.1 and moved < speed * delta * 0.5 and last_floor_t < 0.2 and velocity.y <= 0.5:
+		if _try_step(want):
+			moved = speed * delta
 	if want.length() > 0.1 and moved < speed * delta * 0.25:
 		stuck_t += delta
 		if stuck_t > 0.35:
 			stuck_t = 0.0
 			sidestep = 0.6
 			sidestep_dir = -sidestep_dir if randf() < 0.3 else sidestep_dir
+			# companions and creatures hop over small obstacles they keep bumping into
+			if kind != "player" and auto_jump_cd <= 0.0 and is_on_wall():
+				auto_jump_cd = 1.4
+				jump()
 	else:
 		stuck_t = 0.0
 	# safety: never fall through the world
@@ -454,7 +551,9 @@ func _move_tick(delta: float) -> void:
 		face_yaw = lerp_angle(face_yaw, y, clampf(delta * 12.0, 0, 1))
 		if model:
 			model.rotation.y = face_yaw + model_yaw_offset
-	if anim_lock <= 0.0 and not dormant_busy():
+	if air_t > 0.12 and velocity.y > -12.0 and anims.get("jump", "") != "":
+		pass
+	elif anim_lock <= 0.0 and not dormant_busy():
 		if hs > walk_speed + 0.6:
 			play("run", 0.18, clampf(hs / run_speed, 0.7, 1.4) * run_anim_speed())
 		elif hs > 0.4:
@@ -472,7 +571,39 @@ func _move_tick(delta: float) -> void:
 func run_anim_speed() -> float:
 	return 1.0
 
+## Ask for a jump; it happens on the next physics tick if we are on (or just left) the ground.
+func jump() -> void:
+	jump_req = 0.2
+
+## Tries to climb a ledge up to STEP_H tall in direction `dir`. Returns true when it stepped.
+func _try_step(dir: Vector3) -> bool:
+	var xf := global_transform
+	var up := Vector3.UP * STEP_H
+	if test_move(xf, up):
+		return false
+	var raised := xf.translated(up)
+	var fwd: Vector3 = Vector3(dir.x, 0, dir.z).normalized() * max(radius * 0.7, 0.32)
+	if test_move(raised, fwd):
+		return false
+	var moved := raised.translated(fwd)
+	var col := KinematicCollision3D.new()
+	if test_move(moved, Vector3.DOWN * (STEP_H + 0.1), col):
+		if col.get_normal().y > 0.7:
+			var dest := moved.origin + col.get_travel()
+			if dest.y - xf.origin.y > 0.05:
+				global_position = dest + Vector3.UP * 0.02
+				velocity.y = 0.0
+				return true
+	return false
+
+## Moves the actor (and its home) to a new spot, e.g. when spawned or unstuck.
+func place_at(p: Vector3) -> void:
+	global_position = p
+	home = p
+
 func idle_anim() -> String:
+	if grazing and anims.get("eat", "") != "":
+		return "eat"
 	if target != null and anims.get("combat_idle", "") != "":
 		return "combat_idle"
 	return "idle"
@@ -546,6 +677,12 @@ func take_damage(amount: float, src: Actor, dkind: String = "melee") -> void:
 		return
 	if team == Team.PARTY and Game.world and Game.world.god_mode:
 		amount = 0.0
+	if dkind == "fire":
+		if regen_unless_fire > 0.0 and burn_t <= 0.0:
+			Fx.number(center() + Vector3.UP * 1.0, "Burned! Regeneration stopped", Color(1.0, 0.6, 0.2))
+		burn_t = 6.0
+	if kind == "player" and Game.world:
+		amount *= Game.buff_mod("dmg_taken", 1.0)
 	var ar := armor
 	if kind == "player":
 		ar = Game.armor()
@@ -578,6 +715,9 @@ func take_damage(amount: float, src: Actor, dkind: String = "melee") -> void:
 		anim_lock = 0.3
 
 func _on_hurt(src: Actor, _amount: float) -> void:
+	if kind == "animal":
+		_start_flee(src.global_position if src != null else global_position + Vector3(1, 0, 0))
+		return
 	if kind == "enemy":
 		if ai_state == "dormant":
 			wake()
@@ -607,13 +747,15 @@ func die(killer: Actor) -> void:
 	collision_layer = 0
 	collision_mask = 1
 	remove_from_group("enemies")
+	remove_from_group("wild")
+	flying = false
 	var length := play("death" if randf() < 0.6 else "death2", 0.1, 1.0, true)
 	if anim and length > 0.0:
 		anim.get_animation(cur_anim).loop_mode = Animation.LOOP_NONE
 	died.emit(self)
 	if world():
 		world().on_actor_died(self, killer)
-	if kind == "enemy":
+	if kind == "enemy" or kind == "animal":
 		var tw := create_tween()
 		tw.tween_interval(7.0)
 		tw.tween_property(self, "position:y", position.y - 2.0, 2.5)
@@ -686,6 +828,13 @@ func _ai_enemy(delta: float) -> void:
 	think_t = 0.25 + randf() * 0.1
 	if is_boss:
 		_boss_think()
+	# the village is a safe zone: hostiles never hunt inside it and turn back at its edge
+	if Layout.generated and not is_boss and (Layout.in_safe(global_position, 4.0) or (target != null and is_instance_valid(target) and Layout.in_safe(target.global_position, -6.0))):
+		if ai_state != "return":
+			ai_state = "return"
+			threat.clear()
+			target = null
+			order_move(home)
 	if ai_state == "return":
 		target = null
 		if flat_dist(home) < 2.0:
@@ -696,6 +845,8 @@ func _ai_enemy(delta: float) -> void:
 		return
 	if target == null:
 		var h := nearest_hostile(aggro_range)
+		if h and Layout.generated and Layout.in_safe(h.global_position, -6.0):
+			h = null
 		if h:
 			target = h
 			ai_state = "chase"
@@ -706,8 +857,12 @@ func _ai_enemy(delta: float) -> void:
 			wander_t -= 0.3
 			if wander_t <= 0.0 and not is_boss:
 				wander_t = randf_range(4.0, 9.0)
-				var off := Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
-				order_move(home + off)
+				var wr := clampf(territory_r * 0.45, 4.0, 14.0) if spawner_id != "" else 4.0
+				var dest := home + Vector3(randf_range(-wr, wr), 0, randf_range(-wr, wr))
+				if spawner_id != "" and Vector2(dest.x - territory.x, dest.z - territory.z).length() > territory_r:
+					dest = territory + (dest - territory).normalized() * territory_r * 0.6
+				if not Layout.generated or not Layout.in_safe(dest, 8.0):
+					order_move(dest)
 				follow_dist = 0.4
 		return
 	# switch to the biggest threat now and then
@@ -785,6 +940,81 @@ func _boss_slam() -> void:
 			var push := (a.global_position - global_position)
 			push.y = 0
 			a.velocity += push.normalized() * 9.0
+
+# ------------------------------------------------------------------ wildlife AI
+var grazing := false
+
+func _ai_animal(_delta: float) -> void:
+	if think_t > 0.0:
+		return
+	think_t = 0.25 + randf() * 0.1
+	if flee_t > 0.0:
+		flee_t -= 0.3
+		var away := global_position - flee_from
+		away.y = 0
+		if away.length() < 0.1:
+			away = Vector3(1, 0, 0)
+		var dest := global_position + away.normalized() * 9.0
+		if Layout.generated and Layout.in_safe(dest, 10.0):
+			dest = global_position + (global_position - Layout.VILLAGE).normalized() * 9.0
+		order_move(dest, true)
+		follow_dist = 0.5
+		if flee_t <= 0.0:
+			has_move = false
+		return
+	for o in get_tree().get_nodes_in_group("party"):
+		var a := o as Actor
+		if not a.dead and dist_to(a) < flee_range:
+			_start_flee(a.global_position)
+			return
+	if flat_dist(home) > territory_r + 30.0:
+		grazing = false
+		order_move(home)
+		return
+	wander_t -= 0.3
+	if wander_t <= 0.0:
+		wander_t = randf_range(3.0, 8.0)
+		if randf() < 0.45:
+			grazing = true
+			has_move = false
+		else:
+			grazing = false
+			var wr := clampf(territory_r * 0.6, 3.0, 16.0)
+			order_move(home + Vector3(randf_range(-wr, wr), 0, randf_range(-wr, wr)))
+			follow_dist = 0.4
+
+func _start_flee(from: Vector3) -> void:
+	grazing = false
+	if enemy_type == "bird":
+		if flying or dead:
+			return
+		flying = true
+		fly_t = 0.0
+		var away := global_position - from
+		away.y = 0
+		away = away.normalized() if away.length() > 0.1 else Vector3(randf_range(-1, 1), 0, 1).normalized()
+		away = away.rotated(Vector3.UP, randf_range(-0.6, 0.6))
+		velocity = away * randf_range(5.0, 7.0) + Vector3.UP * randf_range(3.0, 4.5)
+		face_yaw = atan2(away.x, away.z)
+		if model:
+			model.rotation.y = face_yaw + model_yaw_offset
+		var n := anims.get("fly", "") as String
+		if n != "" and anim:
+			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+		play("fly", 0.05, 2.2, true)
+		Audio.play_at("cloth3", global_position, -6.0, 0.35)
+		return
+	if flee_t <= 0.0:
+		Audio.play_at("item_wood_01", global_position, -14.0, 0.3)
+	flee_t = 4.5
+	flee_from = from
+
+func _fly_tick(delta: float) -> void:
+	fly_t += delta
+	velocity.y = min(velocity.y + 1.5 * delta, 5.0)
+	global_position += velocity * delta
+	if fly_t > 7.0:
+		queue_free()
 
 # ------------------------------------------------------------------ companion AI
 func _ai_companion(_delta: float) -> void:

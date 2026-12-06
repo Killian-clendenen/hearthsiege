@@ -72,6 +72,8 @@ func _update_hover() -> void:
 	if ui_blocking() or ui.mouse_over_ui():
 		return
 	var mask := 1 | 2 | 4 | 8 | 16 | 32
+	if world.zone != "dungeon":
+		mask |= 64   # the crypt roof is ground when you are outside
 	if world.build.active:
 		mask = 1 | 16
 	var hit := _mouse_ray(mask)
@@ -86,7 +88,7 @@ func _update_hover() -> void:
 	var c: Object = hit.collider
 	if c is Actor and not (c as Actor).dead and c != player():
 		hover = c
-	elif c is LootDrop or c is TreasureChest or c is ResourceNode:
+	elif c is LootDrop or c is TreasureChest or c is ResourceNode or c is ForageNode or c is ExitPortal:
 		hover = c
 	elif c is BuildPiece and (c as BuildPiece).is_interactive():
 		hover = c
@@ -244,6 +246,10 @@ func _unhandled_input(e: InputEvent) -> void:
 				return
 		if e.is_action("interact"):
 			interact_nearest()
+		elif e.is_action("jump"):
+			if not p.dead:
+				p.jump()
+			get_viewport().set_input_as_handled()
 		elif e.is_action("formation"):
 			var fs := ["wedge", "line", "column"]
 			world.set_formation(fs[(fs.find(world.formation) + 1) % fs.size()])
@@ -276,20 +282,33 @@ func use_slot(id: String) -> void:
 				t = near
 		p.use_ability(id, t, ground)
 
+## Things that F / the prompt can reach: loot, chests, NPCs, plus the spatial grid of trees,
+## rocks and forage (those are too many for a group scan on the big map).
+func _candidates(p: Actor) -> Array:
+	var out: Array = get_tree().get_nodes_in_group("loot") + get_tree().get_nodes_in_group("interactable")
+	out.append_array(world.grid_near(p.global_position, 5.0))
+	for lot in world.build.lots:
+		if lot.origin.distance_to(p.global_position) < 50.0:
+			for bp in lot.pieces.values():
+				if (bp as BuildPiece).is_interactive() and (bp as BuildPiece).def_id != "door":
+					out.append(bp)
+	return out
+
 func interact_nearest() -> void:
 	var p := player()
 	var best: Node = null
 	var bd := 4.0
-	for g in ["loot", "interactable"]:
-		for n in get_tree().get_nodes_in_group(g):
-			if n == p or not (n is Node3D):
-				continue
-			if n is Actor and (n as Actor).dead:
-				continue
-			var d := p.flat_dist((n as Node3D).global_position)
-			if d < bd:
-				bd = d
-				best = n
+	for n in _candidates(p):
+		if n == p or not (n is Node3D):
+			continue
+		if n is Actor and (n as Actor).dead:
+			continue
+		if n is ForageNode and not (n as ForageNode).ready_to_pick():
+			continue
+		var d := p.flat_dist((n as Node3D).global_position)
+		if d < bd:
+			bd = d
+			best = n
 	if best:
 		if best is ResourceNode:
 			p.start_harvest(best)
@@ -301,14 +320,15 @@ func prompt_target() -> Node:
 	var p := player()
 	var best: Node = null
 	var bd := 3.2
-	for g in ["loot", "interactable"]:
-		for n in get_tree().get_nodes_in_group(g):
-			if n == p or not (n is Node3D):
-				continue
-			if n is Actor and (n as Actor).dead:
-				continue
-			var d := p.flat_dist((n as Node3D).global_position)
-			if d < bd:
-				bd = d
-				best = n
+	for n in _candidates(p):
+		if n == p or not (n is Node3D):
+			continue
+		if n is Actor and (n as Actor).dead:
+			continue
+		if n is ForageNode and not (n as ForageNode).ready_to_pick():
+			continue
+		var d := p.flat_dist((n as Node3D).global_position)
+		if d < bd:
+			bd = d
+			best = n
 	return best

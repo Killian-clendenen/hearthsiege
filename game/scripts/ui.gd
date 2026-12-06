@@ -264,7 +264,7 @@ func toggle_window(id: String) -> void:
 
 func is_blocking() -> bool:
 	return (title_root and title_root.visible) or (pause_root and pause_root.visible) or (death_root and death_root.visible) \
-		or (settings_root and settings_root.visible) or dialog_panel.visible or (map_root and map_root.visible) or (help_root and help_root.visible)
+		or (settings_root and settings_root.visible) or (newgame_root and newgame_root.visible) or dialog_panel.visible or (map_root and map_root.visible) or (help_root and help_root.visible)
 
 func mouse_over_ui() -> bool:
 	var c := root.get_viewport().gui_get_hovered_control()
@@ -394,6 +394,10 @@ func _build_hud() -> void:
 	orb_hp = UIW.Orb.new(Color(0.78, 0.1, 0.08))
 	orb_hp.position = Vector2(0, 4)
 	hotbar_panel.add_child(orb_hp)
+	buff_box = HBoxContainer.new()
+	buff_box.add_theme_constant_override("separation", 6)
+	buff_box.position = Vector2(120, -46)
+	hotbar_panel.add_child(buff_box)
 	orb_mp = UIW.Orb.new(Color(0.15, 0.35, 0.95))
 	orb_mp.position = Vector2(780 - 118, 4)
 	hotbar_panel.add_child(orb_mp)
@@ -601,6 +605,10 @@ func _process(delta: float) -> void:
 		prompt_label.text = ""
 	if build_panel.visible:
 		_update_build_info()
+	buff_t -= delta
+	if buff_t <= 0.0:
+		buff_t = 0.5
+		_refresh_buffs()
 
 # ================================================================== resources / quests on HUD
 func _refresh_resources() -> void:
@@ -676,6 +684,7 @@ func _build_windows() -> void:
 	_build_chest()
 	_build_shop()
 	_build_crafting()
+	_build_cooking()
 	_build_dialog()
 	_build_map()
 	_build_pause()
@@ -796,12 +805,12 @@ func _refresh_inventory() -> void:
 
 # --------------------------------------------------------------- character
 func _build_character() -> void:
-	var v := _window("character", "Character & Skills", Vector2(560, 600), Vector2(40, 140))
+	var v := _window("character", "Character & Skills", Vector2(560, 720), Vector2(40, 90))
 	var intro := _rich(true)
-	intro.text = "[color=#a89880]Hearthsiege has no classes: every skill grows by using it. Swing a blade to raise Melee, shoot to raise Ranged, burn foes for Combat Magic and heal for Nature Magic.[/color]"
+	intro.text = "[color=#a89880]Hearthsiege has no classes: every skill grows by using it. Swing a blade to raise Melee, shoot to raise Ranged, burn foes for Combat Magic and heal (or forage) for Nature Magic. Chopping and mining raise Woodcutting and Mining: faster swings, bigger yields, hardwood and gems.[/color]"
 	intro.add_theme_font_size_override("normal_font_size", 16)
 	v.add_child(intro)
-	for s in ["melee", "ranged", "combat_magic", "nature_magic"]:
+	for s in ["melee", "ranged", "combat_magic", "nature_magic", "woodcutting", "mining"]:
 		var row := VBoxContainer.new()
 		var top := HBoxContainer.new()
 		row.add_child(top)
@@ -810,7 +819,7 @@ func _build_character() -> void:
 		top.add_child(nm)
 		var lv := _label("", 21, "bold", Color(1, 0.95, 0.85))
 		top.add_child(lv)
-		var cols := {"melee": Color(0.8, 0.3, 0.2), "ranged": Color(0.35, 0.7, 0.3), "combat_magic": Color(0.95, 0.5, 0.15), "nature_magic": Color(0.3, 0.75, 0.6)}
+		var cols := {"melee": Color(0.8, 0.3, 0.2), "ranged": Color(0.35, 0.7, 0.3), "combat_magic": Color(0.95, 0.5, 0.15), "nature_magic": Color(0.3, 0.75, 0.6), "woodcutting": Color(0.62, 0.45, 0.25), "mining": Color(0.55, 0.58, 0.65)}
 		var bar := _bar(cols[s], 12)
 		row.add_child(bar)
 		var xp := _label("", 14, "body", Color(0.7, 0.62, 0.5))
@@ -1018,22 +1027,90 @@ func _sell_res(w: int, s: int, g: int) -> void:
 	Audio.play("handleCoins", -4.0)
 
 # --------------------------------------------------------------- crafting
+## [label, cost (wood/stone/gold and item bases), result base, tab, count, rarity]
 const RECIPES := [
-	["Health Potion ×2", {"wood": 1, "gold": 10}, "potion_health"],
-	["Mana Potion ×2", {"wood": 1, "gold": 10}, "potion_mana"],
-	["Oaken Round Shield (Magic)", {"wood": 8, "stone": 2}, "round_shield"],
-	["Hunter's Crossbow (Magic)", {"wood": 10, "gold": 20}, "crossbow"],
-	["Ashwood Staff (Magic)", {"wood": 10, "gold": 25}, "staff"],
-	["Stonebound Helm (Magic)", {"stone": 10, "gold": 30}, "helm"],
-	["Tower Shield (Rare)", {"wood": 10, "stone": 12, "gold": 60}, "tower_shield"],
+	["Health Potion ×2", {"wood": 1, "gold": 10}, "potion_health", "Alchemy", 2, 0],
+	["Mana Potion ×2", {"wood": 1, "gold": 10}, "potion_mana", "Alchemy", 2, 0],
+	["Herbal Health Potion ×2", {"herb": 2}, "potion_health", "Alchemy", 2, 0],
+	["Mushroom Mana Potion ×2", {"mushroom": 2, "berries": 1}, "potion_mana", "Alchemy", 2, 0],
+	["Greater Health Potion ×2", {"herb": 3, "mushroom": 1}, "potion_greater", "Alchemy", 2, 0],
+	["Draught of Mending ×2", {"herb": 2, "berries": 2}, "potion_mending", "Alchemy", 2, 0],
+	["Moonpetal Elixir ×2", {"moonpetal": 2, "mushroom": 1}, "potion_clarity", "Alchemy", 2, 0],
+	["Hunter's Leathers", {"hide": 4, "gold": 10}, "hunter_leathers", "Crafting", 1, 1],
+	["Bone Helm", {"bone": 4, "hide": 1}, "bone_helm", "Crafting", 1, 1],
+	["Bone Hatchet (+wood when chopping)", {"bone": 2, "wood": 2}, "bone_hatchet", "Crafting", 1, 0],
+	["Bone Pick (+stone when mining)", {"bone": 2, "stone": 2}, "bone_pick", "Crafting", 1, 0],
+	["Fletched Bolts ×20 (+30% ranged)", {"feather": 2, "wood": 1}, "bolts", "Crafting", 20, 0],
+	["Seed Pouch ×3", {"wheat": 1, "gold": 2}, "seeds", "Crafting", 3, 0],
+	["Oaken Round Shield (Magic)", {"wood": 8, "stone": 2}, "round_shield", "Crafting", 1, 1],
+	["Hunter's Crossbow (Magic)", {"wood": 10, "gold": 20}, "crossbow", "Crafting", 1, 1],
+	["Hardwood Longbow (Rare)", {"hardwood": 3, "feather": 3, "hide": 1}, "bow", "Crafting", 1, 2],
+	["Ashwood Staff (Magic)", {"wood": 10, "gold": 25}, "staff", "Crafting", 1, 1],
+	["Stonebound Helm (Magic)", {"stone": 10, "gold": 30}, "helm", "Crafting", 1, 1],
+	["Gem-set Ring (Rare)", {"gem": 2, "gold": 20}, "ring", "Crafting", 1, 2],
+	["Tower Shield (Rare)", {"wood": 10, "stone": 12, "gold": 60}, "tower_shield", "Crafting", 1, 2],
 ]
 
+## Hearth / campfire meals: [result, ingredients]
+const COOKING := [
+	["roast_meat", {"raw_meat": 1}],
+	["herbal_tea", {"herb": 2}],
+	["mushroom_soup", {"mushroom": 2, "carrot": 1}],
+	["hearty_stew", {"raw_meat": 1, "carrot": 1, "turnip": 1}],
+	["berry_tart", {"berries": 3, "wheat": 1, "apple": 1}],
+	["hunters_feast", {"raw_meat": 2, "pumpkin": 1, "apple": 1, "herb": 1}],
+]
+var craft_tab := "Crafting"
+var craft_tab_btns := {}
+var cook_list: VBoxContainer
+var buff_box: HBoxContainer
+var buff_t := 0.0
+
+static func cost_ok(cost: Dictionary) -> bool:
+	for k in cost:
+		if k in ["wood", "stone", "gold"]:
+			continue
+		if Game.count_item(k) < int(cost[k]):
+			return false
+	return Game.can_afford(cost)
+
+static func pay_cost(cost: Dictionary) -> void:
+	for k in cost:
+		if not (k in ["wood", "stone", "gold"]):
+			Game.remove_items(k, int(cost[k]))
+	Game.pay(cost)
+
+static func cost_text(cost: Dictionary) -> String:
+	var cs := []
+	for k in cost:
+		var nm: String = k if k in ["wood", "stone", "gold"] else Game.BASES[k]["name"]
+		var have := ""
+		if not (k in ["wood", "stone", "gold"]):
+			have = " (%d)" % Game.count_item(k)
+		cs.append("%d %s%s" % [cost[k], nm.to_lower(), have])
+	return ", ".join(cs)
+
 func _build_crafting() -> void:
-	var v := _window("crafting", "Crafting Bench", Vector2(560, 540), Vector2(70, 130))
-	v.add_child(_label("Turn timber, stone and coin into supplies and gear.", 15, "body", Color(0.7, 0.62, 0.5)))
+	var v := _window("crafting", "Crafting Bench", Vector2(600, 700), Vector2(70, 100))
+	v.add_child(_label("Timber, stone, hunting spoils and herbs become gear, tools and potions.", 15, "body", Color(0.7, 0.62, 0.5)))
+	var tabs := HBoxContainer.new()
+	for t in ["Crafting", "Alchemy"]:
+		var tt: String = t
+		var b := _button(t, func():
+			craft_tab = tt
+			_refresh_crafting(), 140)
+		b.toggle_mode = true
+		tabs.add_child(b)
+		craft_tab_btns[t] = b
+	v.add_child(tabs)
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(560, 560)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
 	craft_list = VBoxContainer.new()
 	craft_list.add_theme_constant_override("separation", 6)
-	v.add_child(craft_list)
+	craft_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(craft_list)
 
 func open_crafting(_b: BuildPiece) -> void:
 	open_window("crafting")
@@ -1042,7 +1119,11 @@ func open_crafting(_b: BuildPiece) -> void:
 func _refresh_crafting() -> void:
 	for c in craft_list.get_children():
 		c.queue_free()
+	for t in craft_tab_btns:
+		craft_tab_btns[t].button_pressed = t == craft_tab
 	for r in RECIPES:
+		if r[3] != craft_tab:
+			continue
 		var h := HBoxContainer.new()
 		var ic := TextureRect.new()
 		ic.texture = icons.get_icon(r[2])
@@ -1050,36 +1131,148 @@ func _refresh_crafting() -> void:
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		h.add_child(ic)
 		var cost: Dictionary = r[1]
-		var cs := []
-		for k in ["wood", "stone", "gold"]:
-			if cost.has(k):
-				cs.append("%d %s" % [cost[k], k])
-		var l := _label("%s\n%s" % [r[0], ", ".join(cs)], 16, "body", Color(0.93, 0.88, 0.78) if Game.can_afford(cost) else Color(0.6, 0.5, 0.45))
+		var ok := cost_ok(cost)
+		var l := _label("%s\n%s" % [r[0], cost_text(cost)], 15, "body", Color(0.93, 0.88, 0.78) if ok else Color(0.6, 0.5, 0.45))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(l)
 		var rr: Array = r
 		var b := _button("Craft", func(): craft(rr))
-		b.disabled = not Game.can_afford(cost)
+		b.disabled = not ok
 		h.add_child(b)
 		craft_list.add_child(h)
 
 func craft(r: Array) -> bool:
 	var cost: Dictionary = r[1]
-	if not Game.can_afford(cost):
+	if not cost_ok(cost):
 		return false
 	var base: String = r[2]
 	var it: Dictionary
-	if base.begins_with("potion"):
-		it = Game.make_item(base, 0, 2)
+	var n: int = r[4] if r.size() > 4 else 1
+	if Game.BASES[base].get("stackable", false) or Game.BASES[base].get("tool", "") != "":
+		it = Game.make_item(base, 0, n)
 	else:
-		it = Game.make_item(base, 2 if base == "tower_shield" else 1, 1, 2 + Game.hero_level() / 3)
+		it = Game.make_item(base, r[5] if r.size() > 5 else 1, 1, 2 + Game.hero_level() / 3)
 	if Game.add_item(it):
-		Game.pay(cost)
+		pay_cost(cost)
+		Game.flags["crafted"] = int(Game.flags.get("crafted", 0)) + 1
 		Audio.play("build_wood", -2.0)
 		notify("Crafted " + it["name"], Game.item_color(it))
 		_refresh_crafting()
 		return true
 	return false
+
+# --------------------------------------------------------------- cooking
+func _build_cooking() -> void:
+	var v := _window("cooking", "Cooking at the Fire", Vector2(600, 640), Vector2(70, 110))
+	v.add_child(_label("Meals heal and give a timed buff (shown under your health orb). Eat from the pack: right-click.", 15, "body", Color(0.7, 0.62, 0.5)))
+	cook_list = VBoxContainer.new()
+	cook_list.add_theme_constant_override("separation", 8)
+	v.add_child(cook_list)
+
+func open_cooking(_f: BuildPiece) -> void:
+	open_window("cooking")
+	_refresh_cooking()
+
+static func buff_text(b: Dictionary) -> String:
+	var bits := []
+	if b.has("heal"):
+		bits.append("+%d HP" % int(b["heal"]))
+	if b.has("mana"):
+		bits.append("+%d mana" % int(b["mana"]))
+	if b.has("buff"):
+		var bf: Array = b["buff"]
+		var mods: Dictionary = bf[3]
+		var ms := []
+		for m in mods:
+			ms.append(Game.BUFF_LABELS[m] % mods[m] if Game.BUFF_LABELS.has(m) else "%s %s" % [m, mods[m]])
+		bits.append("%s for %d:%02d: %s" % [bf[1], int(bf[2]) / 60, int(bf[2]) % 60, ", ".join(ms)])
+	return "  ·  ".join(bits)
+
+func _refresh_cooking() -> void:
+	if cook_list == null:
+		return
+	for c in cook_list.get_children():
+		c.queue_free()
+	for r in COOKING:
+		var base: String = r[0]
+		var b: Dictionary = Game.BASES[base]
+		var h := HBoxContainer.new()
+		var ic := TextureRect.new()
+		ic.texture = icons.get_icon(base)
+		ic.custom_minimum_size = Vector2(48, 48)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		h.add_child(ic)
+		var ok := cost_ok(r[1])
+		var l := _rich(true)
+		l.custom_minimum_size = Vector2(380, 0)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.add_theme_font_size_override("normal_font_size", 15)
+		l.text = "[b][color=%s]%s[/color][/b]  (have %d)\n%s\n[color=#9fd08a]%s[/color]" % ["#f0d8a8" if ok else "#8a7a6a", b["name"], Game.count_item(base), cost_text(r[1]), buff_text(b)]
+		h.add_child(l)
+		var rr: Array = r
+		var btn := _button("Cook", func(): cook(rr))
+		btn.disabled = not ok
+		h.add_child(btn)
+		cook_list.add_child(h)
+
+func cook(r: Array) -> bool:
+	if not cost_ok(r[1]):
+		return false
+	var it := Game.make_item(r[0], 0, 1)
+	if not Game.add_item(it):
+		return false
+	pay_cost(r[1])
+	Audio.play("fire", -6.0, 0.0)
+	Game.flags["cooked"] = int(Game.flags.get("cooked", 0)) + 1
+	notify("Cooked " + it["name"], Color(1.0, 0.85, 0.55))
+	_refresh_cooking()
+	return true
+
+# --------------------------------------------------------------- buffs on the HUD
+func _refresh_buffs() -> void:
+	if buff_box == null:
+		return
+	var ids := []
+	for id in Game.buffs:
+		if Game.buff_left(id) > 0.0:
+			ids.append(id)
+	while buff_box.get_child_count() > ids.size():
+		var c := buff_box.get_child(buff_box.get_child_count() - 1)
+		buff_box.remove_child(c)
+		c.queue_free()
+	while buff_box.get_child_count() < ids.size():
+		var pc := PanelContainer.new()
+		var sb := Game.panel_style(0.85)
+		sb.set_content_margin_all(4)
+		pc.add_theme_stylebox_override("panel", sb)
+		var hb := HBoxContainer.new()
+		var ic := TextureRect.new()
+		ic.custom_minimum_size = Vector2(30, 30)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		hb.add_child(ic)
+		hb.add_child(_label("", 14, "bold", Color(0.85, 1.0, 0.75)))
+		pc.add_child(hb)
+		pc.mouse_filter = Control.MOUSE_FILTER_PASS
+		buff_box.add_child(pc)
+	for i in ids.size():
+		var id: String = ids[i]
+		var b: Dictionary = Game.buffs[id]
+		var pc := buff_box.get_child(i) as PanelContainer
+		var hb := pc.get_child(0)
+		var src := ""
+		for k in Game.BASES:
+			var bf = Game.BASES[k].get("buff")
+			if bf != null and bf[0] == id:
+				src = k
+				break
+		(hb.get_child(0) as TextureRect).texture = icons.get_icon(src) if src != "" else null
+		var left := Game.buff_left(id)
+		(hb.get_child(1) as Label).text = "%s %d:%02d" % [b["name"], int(left) / 60, int(left) % 60]
+		var ms := []
+		for m in b["mods"]:
+			ms.append(Game.BUFF_LABELS[m] % b["mods"][m] if Game.BUFF_LABELS.has(m) else "%s %s" % [m, b["mods"][m]])
+		pc.tooltip_text = "%s\n%s" % [b["name"], ", ".join(ms)]
 
 # --------------------------------------------------------------- dialogue
 func _build_dialog() -> void:
@@ -1137,8 +1330,8 @@ func _build_map() -> void:
 	bigmap = UIW.MapView.new()
 	bigmap.follow = false
 	bigmap.custom_minimum_size = Vector2(960, 750)
-	bigmap.scale_px = 1.55
-	bigmap.center = Vector2(-10, -88)
+	bigmap.scale_px = 0.92
+	bigmap.center = Vector2.ZERO
 	v.add_child(bigmap)
 
 # --------------------------------------------------------------- pause / settings / help
@@ -1178,6 +1371,10 @@ func _build_pause() -> void:
 	v.add_child(_button("Load Game", func():
 		toggle_pause(false)
 		title_action.emit("load")))
+	v.add_child(_button("Unstuck (move to a safe spot)", func():
+		toggle_pause(false)
+		if world:
+			world.unstuck()))
 	v.add_child(_button("Settings", func(): open_settings()))
 	v.add_child(_button("Controls", func(): help_root.visible = true))
 	v.add_child(_button("Quit to Title", func():
@@ -1262,7 +1459,7 @@ Left-click ground: move (hold to keep walking)   ·   W A S D: move
 Left-click enemy: attack   ·   Left-click NPC / loot / chest / door: interact
 Right-click: cast the selected spell (Fireball or Heal) at the cursor
 1-4: Power Strike, Volley, Fireball, Healing Light   ·   5-6: health / mana potion
-F: interact with the nearest thing   ·   Alt: show all loot names
+Space: jump (works while walking or clicking)   ·   F: interact with the nearest thing   ·   Alt: show all loot names
 [b][color=#f0c870]Camera[/color][/b]
 Q / E or middle-mouse drag: orbit   ·   Mouse wheel: zoom
 [b][color=#f0c870]Party[/color][/b]
@@ -1273,7 +1470,11 @@ F5: quick save   ·   F9: quick load
 [b][color=#f0c870]Building (on your plot)[/color][/b]
 B: build mode   ·   Left-click: place   ·   Right-click / X: remove (full refund)
 R: rotate   ·   PgUp / PgDn: build on upper / ground floor   ·   1-8: pick from the current tab
-Click a tree to chop wood and a big rock to mine stone, or buy them from Tobin."""
+Click a tree to chop wood and a big rock to mine stone (Woodcutting / Mining level up with use).
+[b][color=#f0c870]Living off the land[/color][/b]
+Hunt deer, stags and birds for meat, leather, bone and feathers. Pick herbs, berries, mushrooms, vegetables and apples.
+Click your hearth or a campfire to cook meals with timed buffs. Brew potions on the bench's Alchemy tab. Plant a Garden Bed (Outdoors tab).
+Stuck? Esc → Unstuck. The crypt has stairs back up, and a portal opens when the Warden falls."""
 
 func _build_help() -> void:
 	help_root = _dim_root()
@@ -1342,7 +1543,7 @@ func _build_title() -> void:
 	title_root.add_child(title_buttons)
 	continue_btn = _button("Continue", func(): title_action.emit("continue"), 320)
 	title_buttons.add_child(continue_btn)
-	title_buttons.add_child(_button("New Game", func(): title_action.emit("new"), 320))
+	title_buttons.add_child(_button("New Game", func(): _open_new_game(), 320))
 	title_buttons.add_child(_button("Settings", func(): open_settings(), 320))
 	title_buttons.add_child(_button("Controls", func(): help_root.visible = true, 320))
 	title_buttons.add_child(_button("Quit", func(): get_tree().quit(), 320))
@@ -1350,9 +1551,44 @@ func _build_title() -> void:
 		(b as Button).add_theme_font_override("font", Game.font("title"))
 		(b as Button).add_theme_font_size_override("font_size", 24)
 		(b as Button).custom_minimum_size = Vector2(320, 54)
-	var ver := _outlined(_label("A vertical slice · Godot 4 · CC0 art by Kay Lousberg, Quaternius, ambientCG & Kenney", 15, "body", Color(0.85, 0.8, 0.7)), 4)
+	var ver := _outlined(_label("v%s · Godot 4 · art by Kay Lousberg, Quaternius, ambientCG, Kenney & Google (see CREDITS)" % Game.VERSION, 15, "body", Color(0.85, 0.8, 0.7)), 4)
 	ver.position = Vector2(118, 860)
+	ver.name = "Version"
 	title_root.add_child(ver)
+	var vl := _outlined(_label("v" + Game.VERSION, 26, "title", Color(1.0, 0.84, 0.52)), 6)
+	vl.position = Vector2(560, 214)
+	title_root.add_child(vl)
+	_build_new_game()
+
+var newgame_root: Control
+var seed_edit: LineEdit
+func _build_new_game() -> void:
+	newgame_root = _dim_root()
+	var v := _center_box(newgame_root, 520)
+	v.add_child(_title("New Game", 34))
+	var l := _label("Every world is generated from a seed: villages, roads, woods, dens and the crypt move around. Keep the seed to replay the world shown behind this menu, or type/roll a new one.", 16)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(480, 0)
+	v.add_child(l)
+	var h := HBoxContainer.new()
+	h.add_child(_label("World seed ", 20, "title", Color(0.95, 0.82, 0.55)))
+	seed_edit = LineEdit.new()
+	seed_edit.custom_minimum_size = Vector2(220, 40)
+	seed_edit.add_theme_font_size_override("font_size", 20)
+	h.add_child(seed_edit)
+	h.add_child(_button("Random", func(): seed_edit.text = str(randi_range(1000, 999999))))
+	v.add_child(h)
+	v.add_child(_button("Start", func():
+		newgame_root.visible = false
+		var t := seed_edit.text.strip_edges()
+		var sd: int = int(t) if t.is_valid_int() else abs(hash(t)) % 1000000
+		title_action.emit("new:%d" % sd)))
+	v.add_child(_button("Back", func(): newgame_root.visible = false))
+
+func _open_new_game() -> void:
+	seed_edit.text = str(Game.world_seed)
+	newgame_root.visible = true
+	newgame_root.move_to_front()
 
 func show_title(has_save: bool) -> void:
 	title_root.visible = true

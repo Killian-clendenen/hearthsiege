@@ -211,6 +211,17 @@ class MapView extends Control:
 	func _process(_d: float) -> void:
 		if is_visible_in_tree():
 			queue_redraw()
+	var _drag := false
+	func _gui_input(e: InputEvent) -> void:
+		if follow:
+			return
+		if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			scale_px = clampf(scale_px * (1.15 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.15), 0.8, 4.0)
+			accept_event()
+		elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			_drag = e.pressed
+		elif e is InputEventMouseMotion and _drag:
+			center -= (e as InputEventMouseMotion).relative / scale_px
 	func w2m(p: Vector3) -> Vector2:
 		return size * 0.5 + (Vector2(p.x, p.z) - center) * scale_px
 	func _draw() -> void:
@@ -222,7 +233,7 @@ class MapView extends Control:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.08, 0.07, 0.05))
 		var origin := Vector2(Layout.X_MIN, Layout.Z_MIN)
 		var tl := size * 0.5 + (origin - center) * scale_px
-		draw_texture_rect(map_tex, Rect2(tl, Vector2(map_tex.get_width(), map_tex.get_height()) * scale_px), false)
+		draw_texture_rect(map_tex, Rect2(tl, Vector2(map_tex.get_width(), map_tex.get_height()) * Layout.STEP * scale_px), false)
 		# lots (houses)
 		for lot in w.build.lots:
 			var r := Rect2(w2m(lot.origin), Vector2(lot.w, lot.d) * 4.0 * scale_px)
@@ -256,12 +267,19 @@ class MapView extends Control:
 		# labels on the big map
 		if not follow:
 			var f := Game.font("title")
-			for lbl in [["Hearthvale", Vector3(0, 0, 8)], ["Your Plot", Layout.PLOT_CENTER + Vector3(0, 0, 18)], ["Goblin Camp", Layout.CAMP + Vector3(0, 0, 22)],
-					["Wolfwood", Vector3(30, 0, -70)], ["Hollowmere Crypt", Vector3(0, 0, -312)], ["Mirror Lake", Layout.LAKE]]:
+			var lbls := [["Your Plot", Layout.PLOT_CENTER + Vector3(0, 0, 18), 18]]
+			for q in Layout.pois:
+				if q["name"] != "" and q["kind"] != "plot":
+					var big: bool = q["kind"] in ["village", "goblins", "crypt", "lake", "bearcave", "trolls", "werewolves"]
+					lbls.append([q["name"], q["pos"] + Vector3(0, 0, float(q["r"]) * 0.6), 20 if big else 15])
+					draw_circle(w2m(q["pos"]), 4.0, Color(1, 0.85, 0.4) if big else Color(0.95, 0.45, 0.3))
+			for lbl in lbls:
 				var p := w2m(lbl[1])
-				var s := f.get_string_size(lbl[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
-				draw_string_outline(f, p - Vector2(s.x * 0.5, 0), lbl[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 5, Color(0, 0, 0, 0.8))
-				draw_string(f, p - Vector2(s.x * 0.5, 0), lbl[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.92, 0.75))
+				var fs: int = lbl[2]
+				var s := f.get_string_size(lbl[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+				draw_string_outline(f, p - Vector2(s.x * 0.5, 0), lbl[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0, 0, 0, 0.8))
+				draw_string(f, p - Vector2(s.x * 0.5, 0), lbl[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.92, 0.75))
+			draw_string(f, Vector2(12, size.y - 12), "Seed %d   ·   wheel: zoom   ·   drag: pan" % Game.world_seed, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.85, 0.8, 0.7))
 		# frame
 		draw_rect(Rect2(Vector2.ZERO, size), UIW.GOLD, false, 3.0)
 		if follow:
@@ -270,36 +288,42 @@ class MapView extends Control:
 			draw_string(f2, Vector2(size.x * 0.5 - 5, 18), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 0.9, 0.6))
 
 static func bake_map(w) -> ImageTexture:
-	var t: Terrain = w.terrain
-	var iw := int(Layout.X_MAX - Layout.X_MIN)
-	var ih := int(Layout.Z_MAX - Layout.Z_MIN)
-	var img := Image.create(iw, ih, false, Image.FORMAT_RGB8)
-	for z in ih:
-		for x in iw:
-			var wx := Layout.X_MIN + x + 0.5
-			var wz := Layout.Z_MIN + z + 0.5
-			var h := t.height_at(wx, wz)
-			var c := Color(0.36, 0.48, 0.22)
-			var wt := t.weights_at(wx, wz)
-			c = c.lerp(Color(0.5, 0.42, 0.28), clampf(wt.r, 0, 1))
-			c = c.lerp(Color(0.62, 0.52, 0.36), clampf(wt.g * 1.4, 0, 1))
-			c = c.lerp(Color(0.6, 0.6, 0.58), clampf(wt.b * 1.4, 0, 1))
-			if h > 6.0:
-				c = c.lerp(Color(0.52, 0.5, 0.47), clampf((h - 6.0) / 6.0, 0, 1))
+	## One pixel per 2 m heightmap vertex, coloured by biome, roads, rock, water and trees.
+	var n := Layout.N
+	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+	var bcol := [Color(0.42, 0.55, 0.25), Color(0.3, 0.45, 0.2), Color(0.2, 0.32, 0.16), Color(0.5, 0.5, 0.36), Color(0.33, 0.42, 0.3)]
+	var H := Layout.heights
+	var vx := Layout.VILLAGE.x
+	var vz := Layout.VILLAGE.z
+	for zi in n:
+		for xi in n:
+			var i := zi * n + xi
+			var h := H[i]
+			var c: Color = bcol[Layout.biome[i]]
+			var wx := Layout.X_MIN + xi * Layout.STEP
+			var wz := Layout.Z_MIN + zi * Layout.STEP
+			var hl := H[i - 1] if xi > 0 else h
+			var hu := H[i - n] if zi > 0 else h
+			var slope := Vector2(h - hl, h - hu)
+			var rk := Layout._rock[i]
+			if slope.length() > 1.4 or rk > 0.5:
+				c = c.lerp(Color(0.52, 0.5, 0.47), 0.6)
 			if h > 16.0:
-				c = c.lerp(Color(0.85, 0.85, 0.82), clampf((h - 16.0) / 10.0, 0, 1))
-			var n := t.normal_at(wx, wz)
-			c = c.darkened(clampf((1.0 - n.y) * 1.2 - n.x * 0.4, -0.2, 0.5))
+				c = c.lerp(Color(0.8, 0.8, 0.78), clampf((h - 16.0) / 10.0, 0, 1))
+			if Layout.road_d[i] < 2.6:
+				c = Color(0.64, 0.54, 0.38)
+			if (wx - vx) * (wx - vx) + (wz - vz) * (wz - vz) < 140.0:
+				c = Color(0.62, 0.6, 0.56)
+			c = c.darkened(clampf((slope.x + slope.y) * 0.12, -0.25, 0.4))
 			if h < Layout.WATER_Y:
 				c = Color(0.2, 0.36, 0.5).lerp(Color(0.12, 0.22, 0.35), clampf((Layout.WATER_Y - h) / 3.0, 0, 1))
-			if wz < -196.0 and Layout.in_dungeon(wx, wz):
+			if Layout.in_dungeon(wx, wz, 0.5):
 				c = Color(0.3, 0.27, 0.24)
-			img.set_pixel(x, z, c)
-	for tr in w.trees:
-		var px := int(tr["pos"].x - Layout.X_MIN)
-		var pz := int(tr["pos"].z - Layout.Z_MIN)
-		for dx in range(-1, 2):
-			for dz in range(-1, 2):
-				if abs(dx) + abs(dz) < 2 and px + dx >= 0 and px + dx < iw and pz + dz >= 0 and pz + dz < ih:
-					img.set_pixel(px + dx, pz + dz, img.get_pixel(px + dx, pz + dz).darkened(0.35).lerp(Color(0.16, 0.3, 0.12), 0.5))
+			img.set_pixel(xi, zi, c)
+	if w.veg:
+		for tr in w.veg.trees:
+			var px := int((tr["pos"].x - Layout.X_MIN) / Layout.STEP)
+			var pz := int((tr["pos"].z - Layout.Z_MIN) / Layout.STEP)
+			if px >= 0 and px < n and pz >= 0 and pz < n:
+				img.set_pixel(px, pz, img.get_pixel(px, pz).darkened(0.3).lerp(Color(0.13, 0.25, 0.1), 0.45))
 	return ImageTexture.create_from_image(img)

@@ -18,10 +18,12 @@ uniform float wet = 0.0;
 
 varying vec3 wpos;
 varying vec3 wnorm;
+varying vec3 vtint;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vtint = COLOR.rgb;
 }
 
 vec3 hblend(vec3 a, float ha, vec3 b, float hb, float t) {
@@ -51,7 +53,7 @@ void fragment() {
 
 	vec3 ga = texture(grass_a, uv * 0.21).rgb;
 	ga = mix(ga, texture(grass_a, uv * 0.061 + vec2(0.37, 0.11)).rgb, 0.4);
-	ga *= grass_tint * mix(0.82, 1.12, clamp(macro2, 0.0, 1.0));
+	ga *= vtint * (grass_tint / vec3(0.86, 0.95, 0.72)) * mix(0.82, 1.12, clamp(macro2, 0.0, 1.0));
 	vec3 gn = texture(grass_n, uv * 0.21).rgb;
 	vec3 da = texture(dirt_a, uv * 0.16).rgb * mix(0.85, 1.1, clamp(macro, 0.0, 1.0));
 	vec3 dn = texture(dirt_n, uv * 0.16).rgb;
@@ -79,8 +81,8 @@ void fragment() {
 	float hk = dot(rka, vec3(0.33));
 
 	float rockw = smoothstep(0.86, 0.66, wnorm.y);
-	rockw = max(rockw, smoothstep(3.5, 6.0, wpos.y) * smoothstep(-160.0, -175.0, wpos.z));
-	rockw = max(rockw, smoothstep(9.0, 16.0, wpos.y) * 0.85);
+	rockw = max(rockw, c.a);
+	rockw = max(rockw, smoothstep(16.0, 26.0, wpos.y) * 0.8);
 	float shore = smoothstep(-0.2, -1.2, wpos.y);
 
 	vec3 col = ga;

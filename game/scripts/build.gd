@@ -35,9 +35,11 @@ const PIECES := {
 	"armchair": {"name": "Armchair", "cat": "Furniture", "kind": "free", "cost": {"wood": 2, "gold": 8}, "desc": "Comfy.", "model": ["furniture", "armchair_pillows"]},
 	"barrel": {"name": "Barrel", "cat": "Furniture", "kind": "free", "cost": {"wood": 2}, "desc": "For ale, or apples.", "model": ["dungeon", "barrel_large"]},
 	"banner": {"name": "Banner", "cat": "Furniture", "kind": "free", "cost": {"gold": 10}, "desc": "Show your colours.", "model": ["dungeon", "banner_patternA_red"]},
+	"garden": {"name": "Garden Bed", "cat": "Outdoors", "kind": "free", "outdoor": true, "cost": {"wood": 4}, "desc": "Plant carrots, turnips, pumpkins, wheat or herbs (seeds or one of the crop). Harvest when grown.", "size": Vector3(2.6, 0.5, 1.5)},
+	"campfire": {"name": "Campfire", "cat": "Outdoors", "kind": "free", "outdoor": true, "cost": {"wood": 3, "stone": 2}, "desc": "Cook meals outdoors. Works like the hearth.", "size": Vector3(1.6, 1.0, 1.6)},
 }
 const ORDER := ["foundation", "timber_floor", "wall", "stone_wall", "window_wall", "door_wall", "door", "roof", "gable", "floor", "stairs",
-	"bed", "fireplace", "chest", "bench", "table", "chair", "shelf", "cabinet", "armchair", "rug", "lamp", "barrel", "banner"]
+	"bed", "fireplace", "chest", "bench", "table", "chair", "shelf", "cabinet", "armchair", "rug", "lamp", "barrel", "banner", "garden", "campfire"]
 
 class BuildLot:
 	var name := ""
@@ -363,6 +365,48 @@ func build_visual(id: String, vis: Node3D, body: CollisionObject3D, piece: Build
 				snd.bus = "SFX"
 				vis.add_child(snd)
 				piece.sound = snd
+		"garden":
+			var tmw: Material = mats["timber"]
+			_box(vis, Vector3(2.6, 0.32, 0.14), Vector3(0, 0.16, 0.68), tmw)
+			_box(vis, Vector3(2.6, 0.32, 0.14), Vector3(0, 0.16, -0.68), tmw)
+			_box(vis, Vector3(0.14, 0.32, 1.5), Vector3(1.23, 0.16, 0), tmw)
+			_box(vis, Vector3(0.14, 0.32, 1.5), Vector3(-1.23, 0.16, 0), tmw)
+			var soil := Assets.pbr("forest", 0.5, Color(0.55, 0.42, 0.32))
+			_box(vis, Vector3(2.36, 0.26, 1.24), Vector3(0, 0.13, 0), soil)
+			if body:
+				_col_box(body, Vector3(2.6, 0.34, 1.5), Vector3(0, 0.17, 0))
+			if piece:
+				var crops := Node3D.new()
+				crops.name = "Crops"
+				vis.add_child(crops)
+				piece.crop_root = crops
+		"campfire":
+			var ring := Node3D.new()
+			vis.add_child(ring)
+			for k in 8:
+				var a := k * TAU / 8.0
+				var st := MeshInstance3D.new()
+				var sm2 := SphereMesh.new()
+				sm2.radius = 0.2
+				sm2.height = 0.3
+				st.mesh = sm2
+				st.material_override = mats["stone"]
+				st.position = Vector3(cos(a) * 0.62, 0.1, sin(a) * 0.62)
+				ring.add_child(st)
+			var logs2 := Assets.model("nature", "bonfire")
+			logs2.scale = Vector3.ONE * 2.4
+			vis.add_child(logs2)
+			# spit for roasting
+			for sx in [-0.75, 0.75]:
+				_box(vis, Vector3(0.06, 1.0, 0.06), Vector3(sx, 0.5, 0), mats["timber"])
+			_box(vis, Vector3(1.6, 0.05, 0.05), Vector3(0, 0.95, 0), mats["iron"])
+			if body:
+				_col_box(body, Vector3(1.5, 0.6, 1.5), Vector3(0, 0.3, 0))
+			if piece:
+				var f2 := Fx.fire(0.8, true, 4.0)
+				f2.position = Vector3(0, 0.25, 0)
+				vis.add_child(f2)
+				piece.fire_node = f2
 		_:
 			var md: Array = PIECES[id]["model"]
 			var m := Assets.model(md[0], md[1])
@@ -386,7 +430,7 @@ func build_visual(id: String, vis: Node3D, body: CollisionObject3D, piece: Build
 				piece.lamp_light = l
 
 func footprint(id: String) -> Vector3:
-	if id == "fireplace":
+	if PIECES[id].has("size"):
 		return PIECES[id]["size"]
 	var md: Array = PIECES[id]["model"]
 	return Assets.aabb_of(Assets.model_path(md[0], md[1])).size * FURN_SCALE
@@ -508,6 +552,20 @@ func _actor_blocking(lot: BuildLot, id: String, s: Dictionary) -> bool:
 
 func _free_check(lot: BuildLot, id: String, s: Dictionary) -> String:
 	var space := get_world_3d().direct_space_state
+	if PIECES[id].get("outdoor", false):
+		var fp2 := footprint(id)
+		var sh2 := BoxShape3D.new()
+		sh2.size = Vector3(fp2.x - 0.1, max(fp2.y - 0.1, 0.2), fp2.z - 0.1)
+		var sq2 := PhysicsShapeQueryParameters3D.new()
+		sq2.shape = sh2
+		sq2.collision_mask = 1 | 16
+		sq2.transform = Transform3D(Basis(Vector3.UP, s.yaw), s.pos + Vector3.UP * (sh2.size.y * 0.5 + 0.12))
+		for r in space.intersect_shape(sq2, 8):
+			var c = r.collider
+			if c is StaticBody3D and (c as StaticBody3D).has_meta("terrain"):
+				continue
+			return "Blocked by something"
+		return ""
 	# must stand on a floor of this lot
 	var q := PhysicsRayQueryParameters3D.create(s.pos + Vector3.UP * 0.6, s.pos + Vector3.DOWN * 0.6, 16)
 	var hit := space.intersect_ray(q)
@@ -573,12 +631,39 @@ func spawn(lot: BuildLot, id: String, s: Dictionary, data: Dictionary = {}) -> B
 		var items := []
 		items.resize(Game.CHEST_SIZE)
 		p.data["items"] = items
-	if id == "fireplace":
+	if id == "fireplace" or id == "campfire":
 		p.set_lit(p.data.get("lit", true))
+	if id == "garden":
+		p.refresh_garden()
 	lot.pieces[p.key] = p
+	if id == "door_wall" and p.level == 0:
+		_add_door_steps(lot, p)
 	if p.is_interactive():
 		p.add_to_group("interactable")
 	return p
+
+## Outside an exterior doorway on the ground floor, add a low wooden step so the threshold is
+## easy to climb from the ground (works on any side of the house).
+func _add_door_steps(lot: BuildLot, p: BuildPiece) -> void:
+	var a := Vector2i(p.i, p.j - 1) if p.side == 0 else Vector2i(p.i - 1, p.j)
+	var b := Vector2i(p.i, p.j) if p.side == 0 else Vector2i(p.i, p.j)
+	var fa := has_floor(lot, a.x, a.y, 0)
+	var fb := has_floor(lot, b.x, b.y, 0)
+	if fa == fb:
+		return
+	# local +z points toward cell b (south for side 0, east for side 1)
+	var out_sign := 1.0 if not fb else -1.0
+	var steps := Node3D.new()
+	steps.name = "DoorSteps"
+	p.add_child(steps)
+	var drop := FOUND_H
+	var wood: Material = mats["planks"]
+	var t1 := -drop * 0.33       # upper step top (relative to the floor)
+	var t2 := -drop * 0.66       # lower step top
+	_box(steps, Vector3(1.9, 0.9, 0.5), Vector3(0, t1 - 0.45, out_sign * 0.4), wood)
+	_box(steps, Vector3(1.9, 0.9, 0.5), Vector3(0, t2 - 0.45, out_sign * 0.88), wood)
+	_col_box(p, Vector3(1.9, 0.9, 0.5), Vector3(0, t1 - 0.45, out_sign * 0.4))
+	_col_box(p, Vector3(1.9, 0.9, 0.5), Vector3(0, t2 - 0.45, out_sign * 0.88))
 
 func place(id: String, s: Dictionary) -> BuildPiece:
 	var r := check(player_lot, id, s)

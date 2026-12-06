@@ -42,6 +42,12 @@ func setup(it: Dictionary, g: int) -> void:
 		elif item["base"].begins_with("potion"):
 			m = Assets.model("dungeon", "bottle_A_brown" if item["base"] == "potion_health" else "bottle_A_green")
 			m.scale = Vector3.ONE * 0.9
+		elif item["base"] in ["apple", "carrot", "turnip", "pumpkin", "wheat"]:
+			m = Assets.model("crops", item["base"])
+			m.scale = Vector3.ONE * (0.35 if item["base"] != "apple" else 0.4)
+		elif item["base"] == "bone":
+			m = Assets.model("dungeon", "rubble_half")
+			m.scale = Vector3.ONE * 0.25
 		elif item["base"] == "helm":
 			m = Assets.model("hex", "crate_B_small")
 			m.scale = Vector3.ONE * 2.6
@@ -73,7 +79,7 @@ func setup(it: Dictionary, g: int) -> void:
 		l.position.y = 0.6
 		add_child(l)
 	label = Label3D.new()
-	label.text = ("%d gold" % gold) if gold > 0 else item["name"]
+	label.text = ("%d gold" % gold) if gold > 0 else (item["name"] if int(item.get("count", 1)) <= 1 else "%d %s" % [int(item["count"]), item["name"]])
 	label.modulate = col
 	label.outline_modulate = Color(0, 0, 0, 0.9)
 	label.outline_size = 10
@@ -84,7 +90,7 @@ func setup(it: Dictionary, g: int) -> void:
 	label.no_depth_test = true
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.position.y = 1.0
-	label.visible = gold == 0 and int(item.get("rarity", 0)) >= 1
+	label.visible = gold == 0 and (int(item.get("rarity", 0)) >= 1 or Game.base_of(item).get("material", false) or Game.base_of(item).get("food", false))
 	add_child(label)
 
 func _process(delta: float) -> void:

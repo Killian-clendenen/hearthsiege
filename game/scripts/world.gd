@@ -28,16 +28,23 @@ var boss: Actor = null
 var boss_active := false
 var night_lights: Array = []
 var window_mats: Array = []
-var trees: Array = []            # [{pos, type, scale, yaw, alive, body, mm}]
-var tree_mm := {}                # type -> Array of [MultiMeshInstance3D, local xform]
-var rocks: Array = []
-var rock_mm := {}
-var nav_regions: Array = []
-var nav_pending := 0
+var veg: Vegetation
+var navs: NavStream
+var spawners: Spawners
+var forage: Array = []           # ForageNode list (index = save id)
+var grid := {}                   # Vector2i(16 m cell) -> Array of interactable nodes (trees, rocks, forage)
 var nav_dirty := false
 var nav_dirty_t := 0.0
+var ox := 0.0                    # offset applied by put()/prop() while building the village prefab
+var oz := 0.0
+var slow_t := 0.0
+var cull_t := 0.0
+var exit_portal: Node3D
+var camp_gate_yaw := 0.0
+var dungeon_cells := {}
+var _was_night := false
 var shake_amt := 0.0
-var ceiling: MeshInstance3D
+var crypt_roofs: Array = []
 var lantern_t := 0.0
 var combat_t := 0.0
 var npcs := {}
@@ -47,12 +54,15 @@ var dust_motes: GPUParticles3D
 var death_t := -1.0
 var build_quick := false         # tests: skip heavy decoration
 
-const TREE_TYPES := ["tree_1", "tree_2", "tree_3", "tree_4", "tree_5", "pine_1", "pine_2", "pine_3", "pine_4", "pine_5"]
 
 # ================================================================== construction
 func build_world(quick: bool = false) -> void:
 	build_quick = quick
 	Game.world = self
+	if not Layout.generated or Layout.seed_value != Game.world_seed:
+		Layout.generate(Game.world_seed)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = Game.world_seed * 31 + 7
 	_build_environment()
 	terrain = Terrain.new()
 	terrain.name = "Terrain"
@@ -64,12 +74,25 @@ func build_world(quick: bool = false) -> void:
 	_build_water()
 	_build_plot()
 	_build_village()
-	_build_camp()
-	_build_dungeon()
-	_build_vegetation()
+	PoiBuilder.build_all(self, rng)
+	veg = Vegetation.new()
+	veg.name = "Vegetation"
+	veg.world = self
+	veg.quick = quick
+	add_child(veg)
+	veg.build_static(rng)
+	PoiBuilder.build_forage(self, rng)
 	_build_ambient_particles()
-	_spawn_enemies()
+	navs = NavStream.new()
+	navs.name = "NavStream"
+	navs.world = self
+	add_child(navs)
 	_spawn_party()
+	spawners = Spawners.new()
+	spawners.name = "Spawners"
+	spawners.world = self
+	add_child(spawners)
+	spawners.setup()
 	apply_graphics()
 	Game.graphics_changed.connect(apply_graphics)
 	Game.quest_changed.connect(_on_quest_changed)
@@ -89,6 +112,8 @@ func ground_point(p: Vector3) -> Vector3:
 	return Vector3(p.x, terrain.height_at(p.x, p.z), p.z)
 
 func put(n: Node3D, x: float, z: float, yaw: float = 0.0, scale_: float = 1.0, y_off: float = 0.0) -> Node3D:
+	x += ox
+	z += oz
 	add_child(n)
 	n.position = Vector3(x, terrain.height_at(x, z) + y_off, z)
 	n.rotation.y = yaw
@@ -286,11 +311,12 @@ func _update_daylight(delta: float, force: bool = false) -> void:
 
 # ------------------------------------------------------------------ water
 func _build_water() -> void:
+	# one big water plane at the water line: the lake bowl and the marsh pools dip below it
 	var mi := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(Layout.LAKE_R * 2.8, Layout.LAKE_R * 2.8)
-	pm.subdivide_width = 40
-	pm.subdivide_depth = 40
+	pm.size = Vector2(Layout.X_MAX - Layout.X_MIN, Layout.Z_MAX - Layout.Z_MIN)
+	pm.subdivide_width = 120
+	pm.subdivide_depth = 120
 	mi.mesh = pm
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/water.gdshader")
@@ -313,13 +339,14 @@ func _build_water() -> void:
 	m.set_shader_parameter("normal2", n2)
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = Vector3(Layout.LAKE.x, Layout.WATER_Y, Layout.LAKE.z)
+	mi.position = Vector3(0, Layout.WATER_Y, 0)
+	mi.name = "Water"
 	add_child(mi)
-	# reeds and lilies around the shore
 	if build_quick:
 		return
+	# reeds around the lake shore and in the marsh pools
 	var xf := []
-	for i in 90:
+	for i in 110:
 		var a := randf() * TAU
 		var r := Layout.LAKE_R + randf_range(-4.0, 1.0)
 		var x := Layout.LAKE.x + cos(a) * r
@@ -327,7 +354,7 @@ func _build_water() -> void:
 		var y := terrain.height_at(x, z)
 		if y > Layout.WATER_Y - 0.4 and y < Layout.WATER_Y + 0.8:
 			xf.append(Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3.ONE * randf_range(0.8, 1.4)), Vector3(x, y - 0.1, z)))
-	Assets.scatter(self, "res://assets/nature/grass_tall.glb", xf, false, 80.0)
+	Assets.scatter(self, "res://assets/nature/grass_tall.glb", xf, false, 90.0)
 
 # ------------------------------------------------------------------ plot
 func _build_plot() -> void:
@@ -408,6 +435,8 @@ func _sign(x: float, z: float, text: String, yaw: float) -> void:
 
 # ------------------------------------------------------------------ village
 func _lot_corner(x: float, z: float, w: int, d: int) -> Vector3:
+	x += ox
+	z += oz
 	var hmax := -100.0
 	for ix in range(0, w * 4 + 1, 2):
 		for iz in range(0, d * 4 + 1, 2):
@@ -415,6 +444,16 @@ func _lot_corner(x: float, z: float, w: int, d: int) -> Vector3:
 	return Vector3(x, hmax + 0.35, z)
 
 func _build_village() -> void:
+	# the village prefab is authored around (0,0); offset everything to the generated village spot
+	ox = Layout.VILLAGE.x
+	oz = Layout.VILLAGE.z
+	_build_village_prefab()
+	ox = 0.0
+	oz = 0.0
+	if Game.quest_state("goblins") == "inactive":
+		_quest_marker(npcs["elder"])
+
+func _build_village_prefab() -> void:
 	# houses (made from the same pieces the player builds with)
 	var elder := build.build_house("elder", _lot_corner(-26, -18, 3, 2), 3, 2, "thatch", false, [
 		["bed", Vector3(2.2, 0, 2.2), PI * 0.5], ["fireplace", Vector3(6.0, 0, 0.9), 0.0], ["table", Vector3(8.5, 0, 4.4), 0.0],
@@ -431,7 +470,7 @@ func _build_village() -> void:
 					if mm == build.mats["glass"] and not (mm in window_mats):
 						window_mats.append(mm)
 	# landmarks
-	var wm := prop("hex", "building_windmill_blue", Layout.WINDMILL.x, Layout.WINDMILL.z, 0.6, 9.0)
+	var wm := prop("hex", "building_windmill_blue", Layout.WINDMILL.x - ox, Layout.WINDMILL.z - oz, 0.6, 9.0)
 	wm.position.y -= 0.3
 	prop("hex", "building_well_blue", 0, 0, 0.0, 3.6)
 	# market stall in front of Tobin's
@@ -488,8 +527,8 @@ func _build_village() -> void:
 	npcs["tobin"].set_meta("talk", "tobin")
 	npcs["guard"].set_meta("talk", "guard")
 	npcs["villager"].set_meta("talk", "villager")
-	if Game.quest_state("goblins") == "inactive":
-		_quest_marker(npcs["elder"])
+	npcs["hunter"] = _npc("Hunter Wren", "res://assets/chars/Rogue.glb", Vector3(-6, 0, -12), 0.3, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Throwable"], 0.0)
+	npcs["hunter"].set_meta("talk", "hunter")
 
 func _lamp_post(x: float, z: float) -> void:
 	var n := Node3D.new()
@@ -541,8 +580,8 @@ func _npc(name_: String, path: String, pos: Vector3, yaw: float, hide: Array, wa
 	a.height = 2.0
 	a.rotation.y = yaw
 	a.setup_model(path, 0.8, hide)
+	a.position = ground_point(pos + Vector3(ox, 0, oz))
 	add_child(a)
-	a.global_position = ground_point(pos)
 	a.add_to_group("interactable")
 	a.add_to_group("npcs")
 	return a
@@ -572,486 +611,54 @@ func _clear_marker(a: Actor) -> void:
 			markers[a].queue_free()
 		markers.erase(a)
 
-# ------------------------------------------------------------------ goblin camp
-func _build_camp() -> void:
-	var c := Layout.CAMP
-	var bon := prop("nature", "bonfire", c.x, c.z, 0.0, 6.0, false)
-	var fire := Fx.fire(1.6, true, 3.5)
-	fire.position = Vector3(0, 0.5, 0) / 6.0
-	fire.scale = Vector3.ONE / 6.0
-	bon.add_child(fire)
-	var snd := AudioStreamPlayer3D.new()
-	snd.stream = Audio.streams.get("amb_fire")
-	if snd.stream is AudioStreamOggVorbis:
-		(snd.stream as AudioStreamOggVorbis).loop = true
-	snd.unit_size = 6.0
-	snd.max_distance = 35.0
-	snd.autoplay = true
-	snd.bus = "SFX"
-	snd.position = Vector3(c.x, terrain.height_at(c.x, c.z) + 0.5, c.z)
-	add_child(snd)
-	for i in 4:
-		var a := i * TAU / 4.0 + 0.4
-		prop("nature", "tent", c.x + cos(a) * 9.5, c.z + sin(a) * 9.5, -a + PI * 0.5, 0.26)
-	for i in 14:
-		var a := i * TAU / 14.0
-		if abs(wrapf(a - 0.15, -PI, PI)) < 0.35:
-			continue  # gap facing the side path (east)
-		prop("nature", "wood_log", c.x + cos(a) * 16.5, c.z + sin(a) * 16.5, -a, 0.55)
-	prop("hex", "weaponrack", c.x - 3, c.z + 5, 0.4, 6.0)
-	prop("dungeon", "barrel_small", c.x + 4, c.z - 4, 0.0, 0.8)
-	prop("dungeon", "box_large", c.x + 5.4, c.z - 3.0, 0.5, 0.8)
-	prop("dungeon", "crates_stacked", c.x - 6, c.z - 5, 0.2, 0.8)
-	prop("hex", "flag_red", c.x - 1.5, c.z - 7.5, 0.0, 9.0, false)
-	prop("dungeon", "sword_shield_broken", c.x + 2.5, c.z + 3.5, 0.6, 0.8, false)
-
-# ------------------------------------------------------------------ dungeon
-var dungeon_cells := {}
-
-func _build_dungeon() -> void:
-	for r in Layout.DUNGEON_RECTS:
-		var x: float = r[0]
-		while x < r[2]:
-			var z: float = r[1]
-			while z < r[3]:
-				dungeon_cells[Vector2i(int(x) / 4 if x >= 0 else int(floor(x / 4.0)), int(floor(z / 4.0)))] = true
-				z += 4.0
-			x += 4.0
-	var root := Node3D.new()
-	root.name = "Crypt"
-	add_child(root)
-	var floors := ["floor_tile_large", "floor_tile_large", "floor_tile_large", "floor_tile_large_rocks", "floor_dirt_large"]
-	var xf := {}
-	for c in dungeon_cells.keys():
-		var f: String = floors[abs(hash(c)) % floors.size()]
-		if c.y * 4 > -200:
-			f = "floor_dirt_large"
-		if not xf.has(f):
-			xf[f] = []
-		xf[f].append(Transform3D(Basis(Vector3.UP, (abs(hash(c * 3)) % 4) * PI * 0.5), Vector3(c.x * 4 + 2, 0.02, c.y * 4 + 2)))
-	for f in xf:
-		Assets.scatter(root, Assets.model_path("dungeon", f), xf[f], false)
-	# walls on every boundary edge
-	var walls := ["wall", "wall", "wall", "wall_cracked", "wall", "wall_pillar"]
-	var wall_xf := {}
-	var torch_count := 0
-	var dirs := [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
-	for c in dungeon_cells.keys():
-		for dv in dirs:
-			var nb: Vector2i = c + dv
-			if dungeon_cells.has(nb):
-				continue
-			var center := Vector3(c.x * 4 + 2, 0, c.y * 4 + 2)
-			var epos := center + Vector3(dv.x, 0, dv.y) * 2.0
-			# the crypt mouth is left open
-			if epos.z > -197.0:
-				continue
-			var yaw := 0.0 if dv.y != 0 else PI * 0.5
-			var inward := -Vector3(dv.x, 0, dv.y)
-			var wname: String = walls[abs(hash(c + dv * 7)) % walls.size()]
-			if not wall_xf.has(wname):
-				wall_xf[wname] = []
-			wall_xf[wname].append(Transform3D(Basis(Vector3.UP, yaw), epos))
-			var b := StaticBody3D.new()
-			b.collision_layer = 1
-			var cs := CollisionShape3D.new()
-			var bs := BoxShape3D.new()
-			bs.size = Vector3(4.2, 4.0, 1.0)
-			cs.shape = bs
-			cs.position.y = 2.0
-			b.add_child(cs)
-			b.position = epos
-			b.rotation.y = yaw
-			root.add_child(b)
-			torch_count += 1
-			if torch_count % 2 == 0:
-				var t := Assets.model("dungeon", "torch_mounted")
-				t.position = epos + inward * 0.5 + Vector3.UP * 2.3
-				t.rotation.y = atan2(inward.x, inward.z)
-				root.add_child(t)
-				var f := Fx.fire(0.45, true, 3.2)
-				f.position = t.position + Vector3.UP * 0.55 + inward * 0.12
-				root.add_child(f)
-				var lt: OmniLight3D = f.get_child(1)
-				lt.omni_range = 12.0
-				lt.light_color = Color(1.0, 0.62, 0.32)
-				if torch_count % 9 == 0:
-					lt.set_meta("shadow", true)
-					lt.set_meta("always", true)
-					night_lights.append(lt)
-	for w in wall_xf:
-		Assets.scatter(root, Assets.model_path("dungeon", w), wall_xf[w], true)
-	# pillars on outer corners to hide seams
-	var corners := {}
-	for c in dungeon_cells.keys():
-		for cx in [0, 1]:
-			for cz in [0, 1]:
-				var v := Vector2i(c.x + cx, c.y + cz)
-				var n := 0
-				for ox in [-1, 0]:
-					for oz in [-1, 0]:
-						if dungeon_cells.has(Vector2i(v.x + ox, v.y + oz)):
-							n += 1
-				if n == 1 or n == 3:
-					corners[v] = true
-	var pxf := []
-	for v in corners.keys():
-		if v.y * 4 > -197:
+# ------------------------------------------------------------------ placement helpers
+## True when (x, z) is free of roads, buildings, points of interest, water and the crypt.
+func clear_spot(x: float, z: float, margin: float = 2.0, road_margin: float = 6.0) -> bool:
+	if Layout.road_dist(x, z) < road_margin:
+		return false
+	var p := Vector2(x, z)
+	if p.distance_to(Vector2(Layout.VILLAGE.x, Layout.VILLAGE.z)) < 42.0 + margin:
+		return false
+	if Layout.plot_rect().grow(8.0 + margin).has_point(p):
+		return false
+	for q in Layout.pois:
+		var k: String = q["kind"]
+		if k == "deer" or k == "birds":
 			continue
-		pxf.append(Transform3D(Basis(), Vector3(v.x * 4, 0, v.y * 4)))
-	Assets.scatter(root, Assets.model_path("dungeon", "pillar"), pxf, true)
-	# shadow-only ceiling so the crypt is dark inside
-	ceiling = MeshInstance3D.new()
-	var cb := BoxMesh.new()
-	cb.size = Vector3(124, 0.3, 112)
-	ceiling.mesh = cb
-	ceiling.position = Vector3(-4, 4.5, -251)
-	ceiling.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	root.add_child(ceiling)
-	# entrance dressing
-	prop("dungeon", "pillar_decorated", -5.2, -197.5, 0.0, 1.0)
-	prop("dungeon", "pillar_decorated", 5.2, -197.5, 0.0, 1.0)
-	var ef := Fx.fire(0.6, true, 3.0)
-	put(ef, -5.2, -195.6, 0, 1.0, 2.6)
-	var ef2 := Fx.fire(0.6, true, 3.0)
-	put(ef2, 5.2, -195.6, 0, 1.0, 2.6)
-	_sign(-7.5, -192.0, "HOLLOWMERE\nCRYPT", 0.3)
-	# room dressing
-	var deco := [
-		["barrel_large", -14, -230, 0.0], ["barrel_small_stack", -13.5, -233, 0.4], ["box_stacked", 14, -250, 0.2],
-		["rubble_half", 12, -231, 1.0], ["sword_shield_broken", -6, -244, 0.3], ["pillar_decorated", -8, -240, 0.0], ["pillar_decorated", 8, -240, 0.0],
-		["trunk_large_A", -57, -228, 1.57], ["trunk_medium_A", -40, -252, 0.0], ["shelves", -58, -246, 1.57], ["candle_triple", -50, -226.5, 0.0],
-		["rubble_large", -44, -254, 0.4], ["table_long_decorated_A", 42, -230, 0.0], ["stool", 40.5, -232, 0.0], ["shelf_small_candles", 50.5, -226, -1.57],
-		["banner_triple_blue", 42, -224.6, 0.0], ["coin_stack_large", 46, -250, 0.0], ["pillar", 36, -238, 0.0], ["pillar", 48, -238, 0.0],
-		["pillar_decorated", -12, -276, 0.0], ["pillar_decorated", 12, -276, 0.0], ["pillar_decorated", -12, -290, 0.0], ["pillar_decorated", 12, -290, 0.0],
-		["banner_red", -6, -299.4, 0.0], ["banner_red", 6, -299.4, 0.0], ["banner_shield_red", 0, -299.4, 0.0], ["rubble_half", -16, -296, 0.7],
-		["candle_triple", -2.5, -297, 0.0], ["candle_triple", 2.5, -297, 0.0], ["barrel_small", -17, -270, 0.0],
-	]
-	for d in deco:
-		var nm: String = d[0]
-		prop("dungeon", nm, d[1], d[2], d[3], 1.0, not (nm.begins_with("candle") or nm.begins_with("banner") or nm.begins_with("coin") or nm.begins_with("sword")))
-	# braziers in the throne room
-	for bp in [Vector2(-9, -283), Vector2(9, -283), Vector2(0, -272)]:
-		var br := prop("dungeon", "column", bp.x, bp.y, 0.0, 1.0)
-		var bf := Fx.fire(1.0, true, 4.0)
-		bf.position = Vector3(0, 1.6, 0)
-		br.add_child(bf)
-		var lt: OmniLight3D = bf.get_child(1)
-		lt.omni_range = 16.0
-		lt.light_color = Color(1.0, 0.68, 0.38)
-	# treasure
-	for t in [["ossuary", Vector3(-56, 0, -240), PI * 0.5, 3], ["chapel", Vector3(48, 0, -246), -PI * 0.5, 4], ["throne", Vector3(0, 0, -296.5), 0.0, 5]]:
-		var tc := TreasureChest.new()
-		tc.setup(t[0], t[3], Game.flags.get("chest_" + t[0], false))
-		add_child(tc)
-		tc.position = t[1]
-		tc.rotation.y = t[2]
-
-# ------------------------------------------------------------------ vegetation
-func _ok_for_tree(x: float, z: float) -> bool:
-	if Layout.road_dist(x, z) < 6.5 or Layout.path_dist(x, z) < 4.5:
+		var r: float = q["r"] * (0.75 if k != "lake" else 1.0)
+		if p.distance_to(Vector2(q["pos"].x, q["pos"].z)) < r + margin:
+			return false
+	if Layout.dungeon_dist(x, z) < 7.0 + margin:
 		return false
-	if Vector2(x, z).length() < 40.0:
-		return false
-	if Layout.plot_rect().grow(8.0).has_point(Vector2(x, z)):
-		return false
-	if Vector2(x - Layout.CAMP.x, z - Layout.CAMP.z).length() < 19.0:
-		return false
-	if Vector2(x - Layout.LAKE.x, z - Layout.LAKE.z).length() < Layout.LAKE_R + 3.0:
-		return false
-	if Vector2(x - Layout.WINDMILL.x, z - Layout.WINDMILL.z).length() < 9.0:
-		return false
-	if z < -168.0 and Layout.dungeon_dist(x, z) < 6.0:
-		return false
-	if z < -192 and abs(x) < 12:
+	if Layout.cl(Vector3(x, 0, z)).y > 0.0 and Layout.cl(Vector3(x, 0, z)).y < 14.0 and abs(Layout.cl(Vector3(x, 0, z)).x) < 9.0:
 		return false
 	return true
 
-func _build_vegetation() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1234
-	var tree_xf := {}
-	for t in TREE_TYPES:
-		tree_xf[t] = []
-	var step := 6.0 if not build_quick else 14.0
-	var x := Layout.X_MIN + 4.0
-	while x < Layout.X_MAX - 4.0:
-		var z := Layout.Z_MIN + 4.0
-		while z < Layout.Z_MAX - 4.0:
-			var px := x + rng.randf_range(-2.6, 2.6)
-			var pz := z + rng.randf_range(-2.6, 2.6)
-			z += step
-			if not _ok_for_tree(px, pz):
-				continue
-			var h := terrain.height_at(px, pz)
-			var n := terrain.normal_at(px, pz)
-			if n.y < 0.72:
-				continue
-			var dens := 0.35 + Layout.noise(px * 0.6, pz * 0.6) * 0.9
-			if pz < -30:
-				dens += 0.45
-			if h > 9.0:
-				dens -= 0.15
-			if rng.randf() > dens:
-				continue
-			var pine := pz < -60 or h > 7.0 or rng.randf() < 0.25
-			var t: String = ("pine_%d" % rng.randi_range(1, 5)) if pine else ("tree_%d" % rng.randi_range(1, 5))
-			var s := rng.randf_range(1.0, 1.5)
-			var yaw := rng.randf() * TAU
-			var reachable := h < 8.5 and Layout.dungeon_dist(px, pz) > 10.0
-			var idx := trees.size()
-			trees.append({"pos": Vector3(px, h - 0.15, pz), "type": t, "scale": s, "yaw": yaw, "alive": true, "mm_i": tree_xf[t].size(), "fall": 0.0})
-			tree_xf[t].append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), Vector3(px, h - 0.15, pz)))
-			if reachable:
-				var b := ResourceNode.new()
-				b.kind = "tree"
-				b.index = idx
-				b.collision_layer = 1 | 32
-				b.collision_mask = 0
-				var cs := CollisionShape3D.new()
-				var cyl := CylinderShape3D.new()
-				cyl.radius = 0.45 * s
-				cyl.height = 5.0
-				cs.shape = cyl
-				cs.position.y = 2.5
-				b.add_child(cs)
-				add_child(b)
-				b.position = Vector3(px, h, pz)
-				trees[idx]["body"] = b
-		x += step
-	var harvested: Array = Game.flags.get("harvested_trees", [])
-	for i in harvested:
-		var ti := int(i)
-		if ti < trees.size():
-			trees[ti]["alive"] = false
-			var tt: String = trees[ti]["type"]
-			tree_xf[tt][trees[ti]["mm_i"]] = Transform3D(Basis().scaled(Vector3.ZERO), trees[ti]["pos"])
-			if trees[ti].has("body"):
-				trees[ti]["body"].queue_free()
-				trees[ti].erase("body")
-	for t in TREE_TYPES:
-		tree_mm[t] = Assets.scatter(self, "res://assets/nature/%s.glb" % t, tree_xf[t], true, 260.0)
-		_camera_fade(tree_mm[t], 6.0, 13.0)
-	# mineable rocks
-	var rock_types := ["rock_1", "rock_2", "rocks_dark"]
-	var rock_xf := {}
-	for r in rock_types:
-		rock_xf[r] = []
-	var rock_spots := []
-	for i in 140:
-		var px := rng.randf_range(Layout.X_MIN + 30, Layout.X_MAX - 30)
-		var pz := rng.randf_range(-190, 110)
-		if not _ok_for_tree(px, pz) and Vector2(px, pz).length() > 40.0:
-			continue
-		if Vector2(px, pz).length() < 30.0 or Layout.road_dist(px, pz) < 5.0 or Layout.plot_rect().grow(6).has_point(Vector2(px, pz)):
-			continue
-		if terrain.height_at(px, pz) > 8.0:
-			continue
-		rock_spots.append(Vector2(px, pz))
-	# a few guaranteed rocks near the plot for early stone
-	for s in [Vector2(70, -8), Vector2(72, 20), Vector2(64, 30), Vector2(30, 34), Vector2(-40, -30)]:
-		rock_spots.push_front(s)
-	var hr: Array = Game.flags.get("harvested_rocks", [])
-	for s in rock_spots:
-		var t: String = rock_types[rng.randi() % rock_types.size()]
-		var sc := rng.randf_range(0.6, 0.95) if t != "rocks_dark" else rng.randf_range(0.45, 0.6)
-		var yaw := rng.randf() * TAU
-		var h := terrain.height_at(s.x, s.y)
-		var idx := rocks.size()
-		var alive := not (idx in hr or float(idx) in hr)
-		rocks.append({"pos": Vector3(s.x, h - 0.2, s.y), "type": t, "scale": sc, "yaw": yaw, "alive": alive, "mm_i": rock_xf[t].size()})
-		rock_xf[t].append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * (sc if alive else 0.0)), Vector3(s.x, h - 0.2, s.y)))
-		if alive:
-			var b := ResourceNode.new()
-			b.kind = "rock"
-			b.index = idx
-			b.hp = 4
-			b.yield_min = 2
-			b.yield_max = 4
-			b.collision_layer = 1 | 32
-			var cs := CollisionShape3D.new()
-			var cyl := CylinderShape3D.new()
-			cyl.radius = 1.3 * sc * (1.6 if t == "rocks_dark" else 1.0)
-			cyl.height = 2.0
-			cs.shape = cyl
-			cs.position.y = 1.0
-			b.add_child(cs)
-			add_child(b)
-			b.position = Vector3(s.x, h, s.y)
-			rocks[idx]["body"] = b
-	for r in rock_types:
-		rock_mm[r] = Assets.scatter(self, "res://assets/nature/%s.glb" % r, rock_xf[r], true, 200.0)
-	_build_grass(rng)
-	if build_quick:
+## Spatial index of trees, rocks and forage so "nearest interactable" stays cheap on a big map.
+func grid_add(n: Node3D) -> void:
+	var c := Vector2i(int(floor(n.global_position.x / 16.0)), int(floor(n.global_position.z / 16.0)))
+	n.set_meta("gcell", c)
+	if not grid.has(c):
+		grid[c] = []
+	grid[c].append(n)
+
+func grid_remove(n: Node3D) -> void:
+	if not n.has_meta("gcell"):
 		return
-	_build_details(rng)
+	var c: Vector2i = n.get_meta("gcell")
+	if grid.has(c):
+		grid[c].erase(n)
 
-## Dither-fade instances that come close to the camera so trees never hide the party.
-func _camera_fade(pairs: Array, near: float, far: float) -> void:
-	for pair in pairs:
-		var mmi := pair[0] as MultiMeshInstance3D
-		var mesh := mmi.multimesh.mesh.duplicate() as Mesh
-		for i in mesh.get_surface_count():
-			var m = mesh.surface_get_material(i)
-			if m is BaseMaterial3D:
-				var m2 := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
-				m2.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
-				m2.distance_fade_min_distance = near
-				m2.distance_fade_max_distance = far
-				mesh.surface_set_material(i, m2)
-		mmi.multimesh.mesh = mesh
-
-func _grass_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	for b in 9:
-		var a := rng.randf() * TAU
-		var off := Vector3(rng.randf_range(-0.22, 0.22), 0, rng.randf_range(-0.22, 0.22))
-		var hgt := rng.randf_range(0.35, 0.75)
-		var wid := rng.randf_range(0.05, 0.08)
-		var bend := Vector3(cos(a + 1.3), 0, sin(a + 1.3)) * rng.randf_range(0.05, 0.22)
-		var side := Vector3(cos(a), 0, sin(a)) * wid
-		var segs := 3
-		for s in segs:
-			var t0 := float(s) / segs
-			var t1 := float(s + 1) / segs
-			var c0 := off + Vector3.UP * hgt * t0 + bend * t0 * t0
-			var c1 := off + Vector3.UP * hgt * t1 + bend * t1 * t1
-			var w0 := 1.0 - t0 * 0.85
-			var w1 := 1.0 - t1 * 0.85
-			var p := [c0 - side * w0, c0 + side * w0, c1 - side * w1, c1 + side * w1]
-			var nrm := side.cross(Vector3.UP).normalized()
-			for v in [[0, t0], [1, t0], [2, t1], [1, t0], [3, t1], [2, t1]]:
-				st.set_normal(nrm)
-				st.set_uv(Vector2(0, v[1]))
-				st.add_vertex(p[v[0]])
-	return st.commit()
-
-func _build_grass(rng: RandomNumberGenerator) -> void:
-	var mesh := _grass_mesh()
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/grass.gdshader")
-	mesh.surface_set_material(0, mat)
-	var chunk := 24.0
-	var per := 2.2 if not build_quick else 0.3
-	var cx := -110.0
-	while cx < 110.0:
-		var cz := -190.0
-		while cz < 112.0:
-			var xf := []
-			var n := int(chunk * chunk * per)
-			for i in n:
-				var x := cx + rng.randf() * chunk
-				var z := cz + rng.randf() * chunk
-				var w := terrain.weights_at(x, z)
-				var grassw = 1.0 - max(w.r * 1.3, max(w.g * 2.0, w.b * 2.0))
-				if grassw < 0.35 or rng.randf() > grassw:
-					continue
-				var h := terrain.height_at(x, z)
-				if h < Layout.WATER_Y + 0.2 or h > 9.0:
-					continue
-				if Layout.plot_rect().grow(0.5).has_point(Vector2(x, z)):
-					continue
-				if z < -192 and Layout.dungeon_dist(x, z) < 3.0:
-					continue
-				var inlot := false
-				for lot in build.lots:
-					if lot.contains_xz(Vector3(x, 0, z), 0.3):
-						inlot = true
-						break
-				if inlot:
-					continue
-				var nrm := terrain.normal_at(x, z)
-				if nrm.y < 0.8:
-					continue
-				var s := rng.randf_range(0.7, 1.35) * (1.0 + Layout.noise(x * 3.0, z * 3.0) * 0.4)
-				var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.3), s))
-				xf.append(Transform3D(basis, Vector3(x, h - 0.02, z)))
-			if xf.size() > 0:
-				xf.shuffle()
-				var mm := MultiMesh.new()
-				mm.transform_format = MultiMesh.TRANSFORM_3D
-				mm.mesh = mesh
-				mm.instance_count = xf.size()
-				for i in xf.size():
-					mm.set_instance_transform(i, xf[i])
-				var mmi := MultiMeshInstance3D.new()
-				mmi.multimesh = mm
-				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				mmi.visibility_range_end = 70.0
-				mmi.visibility_range_end_margin = 12.0
-				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-				mmi.add_to_group("grass")
-				add_child(mmi)
-			cz += chunk
-		cx += chunk
-
-func _build_details(rng: RandomNumberGenerator) -> void:
-	var kinds := {"flowers": [], "flower_group": [], "clover": [], "fern": [], "bush_1": [], "bush_2": [], "bush_3": [], "bush_flowers": [], "grass_wispy": [], "mushrooms": [], "pebble": [], "plant_curl": []}
-	for i in 5200:
-		var x := rng.randf_range(-120, 120)
-		var z := rng.randf_range(-195, 115)
-		var h := terrain.height_at(x, z)
-		if h < Layout.WATER_Y + 0.3 or h > 9.0:
-			continue
-		var w := terrain.weights_at(x, z)
-		if w.g > 0.3 or w.b > 0.3:
-			continue
-		if Layout.plot_rect().grow(1.0).has_point(Vector2(x, z)):
-			continue
-		if z < -194 and Layout.dungeon_dist(x, z) < 4.0:
-			continue
-		var inlot := false
-		for lot in build.lots:
-			if lot.contains_xz(Vector3(x, 0, z), 1.0):
-				inlot = true
-		if inlot:
-			continue
-		var forest := z < -30
-		var k := ""
-		var r := rng.randf()
-		var s := 1.0
-		if forest:
-			if r < 0.22:
-				k = "fern"; s = rng.randf_range(0.18, 0.3)
-			elif r < 0.36:
-				k = "bush_%d" % rng.randi_range(1, 3); s = rng.randf_range(0.6, 1.0)
-			elif r < 0.5:
-				k = "mushrooms"; s = rng.randf_range(0.8, 1.4)
-			elif r < 0.68:
-				k = "grass_wispy"; s = rng.randf_range(0.6, 1.0)
-			elif r < 0.78:
-				k = "plant_curl"; s = rng.randf_range(0.25, 0.4)
-			elif r < 0.9:
-				k = "pebble"; s = rng.randf_range(1.0, 2.0)
-			else:
-				k = "clover"; s = rng.randf_range(0.6, 1.0)
-		else:
-			if r < 0.3:
-				k = "flowers"; s = rng.randf_range(0.5, 0.8)
-			elif r < 0.45:
-				k = "flower_group"; s = rng.randf_range(0.5, 0.8)
-			elif r < 0.6:
-				k = "bush_flowers"; s = rng.randf_range(0.5, 0.9)
-			elif r < 0.72:
-				k = "bush_%d" % rng.randi_range(1, 3); s = rng.randf_range(0.5, 0.9)
-			elif r < 0.88:
-				k = "grass_wispy"; s = rng.randf_range(0.6, 1.0)
-			else:
-				k = "clover"; s = rng.randf_range(0.6, 1.0)
-		if Vector2(x, z).length() < 14.0 and k.begins_with("bush"):
-			continue
-		kinds[k].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, h - 0.05, z)))
-	for k in kinds:
-		var big: bool = k.begins_with("bush") or k == "fern"
-		for pair in Assets.scatter(self, "res://assets/nature/%s.glb" % k, kinds[k], big, 80.0 if not big else 140.0):
-			(pair[0] as Node).add_to_group("detail")
-	# the old twisted tree by the lake and some dead trees near the crags
-	prop("nature", "twisted_tree", -82, 14, 0.6, 1.1)
-	for p in [Vector2(-22, -182), Vector2(24, -186), Vector2(-30, -170), Vector2(16, -175)]:
-		prop("nature", "dead_tree_%d" % (1 + (int(p.x) & 1)), p.x, p.y, rng.randf() * TAU, 0.8)
+func grid_near(p: Vector3, r: float) -> Array:
+	var out := []
+	var c0 := Vector2i(int(floor((p.x - r) / 16.0)), int(floor((p.z - r) / 16.0)))
+	var c1 := Vector2i(int(floor((p.x + r) / 16.0)), int(floor((p.z + r) / 16.0)))
+	for cx in range(c0.x, c1.x + 1):
+		for cz in range(c0.y, c1.y + 1):
+			for n in grid.get(Vector2i(cx, cz), []):
+				if is_instance_valid(n):
+					out.append(n)
+	return out
 
 func _build_ambient_particles() -> void:
 	fireflies = GPUParticles3D.new()
@@ -1102,89 +709,19 @@ func _build_ambient_particles() -> void:
 	add_child(dust_motes)
 
 # ================================================================== actors
-func make_enemy(type: String, pos: Vector3, group: String, dormant: bool = false, yaw: float = 0.0) -> Actor:
+func make_enemy(type: String, pos: Vector3, group: String, dormant: bool = false, yaw: float = 0.0, terr := Vector3.INF, terr_r := 30.0) -> Actor:
 	var a := Actor.new()
-	a.kind = "enemy"
-	a.team = Actor.Team.ENEMY
-	a.enemy_type = type
 	a.group_id = group
 	a.dormant = dormant
 	a.rotation.y = yaw
-	match type:
-		"wolf":
-			a.display_name = "Grey Wolf"
-			a.setup_model("res://assets/chars/wolf.glb", 0.42)
-			a.height = 1.2
-			a.radius = 0.6
-			a.max_hp = 40; a.dmg_min = 4; a.dmg_max = 7; a.walk_speed = 2.6; a.run_speed = 7.2
-			a.attack_range = 1.5; a.attack_interval = 1.2; a.level = 1; a.xp_value = 14; a.aggro_range = 15.0
-			a.gold_drop = Vector2i(0, 3); a.loot_level = 1
-		"goblin":
-			a.display_name = "Goblin Raider"
-			a.setup_model("res://assets/chars/goblin.glb", 0.8)
-			a.height = 1.6
-			a.radius = 0.45
-			a.max_hp = 48; a.dmg_min = 5; a.dmg_max = 8; a.walk_speed = 2.4; a.run_speed = 5.6
-			a.attack_range = 1.6; a.attack_interval = 1.3; a.level = 2; a.xp_value = 20; a.aggro_range = 13.0
-			a.gold_drop = Vector2i(3, 12); a.loot_level = 2
-		"chieftain":
-			a.display_name = "Chieftain Grub"
-			a.setup_model("res://assets/chars/orc.glb", 0.72)
-			a.height = 2.6
-			a.radius = 0.8
-			a.max_hp = 300; a.armor = 6; a.dmg_min = 11; a.dmg_max = 17; a.walk_speed = 2.2; a.run_speed = 4.8
-			a.attack_range = 2.2; a.attack_interval = 1.8; a.level = 3; a.xp_value = 120; a.aggro_range = 12.0
-			a.gold_drop = Vector2i(50, 80); a.loot_level = 3; a.loot_boost = 0.7; a.stagger_resist = 0.3
-		"skeleton":
-			a.display_name = "Risen Skeleton"
-			a.setup_model("res://assets/chars/Skeleton_Minion.glb", 0.8)
-			a.max_hp = 62; a.dmg_min = 7; a.dmg_max = 11; a.walk_speed = 2.2; a.run_speed = 5.0
-			a.attack_range = 1.8; a.attack_interval = 1.4; a.level = 3; a.xp_value = 28; a.aggro_range = 12.0
-			a.gold_drop = Vector2i(4, 14); a.loot_level = 3
-			a.set_weapon_model(Assets.model_path("weapons", "Skeleton_Blade"))
-		"skeleton_warrior":
-			a.display_name = "Skeleton Warrior"
-			a.setup_model("res://assets/chars/Skeleton_Warrior.glb", 0.82)
-			a.max_hp = 100; a.armor = 8; a.dmg_min = 9; a.dmg_max = 14; a.walk_speed = 2.0; a.run_speed = 4.6
-			a.attack_range = 1.9; a.attack_interval = 1.6; a.level = 4; a.xp_value = 40; a.aggro_range = 12.0
-			a.gold_drop = Vector2i(6, 18); a.loot_level = 3; a.loot_boost = 0.1
-			a.set_weapon_model(Assets.model_path("weapons", "Skeleton_Axe"))
-			a.set_offhand_model(Assets.model_path("weapons", "Skeleton_Shield_Small_A"))
-		"skeleton_archer":
-			a.display_name = "Skeleton Archer"
-			a.setup_model("res://assets/chars/Skeleton_Rogue.glb", 0.8)
-			a.max_hp = 50; a.dmg_min = 7; a.dmg_max = 10; a.walk_speed = 2.2; a.run_speed = 4.6
-			a.attack_kind = "ranged"; a.projectile = "skel_bolt"; a.attack_range = 14.0; a.attack_interval = 2.0
-			a.level = 3; a.xp_value = 30; a.aggro_range = 16.0; a.gold_drop = Vector2i(4, 12); a.loot_level = 3
-			a.set_weapon_model(Assets.model_path("weapons", "Skeleton_Crossbow"))
-		"skeleton_mage":
-			a.display_name = "Skeleton Mage"
-			a.setup_model("res://assets/chars/Skeleton_Mage.glb", 0.8)
-			a.max_hp = 55; a.dmg_min = 9; a.dmg_max = 13; a.walk_speed = 2.0; a.run_speed = 4.4
-			a.attack_kind = "magic"; a.projectile = "dark_spark"; a.attack_range = 13.0; a.attack_interval = 2.2
-			a.level = 4; a.xp_value = 36; a.aggro_range = 15.0; a.gold_drop = Vector2i(6, 16); a.loot_level = 3; a.loot_boost = 0.1
-			a.set_weapon_model(Assets.model_path("weapons", "Skeleton_Staff"))
-		"boss":
-			a.display_name = "The Bone Warden"
-			a.setup_model("res://assets/chars/Skeleton_Warrior.glb", 1.9)
-			a.height = 4.6
-			a.radius = 1.3
-			a.max_hp = 1500; a.armor = 10; a.dmg_min = 18; a.dmg_max = 28; a.walk_speed = 2.2; a.run_speed = 4.8
-			a.attack_range = 3.0; a.attack_interval = 2.2; a.level = 6; a.xp_value = 600; a.aggro_range = 15.0; a.leash = 60.0
-			a.gold_drop = Vector2i(200, 300); a.loot_level = 5; a.loot_boost = 0.9; a.is_boss = true; a.stagger_resist = 1.0
-			a.set_weapon_model(Assets.model_path("weapons", "Skeleton_Axe"))
-			a.set_offhand_model(Assets.model_path("weapons", "Skeleton_Shield_Large_A"))
-			var eye := OmniLight3D.new()
-			eye.light_color = Color(0.4, 1.0, 0.45)
-			eye.light_energy = 2.5
-			eye.omni_range = 6.0
-			eye.position = Vector3(0, 4.2, 0.4)
-			a.add_child(eye)
-	a.hp = a.max_hp
-	if type == "skeleton" or type == "skeleton_warrior" or type == "boss":
-		a.stagger_resist = max(a.stagger_resist, 0.15)
+	Creatures.configure(a, type)
+	if terr != Vector3.INF:
+		a.territory = terr
+		a.territory_r = terr_r
+	# position BEFORE entering the tree so the actor's home is where it spawned
+	# (v0.1 set it afterwards, so every creature's home was the village square)
+	a.position = ground_point(pos) + Vector3.UP * 0.05
 	add_child(a)
-	a.global_position = ground_point(pos) + Vector3.UP * 0.05
 	if type.begins_with("skeleton") or type == "boss":
 		a.set_mesh_visible("Skeleton_Warrior_Eyes", true)
 		for mi in a.model.find_children("*Eyes*", "MeshInstance3D", true, false):
@@ -1196,41 +733,6 @@ func make_enemy(type: String, pos: Vector3, group: String, dormant: bool = false
 			(mi as MeshInstance3D).material_override = em
 	return a
 
-func _spawn_group(group: String, type: String, center: Vector3, n: int, spread: float, dormant: bool = false) -> void:
-	if Game.flags.get("cleared_" + group, false):
-		return
-	var dead_n := int(Game.flags.get("dead_" + group, 0))
-	for i in n - dead_n:
-		var off := Vector3(randf_range(-spread, spread), 0, randf_range(-spread, spread))
-		make_enemy(type, center + off, group, dormant, randf() * TAU)
-
-func _spawn_enemies() -> void:
-	_spawn_group("wolves1", "wolf", Vector3(-16, 0, -58), 3, 3.0)
-	_spawn_group("wolves2", "wolf", Vector3(22, 0, -95), 3, 3.0)
-	_spawn_group("wolves3", "wolf", Vector3(-20, 0, -158), 4, 3.5)
-	_spawn_group("road_goblins", "goblin", Vector3(14, 0, -132), 3, 2.5)
-	var c := Layout.CAMP
-	if not Game.flags.get("cleared_camp", false):
-		var dead_n := int(Game.flags.get("dead_camp", 0))
-		for i in 6 - dead_n:
-			var a := i * TAU / 6.0
-			make_enemy("goblin", c + Vector3(cos(a) * 4.5, 0, sin(a) * 4.5), "camp", false, -a - PI * 0.5)
-	if not Game.flags.get("cleared_chief", false):
-		make_enemy("chieftain", c + Vector3(-7, 0, -6), "chief", false, 0.6)
-	_spawn_group("crypt_mouth", "skeleton", Vector3(0, 0, -214), 2, 1.5, true)
-	_spawn_group("crypt_hall", "skeleton", Vector3(0, 0, -240), 5, 9.0, true)
-	_spawn_group("crypt_hall_w", "skeleton_warrior", Vector3(8, 0, -246), 1, 1.0)
-	_spawn_group("ossuary", "skeleton_archer", Vector3(-50, 0, -232), 2, 4.0)
-	_spawn_group("ossuary_m", "skeleton", Vector3(-46, 0, -246), 2, 3.0, true)
-	_spawn_group("ossuary_mage", "skeleton_mage", Vector3(-54, 0, -250), 1, 1.0)
-	_spawn_group("chapel", "skeleton_mage", Vector3(44, 0, -234), 2, 3.0)
-	_spawn_group("chapel_w", "skeleton_warrior", Vector3(40, 0, -244), 2, 3.0)
-	_spawn_group("north_pass", "skeleton_archer", Vector3(0, 0, -262), 2, 1.5)
-	_spawn_group("throne_guard", "skeleton_warrior", Vector3(0, 0, -280), 2, 6.0, true)
-	if not Game.flags.get("boss_dead", false):
-		boss = make_enemy("boss", Vector3(0, 0, -289), "boss", false, 0.0)
-		boss.aggro_range = 13.0
-
 func _spawn_party() -> void:
 	player = Hero.new()
 	player.name = "Hero"
@@ -1238,7 +740,7 @@ func _spawn_party() -> void:
 	player.setup()
 	player.global_position = ground_point(Layout.PLAYER_START)
 	player.face_yaw = PI
-	respawn_village = ground_point(Vector3(4, 0, 10))
+	respawn_village = ground_point(Layout.VILLAGE + Vector3(4, 0, 10))
 	if Game.respawn_point == Vector3.ZERO:
 		Game.respawn_point = respawn_village
 	var bryn := Actor.new()
@@ -1358,6 +860,14 @@ func drop_gold(pos: Vector3, n: int) -> void:
 
 # ================================================================== events
 func on_actor_died(a: Actor, killer: Actor) -> void:
+	if spawners and a.spawner_id != "":
+		spawners.on_death(a)
+	if a.kind == "animal":
+		Game.flags["hunted"] = int(Game.flags.get("hunted", 0)) + 1
+		if killer == player or (killer != null and killer.team == Actor.Team.PARTY):
+			Game.add_skill_xp(Game.weapon_skill(), a.xp_value * 0.5)
+		_drop_materials(a)
+		return
 	if a.kind == "enemy":
 		Game.kills += 1
 		if a.enemy_type.begins_with("skeleton") or a.enemy_type == "boss":
@@ -1382,6 +892,9 @@ func on_actor_died(a: Actor, killer: Actor) -> void:
 			drop_item(pos + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)), Game.roll_loot(a.loot_level, a.loot_boost))
 		if randf() < 0.18:
 			drop_item(pos + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)), Game.make_item("potion_health" if randf() < 0.6 else "potion_mana", 0))
+		_drop_materials(a)
+		if a.enemy_type == "werewolf":
+			Game.flags["werewolf_kills"] = int(Game.flags.get("werewolf_kills", 0)) + 1
 		if a.enemy_type == "chieftain":
 			drop_item(pos + Vector3(1.2, 0, 0), Game.roll_loot(3, 1.0))
 		if a.is_boss:
@@ -1409,8 +922,15 @@ func on_actor_died(a: Actor, killer: Actor) -> void:
 			Game.set_progress("warden", "warden", 1)
 			Game.notify.emit("The Bone Warden has fallen!", Color(1.0, 0.8, 0.3))
 			shake(0.8)
+			get_tree().create_timer(2.5).timeout.connect(func(): PoiBuilder.open_exit_portal(true))
 	elif a.kind == "companion":
 		Game.notify.emit("%s has fallen! They will recover after the fight." % a.display_name, Color(1, 0.45, 0.35))
+
+## Meat, leather, bone and feathers from hunted animals and slain monsters.
+func _drop_materials(a: Actor) -> void:
+	for d in Creatures.roll_drops(a.enemy_type):
+		var off := Vector3(randf_range(-1.0, 1.0), 0, randf_range(-1.0, 1.0))
+		drop_item(a.global_position + off, Game.make_item(d[0], 0, d[1]))
 
 func on_boss_engaged(b: Actor) -> void:
 	boss_active = true
@@ -1470,60 +990,54 @@ func _on_quest_changed() -> void:
 	pass
 
 # ================================================================== resources
+func _res_data(r: ResourceNode) -> Dictionary:
+	return veg.trees[r.index] if r.kind == "tree" else veg.rocks[r.index]
+
+func _set_inst(data: Dictionary, x: Transform3D) -> void:
+	for pair in data["mm"]:
+		(pair[0] as MultiMeshInstance3D).multimesh.set_instance_transform(data["mm_i"], x * (pair[1] as Transform3D))
+
 func wiggle_resource(r: ResourceNode) -> void:
-	var data: Dictionary = trees[r.index] if r.kind == "tree" else rocks[r.index]
-	var mms: Array = tree_mm[data["type"]] if r.kind == "tree" else rock_mm[data["type"]]
+	var data := _res_data(r)
 	var base := Transform3D(Basis(Vector3.UP, data["yaw"]).scaled(Vector3.ONE * data["scale"]), data["pos"])
 	var tilt := Transform3D(Basis(Vector3(1, 0, 0.3).normalized(), 0.05), Vector3.ZERO)
-	for pair in mms:
-		(pair[0] as MultiMeshInstance3D).multimesh.set_instance_transform(data["mm_i"], base * tilt * (pair[1] as Transform3D))
+	_set_inst(data, base * tilt)
 	get_tree().create_timer(0.12).timeout.connect(func():
 		if data["alive"]:
-			for pair in mms:
-				(pair[0] as MultiMeshInstance3D).multimesh.set_instance_transform(data["mm_i"], base * (pair[1] as Transform3D)))
+			_set_inst(data, base))
 
 func harvest(r: ResourceNode) -> void:
 	var is_tree := r.kind == "tree"
-	var data: Dictionary = trees[r.index] if is_tree else rocks[r.index]
+	var data := _res_data(r)
 	data["alive"] = false
 	var key := "harvested_trees" if is_tree else "harvested_rocks"
 	if not Game.flags.has(key):
 		Game.flags[key] = []
 	Game.flags[key].append(r.index)
-	var mms: Array = tree_mm[data["type"]] if is_tree else rock_mm[data["type"]]
 	r.queue_free()
+	var gone := Transform3D(Basis().scaled(Vector3.ZERO), data["pos"])
 	if is_tree:
 		Audio.play_at("creak1", data["pos"], 2.0)
-		# topple the tree away from the player, then sink it
 		var away: Vector3 = (data["pos"] - player.global_position)
 		away.y = 0
 		away = away.normalized() if away.length() > 0.1 else Vector3.FORWARD
 		var axis := Vector3.UP.cross(away).normalized()
 		var base := Transform3D(Basis(Vector3.UP, data["yaw"]).scaled(Vector3.ONE * data["scale"]), data["pos"])
+		var piv := Transform3D(Basis(), data["pos"])
 		var tw := create_tween()
 		tw.tween_method(func(f: float):
 			var t := Transform3D(Basis(axis, f * f * PI * 0.48), Vector3.ZERO)
-			var sink := Transform3D(Basis(), Vector3.DOWN * max(f - 1.0, 0.0) * 3.0)
-			var x := Transform3D(Basis(), data["pos"]) * sink * t * Transform3D(Basis(), -data["pos"]) * base
-			if f >= 1.9:
-				x = Transform3D(Basis().scaled(Vector3.ZERO), data["pos"])
-			for pair in mms:
-				(pair[0] as MultiMeshInstance3D).multimesh.set_instance_transform(data["mm_i"], x * (pair[1] as Transform3D)), 0.0, 1.0, 1.3)
+			_set_inst(data, piv * t * piv.affine_inverse() * base), 0.0, 1.0, 1.3)
 		tw.tween_callback(func():
 			Fx.dust(data["pos"] + away * 4.0, 18)
 			Audio.play_at("chop", data["pos"] + away * 4.0, 2.0))
 		tw.tween_method(func(f: float):
 			var t := Transform3D(Basis(axis, PI * 0.48), Vector3.ZERO)
 			var sink := Transform3D(Basis(), Vector3.DOWN * f * 2.5)
-			var x := Transform3D(Basis(), data["pos"]) * sink * t * Transform3D(Basis(), -data["pos"]) * base
-			if f >= 0.99:
-				x = Transform3D(Basis().scaled(Vector3.ZERO), data["pos"])
-			for pair in mms:
-				(pair[0] as MultiMeshInstance3D).multimesh.set_instance_transform(data["mm_i"], x * (pair[1] as Transform3D)), 0.0, 1.0, 2.0).set_delay(1.5)
+			_set_inst(data, gone if f >= 0.99 else piv * sink * t * piv.affine_inverse() * base), 0.0, 1.0, 2.0).set_delay(1.5)
 	else:
 		Fx.dust(data["pos"] + Vector3.UP, 20, Color(0.55, 0.55, 0.55))
-		for pair in mms:
-			(pair[0] as MultiMeshInstance3D).multimesh.set_instance_transform(data["mm_i"], Transform3D(Basis().scaled(Vector3.ZERO), data["pos"]))
+		_set_inst(data, gone)
 
 # ================================================================== home interactions
 func enemies_near(p: Vector3, r: float) -> bool:
@@ -1580,6 +1094,49 @@ func open_crafting(b: BuildPiece) -> void:
 	if ui:
 		ui.open_crafting(b)
 
+func open_cooking(f: BuildPiece) -> void:
+	if ui:
+		ui.open_cooking(f)
+
+## Moves the hero and companions to `p` (portal, unstuck).
+func teleport_party(p: Vector3) -> void:
+	player.velocity = Vector3.ZERO
+	player.place_at(p)
+	player.stop()
+	var i := 0
+	for c in companions:
+		var a := c as Actor
+		a.place_at(ground_point(p + Vector3(-1.5 + i * 3.0, 0, 2.0)) + Vector3.UP * 0.1)
+		a.velocity = Vector3.ZERO
+		i += 1
+	navs.update(p)
+	veg.stream(p, 999, true)
+	_update_zone(0.0)
+	Fx.burst(p + Vector3.UP, Color(0.6, 0.8, 1.0), 30, 3.0, 0.25, 0.8, -1.0)
+
+## Pause-menu escape hatch: out of the crypt to its entrance, otherwise to the nearest road
+## (or the village if the road is far).
+func unstuck() -> Vector3:
+	var pp := player.global_position
+	var dest: Vector3
+	if zone == "dungeon" or Layout.in_dungeon(pp.x, pp.z, 0.5):
+		dest = Layout.crypt_outside()
+	else:
+		var best := Vector2.INF
+		var bd := 1e9
+		var p2 := Vector2(pp.x, pp.z)
+		for rd in Layout.roads:
+			for pt in (rd["pts"] as PackedVector2Array):
+				var d := pt.distance_to(p2)
+				if d < bd and d > 3.0:
+					bd = d
+					best = pt
+		dest = Vector3(best.x, 0, best.y) if bd < 80.0 else respawn_village
+	dest = ground_point(dest) + Vector3.UP * 0.3
+	teleport_party(dest)
+	Game.notify.emit("You find your footing again.", Color(0.85, 0.9, 1.0))
+	return dest
+
 # ================================================================== npcs / dialogue
 func talk(npc: Actor) -> void:
 	npc.face_towards(player.global_position, true)
@@ -1593,16 +1150,18 @@ func talk(npc: Actor) -> void:
 		"tobin":
 			ui.open_dialog(npc.display_name, "Welcome, welcome! Potions, timber, stone, a blade or two - Tobin has it all. And I'll buy whatever you drag back from the woods.", [["Show me your wares", func(): ui.open_shop()], ["Goodbye", func(): ui.close_dialog()]])
 		"guard":
-			ui.open_dialog(npc.display_name, "The north road runs through Wolfwood up to the Hollowmere crags. Wolves hunt in packs - pull them back to your friends. And if you go into that crypt... bring potions.", [["Thanks", func(): ui.close_dialog()]])
+			ui.open_dialog(npc.display_name, "Nothing hostile gets past these walls. Out there it's another story: wolves in the deep woods, a bear cave %s, trolls %s - and %s, Moonfell Hollow. Don't go there after dark. The Hollowmere crypt lies %s. Bring potions." % [direction_to("bearcave"), direction_to("trolls"), direction_to("werewolves"), direction_to("crypt")], [["Thanks", func(): ui.close_dialog()]])
 		"villager":
-			ui.open_dialog(npc.display_name, "Fine day! If you're building, the big rocks east of your plot are good for stone, and any tree will give you timber. Tobin sells both if your arms get tired.", [["Good to know", func(): ui.close_dialog()]])
+			ui.open_dialog(npc.display_name, "Fine day! If you're building, rocks give stone and any tree gives timber - and the more you chop and mine, the more you get. Twisted trees give hardwood; dark rocks sometimes hide gems. Steps outside a door help you up onto a floor, and Space jumps.", [["Good to know", func(): ui.close_dialog()]])
+		"hunter":
+			ui.open_dialog(npc.display_name, "Deer graze in the meadows and bolt when you get close - a bow helps. Pigeons take off if you rush them. Meat goes on the fire (use your hearth or a campfire), and leather, bone and feathers make hunter's leathers, bone tools and bolts at a crafting bench. Herbs, berries and mushrooms grow all over - the moonpetal in Moonfell Hollow glows at night.", [["Thanks, Wren", func(): ui.close_dialog()]])
 
 func _talk_elder(npc: Actor) -> void:
 	var g := Game.quest_state("goblins")
 	var h := Game.quest_state("hearth")
 	var w := Game.quest_state("warden")
 	if g == "inactive":
-		ui.open_dialog("Elder Maren", "Ah, the traveller who answered our letter. Welcome to Hearthvale. Two things trouble us: goblins camping west of the north road, raiding anyone who passes... and an empty plot of land with no one to call it home. Take both, if you will. The plot east of the square is yours.",
+		ui.open_dialog("Elder Maren", "Ah, the traveller who answered our letter. Welcome to Hearthvale. Two things trouble us: goblins have built a village %s, raiding anyone who passes... and an empty plot of land with no one to call it home. Take both, if you will. The plot east of the square is yours." % direction_to("goblins"),
 			[["I'll deal with the goblins and build a home.", func():
 				Game.start_quest("goblins")
 				Game.start_quest("hearth")
@@ -1610,9 +1169,9 @@ func _talk_elder(npc: Actor) -> void:
 				_clear_marker(npc)
 				ui.close_dialog()], ["Not yet.", func(): ui.close_dialog()]])
 	elif g == "active":
-		ui.open_dialog("Elder Maren", "The goblin camp lies west of the north road, past the second bend. Their chieftain, Grub, is a brute - keep Bryn in front and let Elara's fire do the rest.", [["On my way.", func(): ui.close_dialog()]])
+		ui.open_dialog("Elder Maren", "The goblin village lies %s - follow the road. Their chieftain, Grub, is a brute - keep Bryn in front and let Elara's fire do the rest." % direction_to("goblins"), [["On my way.", func(): ui.close_dialog()]])
 	elif w == "active":
-		ui.open_dialog("Elder Maren", "You did it! The road is safe again... but Grub's raiders were fleeing something. The old crypt of Hollowmere at the end of the north road has woken. Its warden must be laid to rest.", [["I'll go down into the crypt.", func():
+		ui.open_dialog("Elder Maren", "You did it! The road is safe again... but Grub's raiders were fleeing something. The old crypt of Hollowmere, %s, has woken. Its warden must be laid to rest. The stairs lead down - and back up again." % direction_to("crypt"), [["I'll go down into the crypt.", func():
 			_clear_marker(npc)
 			ui.close_dialog()]])
 	elif w == "done":
@@ -1620,75 +1179,50 @@ func _talk_elder(npc: Actor) -> void:
 	else:
 		ui.open_dialog("Elder Maren", "How is the house coming along?", [["Farewell.", func(): ui.close_dialog()]])
 
+## "to the north-east" style hint for dialogue.
+func direction_to(poi_id: String) -> String:
+	var q := Layout.poi(poi_id)
+	if q.is_empty():
+		return "somewhere in the wilds"
+	var d: Vector3 = q["pos"] - Layout.VILLAGE
+	var names := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
+	var ang := fposmod(atan2(d.x, -d.z), TAU)
+	var i := int(round(ang / (TAU / 8.0))) % 8
+	return "to the %s (about %d paces)" % [names[i], int(d.length() / 10.0) * 10]
+
 # ================================================================== navigation
 func bake_navigation() -> void:
-	if not nav_regions.is_empty():
-		return
-	var map := get_world_3d().navigation_map
-	NavigationServer3D.map_set_cell_size(map, 0.4)
-	NavigationServer3D.map_set_cell_height(map, 0.25)
-	var tiles := [[-120, -310, 60, 75], [-60, -310, 60, 75], [0, -310, 60, 75], [60, -310, 60, 75]]
-	tiles.clear()
-	var x := -120.0
-	while x < 120.0:
-		var z := -306.0
-		while z < 120.0:
-			tiles.append([x, z, 60.0, 71.0])
-			z += 71.0
-		x += 60.0
-	for t in tiles:
-		var nr := NavigationRegion3D.new()
-		var nm := NavigationMesh.new()
-		nm.cell_size = 0.4
-		nm.cell_height = 0.25
-		nm.agent_radius = 0.5
-		nm.agent_height = 1.8
-		nm.agent_max_climb = 0.5
-		nm.agent_max_slope = 46.0
-		nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
-		nm.geometry_collision_mask = 1 | 16
-		nm.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_ROOT_NODE_CHILDREN
-		nm.filter_baking_aabb = AABB(Vector3(t[0], -10, t[1]), Vector3(t[2], 50, t[3]))
-		nm.border_size = 1.2
-		nm.agent_height = 2.0
-		nm.agent_radius = 0.4
-		nr.navigation_mesh = nm
-		add_child(nr)
-		nav_regions.append(nr)
-	nav_pending = nav_regions.size()
-	for nr in nav_regions:
-		_bake_region(nr)
-
-func _bake_region(nr: NavigationRegion3D) -> void:
-	var src := NavigationMeshSourceGeometryData3D.new()
-	NavigationServer3D.parse_source_geometry_data(nr.navigation_mesh, src, self)
-	NavigationServer3D.bake_from_source_geometry_data_async(nr.navigation_mesh, src, func():
-		nr.navigation_mesh = nr.navigation_mesh
-		nav_pending -= 1
-		if nav_pending <= 0:
-			nav_ready = true)
+	navs.update(player.global_position)
 
 func request_nav_rebake() -> void:
 	nav_dirty = true
-	nav_dirty_t = 1.0
+	nav_dirty_t = 0.6
 
 func _rebake_plot() -> void:
-	var r := Layout.plot_rect()
-	for nr in nav_regions:
-		var a: AABB = (nr as NavigationRegion3D).navigation_mesh.filter_baking_aabb
-		if a.intersects(AABB(Vector3(r.position.x - 2, -10, r.position.y - 2), Vector3(r.size.x + 4, 50, r.size.y + 4))):
-			nav_pending += 1
-			_bake_region(nr)
+	navs.invalidate(Layout.plot_rect().grow(3.0))
 
 # ================================================================== zones / music
 func zone_at(p: Vector3) -> String:
-	if Layout.in_dungeon(p.x, p.z, 0.5) and p.z < -197.0:
+	if Layout.in_dungeon(p.x, p.z, 0.5) and Layout.cl(p).y < -1.0 and p.y < Layout.crypt_top - 1.0:
 		return "dungeon"
-	if Vector2(p.x - Layout.CAMP.x, p.z - Layout.CAMP.z).length() < 30.0:
-		return "camp"
-	if Vector2(p.x, p.z).length() < 55.0 or Layout.plot_rect().grow(12).has_point(Vector2(p.x, p.z)):
+	if Layout.in_safe(p) or Layout.plot_rect().grow(12).has_point(Vector2(p.x, p.z)):
 		return "village"
-	return "forest"
+	for q in Layout.pois:
+		if q["kind"] in ["goblins", "bearcave", "trolls", "werewolves"] and Vector2(p.x - q["pos"].x, p.z - q["pos"].z).length() < float(q["r"]) + 6.0:
+			return q["kind"] if q["kind"] != "goblins" else "camp"
+	return "biome_%d" % Layout.biome_at(p.x, p.z)
+
+func zone_display(z: String) -> String:
+	var names := {"village": "Hearthvale", "camp": "Goblin Village", "dungeon": "Hollowmere Crypt", "bearcave": "Bear Cave",
+		"trolls": "Troll Camp", "werewolves": "Moonfell Hollow"}
+	if names.has(z):
+		return names[z]
+	if z.begins_with("biome_"):
+		return ["Greenmead Meadows", "Wolfwood", "The Deep Woods", "Hollowmere Hills", "Mirefen Marsh"][int(z.substr(6))]
+	return z
+
+func is_wild_zone(z: String) -> bool:
+	return z.begins_with("biome_")
 
 func surface_at(p: Vector3) -> String:
 	if zone == "dungeon":
@@ -1706,15 +1240,22 @@ func _update_zone(delta: float) -> void:
 	if z != zone:
 		zone = z
 		if ui:
-			var names := {"village": "Hearthvale", "forest": "Wolfwood Road", "camp": "Goblin Camp", "dungeon": "Hollowmere Crypt"}
-			ui.show_zone(names.get(z, z))
+			ui.show_zone(zone_display(z))
 		if dust_motes:
 			dust_motes.emitting = z == "dungeon"
+		for r in crypt_roofs:
+			(r as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if z == "dungeon" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if z == "trolls" and not Game.flags.get("hint_troll", false):
+			Game.flags["hint_troll"] = true
+			Game.notify.emit("Trolls regenerate - unless they are burned. Elara's fireballs stop it.", Color(1.0, 0.75, 0.4))
+		if z == "werewolves" and not Game.flags.get("hint_were", false):
+			Game.flags["hint_were"] = true
+			Game.notify.emit("The hermits of Moonfell Hollow seem harmless... by daylight.", Color(0.7, 0.75, 1.0))
 	# combat detection
 	var fighting := false
 	for o in get_tree().get_nodes_in_group("enemies"):
 		var e := o as Actor
-		if not e.dead and e.target != null and is_instance_valid(e.target) and e.target.team == Actor.Team.PARTY and e.dist_to(player) < 30.0:
+		if not e.dead and e.target != null and is_instance_valid(e.target) and e.target.team == Actor.Team.PARTY and e.dist_to(player) < 30.0 and not e.is_queued_for_deletion():
 			fighting = true
 			break
 	if fighting:
@@ -1731,8 +1272,10 @@ func _update_zone(delta: float) -> void:
 		music = "dungeon"
 	elif zone == "village":
 		music = "night" if is_night() else "village"
-	elif zone == "camp":
+	elif zone == "camp" or zone == "trolls" or zone == "bearcave":
 		music = "forest"
+	elif zone == "werewolves":
+		music = "night" if is_night() else "dungeon"
 	else:
 		music = "night" if is_night() else "forest"
 	if player.dead:
@@ -1743,9 +1286,10 @@ func _update_zone(delta: float) -> void:
 	if zone == "dungeon":
 		amb = {"amb_dungeon": 0.8, "amb_drips": 0.5}
 	else:
-		amb["amb_birds"] = 0.0 if night else (0.55 if zone == "forest" else 0.35)
+		var woods := zone == "biome_1" or zone == "biome_2"
+		amb["amb_birds"] = 0.0 if night else (0.55 if woods else 0.35)
 		amb["amb_crickets"] = 0.6 if night else 0.0
-		amb["amb_wind"] = 0.35 if zone == "forest" else 0.15
+		amb["amb_wind"] = 0.45 if zone == "biome_3" else (0.35 if woods else 0.15)
 		var dl := Vector2(player.global_position.x - Layout.LAKE.x, player.global_position.z - Layout.LAKE.z).length()
 		amb["amb_river"] = clampf(1.0 - (dl - Layout.LAKE_R) / 25.0, 0.0, 1.0) * 0.5
 	Audio.set_ambience(amb)
@@ -1771,15 +1315,47 @@ func _process(delta: float) -> void:
 		dust_motes.global_position = player.global_position
 	if nav_dirty:
 		nav_dirty_t -= delta
-		if nav_dirty_t <= 0.0 and nav_ready:
+		if nav_dirty_t <= 0.0:
 			nav_dirty = false
 			_rebake_plot()
+	Game.play_time += delta
+	veg.stream(player.global_position, 2)
+	slow_t -= delta
+	if slow_t <= 0.0:
+		slow_t = 1.0
+		_slow_tick()
 	if death_t > 0.0:
 		death_t -= delta
 		if death_t <= 0.0 and ui:
 			ui.show_death()
 	if plot_outline:
 		plot_outline.visible = build.active or player.global_position.distance_to(Layout.PLOT_CENTER) < 30.0
+
+## Once a second: navmesh streaming, buffs, forage regrowth, garden growth and actor culling.
+func _slow_tick() -> void:
+	navs.update(player.global_position)
+	nav_ready = navs.is_ready_at(player.global_position)
+	Game.tick_buffs()
+	var pp := player.global_position
+	for f in grid_near(pp, 60.0):
+		if f is ForageNode and not (f as ForageNode).model.visible and (f as ForageNode).ready_to_pick():
+			(f as ForageNode).refresh()
+		elif f is ForageNode and (f as ForageNode).kind in ["apple", "berries"] and not (f as ForageNode).fruit.visible and (f as ForageNode).ready_to_pick():
+			(f as ForageNode).refresh()
+	for p in build.player_lot.pieces.values():
+		var bp := p as BuildPiece
+		if bp.def_id == "garden" and bp.data.get("crop", "") != "":
+			var g := snappedf(0.25 + 0.75 * bp.garden_progress(), 0.1)
+			if g != float(bp.data.get("_g", -1.0)):
+				bp.refresh_garden()
+	# actors far from the player stop thinking (spawners unload them further out)
+	for o in get_tree().get_nodes_in_group("actors"):
+		var a := o as Actor
+		if a == player or a.kind == "companion":
+			continue
+		var far := a.global_position.distance_to(pp) > 130.0
+		a.process_mode = Node.PROCESS_MODE_DISABLED if far else Node.PROCESS_MODE_INHERIT
+		a.visible = not far
 
 # ================================================================== save state
 func get_save_state() -> Dictionary:
@@ -1791,6 +1367,7 @@ func get_save_state() -> Dictionary:
 		"companions": comp,
 		"formation": formation, "behavior": party_behavior,
 		"house": build.serialize(),
+		"seed": Game.world_seed,
 	}
 
 func apply_save_state(d: Dictionary) -> void:
@@ -1809,6 +1386,16 @@ func apply_save_state(d: Dictionary) -> void:
 		c.hp = clampf(float(comp[i]["hp"]), 1.0, c.max_hp)
 		c.mana = float(comp[i]["mana"])
 	build.deserialize(d.get("house", []))
+	if not d.has("seed"):
+		# a v0.1 save: the world has changed shape, start at the village with the house kept
+		player.global_position = ground_point(Layout.PLAYER_START) + Vector3.UP * 0.1
+	if Layout.in_dungeon(player.global_position.x, player.global_position.z, 0.3) and player.global_position.y < Layout.crypt_floor - 1.0:
+		player.global_position = ground_point(player.global_position) + Vector3.UP * 0.1
+	for c in companions:
+		(c as Actor).place_at(ground_point(player.global_position + Vector3(randf_range(-2, 2), 0, 2.5)) + Vector3.UP * 0.1)
+	navs.update(player.global_position)
+	veg.reset_stream()
+	veg.stream(player.global_position, 999, true)
 	if Game.quest_state("goblins") != "inactive":
 		_clear_marker(npcs["elder"])
 	_update_daylight(0.0, true)

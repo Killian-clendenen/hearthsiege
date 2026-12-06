@@ -41,7 +41,7 @@ func refresh_stats(fill: bool) -> void:
 	max_mana = Game.max_mana()
 	hp = max_hp * hp_frac
 	mana = max_mana * mp_frac
-	mana_regen = 1.2 + Game.intelligence() * 0.06
+	mana_regen = 1.2 + Game.intelligence() * 0.06 + Game.buff_mod("mana_regen")
 	hp_regen = Game.hp_regen()
 	attack_kind = Game.weapon_kind()
 	attack_range = {"melee": 2.0, "ranged": 18.0, "magic": 15.0}[attack_kind]
@@ -85,6 +85,9 @@ func start_attack(t: Actor) -> void:
 		hit_mult = 2.5
 		hit_cleave = true
 		Fx.burst(center(), Color(1.0, 0.8, 0.3), 20, 3.0, 0.2, 0.4, 0.0, true)
+	if attack_kind == "ranged" and Game.count_item("bolts") > 0:
+		Game.remove_one("bolts")
+		hit_mult *= 1.3
 	super.start_attack(t)
 
 func on_dealt_damage(amount: float, dkind: String, victim: Actor) -> void:
@@ -195,16 +198,22 @@ func drink(base_id: String) -> bool:
 		return false
 	if float(spell_cd.get("potion", 0.0)) > 0.0:
 		return false
+	var b: Dictionary = Game.BASES[base_id]
+	if not b.get("consumable", false):
+		return false
 	Game.remove_one(base_id)
 	spell_cd["potion"] = 1.0
-	var b: Dictionary = Game.BASES[base_id]
+	if b.has("buff"):
+		var bf: Array = b["buff"]
+		Game.add_buff(bf[0], bf[1], float(bf[2]), bf[3])
 	if b.has("heal"):
 		heal_amount(float(b["heal"]))
 		Fx.heal(self)
 	if b.has("mana"):
 		mana = min(max_mana, mana + float(b["mana"]))
 		Fx.burst(center(), Color(0.4, 0.6, 1.0), 20, 1.5, 0.2, 0.8, 2.0, true)
-	Audio.play_at("item_misc_03", global_position, -4.0)
+	Audio.play_at("metalPot1" if b.get("food", false) else "item_misc_03", global_position, -4.0)
+	Game.flags["ate_" + base_id] = true
 	return true
 
 func die(killer: Actor) -> void:
@@ -243,8 +252,8 @@ func _combat_tick() -> void:
 			has_move = false
 			face_towards(p, true)
 			if attack_cd <= 0.0 and anim_lock <= 0.0:
-				attack_cd = 1.05
-				var l := play("attack1" if harvest.kind == "tree" else "attack2h", 0.1, 1.2, true)
+				attack_cd = ResourceNode.swing_time(harvest.skill())
+				var l := play("attack1" if harvest.kind == "tree" else "attack2h", 0.1, 1.2 * 1.05 / attack_cd, true)
 				anim_lock = l * 0.7
 				var h := harvest
 				get_tree().create_timer(l * 0.42).timeout.connect(func():

@@ -55,10 +55,15 @@ static func aabb_of(path: String) -> AABB:
 
 ## One MultiMeshInstance3D per sub-mesh of the model, sharing the instance transforms.
 static func scatter(parent: Node, path: String, xforms: Array, shadows: bool = true, vis_end: float = 0.0) -> Array:
+	return scatter_meshes(parent, meshes_of(path), xforms, shadows, vis_end)
+
+## Same as scatter() but with pre-resolved [mesh, local_xform] pairs (lets callers share
+## modified meshes, e.g. trees with camera-fade materials, across many chunks).
+static func scatter_meshes(parent: Node, meshes: Array, xforms: Array, shadows: bool = true, vis_end: float = 0.0) -> Array:
 	var out := []
 	if xforms.is_empty():
 		return out
-	for m in meshes_of(path):
+	for m in meshes:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = m[0]

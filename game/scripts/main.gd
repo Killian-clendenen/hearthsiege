@@ -102,13 +102,17 @@ func build_world(save_world: Dictionary = {}, quick: bool = false) -> void:
 func show_title() -> void:
 	mode = "title"
 	Game.reset_run()
+	if args.has("seed"):
+		Game.world_seed = int(args["seed"])
+	elif not Layout.generated:
+		Game.world_seed = randi_range(1000, 999999)
 	Game.time_of_day = 17.4
 	await build_world()
 	world.time_frozen = true
 	ui.hud.visible = false
 	ctrl.enabled = false
 	rig.cinematic = true
-	rig.cine_center = Vector3(10, 2, -2)
+	rig.cine_center = Layout.VILLAGE + Vector3(10, 2, -2)
 	rig.cine_radius = 46.0
 	rig.cine_height = 20.0
 	rig.cine_t = 1.2
@@ -116,16 +120,23 @@ func show_title() -> void:
 		c.ai_enabled = false
 	for e in get_tree().get_nodes_in_group("enemies"):
 		e.ai_enabled = false
-	world.player.global_position = world.ground_point(Vector3(2, 0, 4))
+	world.player.global_position = world.ground_point(Layout.VILLAGE + Vector3(2, 0, 4))
+	world.veg.stream(world.player.global_position, 999, true)
 	ui.show_title(Game.has_save())
 	Audio.set_music("title")
 
-func start_new() -> void:
+## Starts a new game on world `seed_` (-1 = keep the seed of the world shown on the title screen).
+func start_new(seed_: int = -1) -> void:
 	mode = "play"
 	ui.hide_title()
-	if world == null or world.time_frozen == false:
+	var reuse := world != null and world.time_frozen and (seed_ < 0 or seed_ == Game.world_seed)
+	if not reuse:
 		Game.reset_run()
+		if seed_ >= 0:
+			Game.world_seed = seed_
 		await build_world()
+	else:
+		Game.reset_run()
 	Game.time_of_day = 8.5
 	world.time_frozen = false
 	world.player.global_position = world.ground_point(Layout.PLAYER_START)
@@ -136,7 +147,8 @@ func start_new() -> void:
 		c.global_position = world.ground_point(Layout.PLAYER_START + Vector3(randf_range(-2, 2), 0, 3))
 	_enter_play()
 	ui.notify("Welcome to Hearthvale. Speak with Elder Maren (the hooded woman by the big house).", Color(1, 0.9, 0.6))
-	ui.notify("Press Esc → Controls for help. B builds on your plot east of the square.", Color(0.85, 0.85, 0.8))
+	ui.notify("Press Esc → Controls for help. B builds on your plot east of the square. Space jumps.", Color(0.85, 0.85, 0.8))
+	ui.notify("World seed: %d (M opens the map)." % Game.world_seed, Color(0.75, 0.8, 0.9))
 
 func _enter_play() -> void:
 	mode = "play"
@@ -164,6 +176,9 @@ func load_game() -> bool:
 	return true
 
 func _on_title_action(what: String) -> void:
+	if what.begins_with("new:"):
+		await start_new(int(what.substr(4)))
+		return
 	match what:
 		"new":
 			await start_new()

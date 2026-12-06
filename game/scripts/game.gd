@@ -11,6 +11,7 @@ signal notify(text: String, color: Color)
 signal skill_level_up(skill: String, level: int)
 signal graphics_changed
 
+const VERSION := "0.2.0"
 const SAVE_PATH := "user://hearthsiege_save.json"
 const SETTINGS_PATH := "user://settings.cfg"
 const INV_SIZE := 40
@@ -43,7 +44,13 @@ var skills := {
 	"ranged": {"lvl": 1, "xp": 0.0},
 	"combat_magic": {"lvl": 1, "xp": 0.0},
 	"nature_magic": {"lvl": 1, "xp": 0.0},
+	"woodcutting": {"lvl": 1, "xp": 0.0},
+	"mining": {"lvl": 1, "xp": 0.0},
 }
+const COMBAT_SKILLS := ["melee", "ranged", "combat_magic", "nature_magic"]
+var world_seed := 1
+var play_time := 0.0         # seconds of play, drives buffs, respawns and regrowth
+var buffs := {}              # id -> {name, until, mods, color}
 var quests := {}
 var flags := {}
 var time_of_day := 8.0
@@ -53,7 +60,7 @@ var has_bed_respawn := false
 var kills := 0
 var rng := RandomNumberGenerator.new()
 
-const SKILL_NAMES := {"melee": "Melee", "ranged": "Ranged", "combat_magic": "Combat Magic", "nature_magic": "Nature Magic"}
+const SKILL_NAMES := {"melee": "Melee", "ranged": "Ranged", "combat_magic": "Combat Magic", "nature_magic": "Nature Magic", "woodcutting": "Woodcutting", "mining": "Mining"}
 const RARITY_NAMES := ["Common", "Magic", "Rare", "Legendary"]
 const RARITY_COLORS := [Color(0.92, 0.9, 0.86), Color(0.45, 0.65, 1.0), Color(1.0, 0.84, 0.3), Color(1.0, 0.52, 0.12)]
 
@@ -79,7 +86,43 @@ const BASES := {
 	"ring": {"name": "Ring", "slot": "ring", "value": 30},
 	"potion_health": {"name": "Health Potion", "slot": "", "consumable": true, "stackable": true, "heal": 70, "value": 12},
 	"potion_mana": {"name": "Mana Potion", "slot": "", "consumable": true, "stackable": true, "mana": 60, "value": 12},
+	"potion_greater": {"name": "Greater Health Potion", "slot": "", "consumable": true, "stackable": true, "heal": 150, "value": 30},
+	"potion_mending": {"name": "Draught of Mending", "slot": "", "consumable": true, "stackable": true, "food": true, "heal": 20, "buff": ["mending", "Mending", 40, {"hp_regen": 6.0}], "value": 26},
+	"potion_clarity": {"name": "Moonpetal Elixir", "slot": "", "consumable": true, "stackable": true, "mana": 90, "buff": ["clarity", "Clarity", 120, {"mana_regen": 3.0}], "value": 34},
+	# crafted gear and tools
+	"hunter_leathers": {"name": "Hunter's Leathers", "slot": "armor", "armor": 7, "value": 40, "mods": {"hp": 15}},
+	"bone_helm": {"name": "Bone Helm", "slot": "helmet", "armor": 5, "value": 30, "mods": {"armor": 1}},
+	"bone_hatchet": {"name": "Bone Hatchet", "slot": "", "tool": "woodcutting", "value": 20, "material": true},
+	"bone_pick": {"name": "Bone Pick", "slot": "", "tool": "mining", "value": 20, "material": true},
+	"bolts": {"name": "Fletched Bolts", "slot": "", "stackable": true, "ammo": true, "value": 1},
+	# crafting materials
+	"raw_meat": {"name": "Raw Meat", "slot": "", "stackable": true, "material": true, "value": 3},
+	"hide": {"name": "Leather", "slot": "", "stackable": true, "material": true, "value": 6},
+	"bone": {"name": "Bone", "slot": "", "stackable": true, "material": true, "value": 3},
+	"feather": {"name": "Feather", "slot": "", "stackable": true, "material": true, "value": 2},
+	"herb": {"name": "Healing Herb", "slot": "", "stackable": true, "material": true, "value": 4},
+	"moonpetal": {"name": "Moonpetal", "slot": "", "stackable": true, "material": true, "value": 7},
+	"mushroom": {"name": "Forest Mushroom", "slot": "", "stackable": true, "material": true, "value": 3},
+	"berries": {"name": "Wild Berries", "slot": "", "stackable": true, "consumable": true, "food": true, "heal": 6, "material": true, "value": 2},
+	"apple": {"name": "Apple", "slot": "", "stackable": true, "consumable": true, "food": true, "heal": 10, "material": true, "value": 2},
+	"carrot": {"name": "Carrot", "slot": "", "stackable": true, "material": true, "value": 2},
+	"turnip": {"name": "Turnip", "slot": "", "stackable": true, "material": true, "value": 2},
+	"pumpkin": {"name": "Pumpkin", "slot": "", "stackable": true, "material": true, "value": 4},
+	"wheat": {"name": "Wheat", "slot": "", "stackable": true, "material": true, "value": 2},
+	"hardwood": {"name": "Hardwood", "slot": "", "stackable": true, "material": true, "value": 9},
+	"gem": {"name": "Rough Gem", "slot": "", "stackable": true, "material": true, "value": 40},
+	"seeds": {"name": "Seed Pouch", "slot": "", "stackable": true, "material": true, "value": 1},
+	# cooked food (eat for a timed buff)
+	"roast_meat": {"name": "Roast Meat", "slot": "", "consumable": true, "stackable": true, "food": true, "heal": 30, "buff": ["well_fed", "Well Fed", 180, {"hp_regen": 2.5}], "value": 8},
+	"hearty_stew": {"name": "Hearty Stew", "slot": "", "consumable": true, "stackable": true, "food": true, "heal": 45, "buff": ["hearty", "Hearty", 300, {"max_hp": 40.0, "hp_regen": 1.0}], "value": 16},
+	"berry_tart": {"name": "Berry Tart", "slot": "", "consumable": true, "stackable": true, "food": true, "heal": 15, "buff": ["inspired", "Inspired", 300, {"xp_pct": 15.0}], "value": 14},
+	"herbal_tea": {"name": "Herbal Tea", "slot": "", "consumable": true, "stackable": true, "food": true, "mana": 30, "buff": ["focused", "Focused", 240, {"mana_regen": 3.0}], "value": 10},
+	"mushroom_soup": {"name": "Mushroom Soup", "slot": "", "consumable": true, "stackable": true, "food": true, "heal": 20, "mana": 20, "buff": ["earthy", "Earthy", 240, {"max_mana": 30.0, "mana_regen": 1.5}], "value": 12},
+	"hunters_feast": {"name": "Hunter's Feast", "slot": "", "consumable": true, "stackable": true, "food": true, "heal": 80, "buff": ["feast", "Feasted", 420, {"max_hp": 60.0, "hp_regen": 3.0, "xp_pct": 10.0}], "value": 40},
 }
+
+## Short labels for buff stats (HUD tooltips).
+const BUFF_LABELS := {"hp_regen": "+%.1f health/s", "mana_regen": "+%.1f mana/s", "max_hp": "+%d max health", "max_mana": "+%d max mana", "xp_pct": "+%d%% skill XP"}
 
 const PREFIXES := [
 	{"name": "Keen", "mod": "dmg_pct", "v": [10, 25], "slots": ["weapon"]},
@@ -167,6 +210,7 @@ func _setup_input() -> void:
 	_key("pause", [KEY_ESCAPE])
 	_key("level_up", [KEY_PAGEUP])
 	_key("level_down", [KEY_PAGEDOWN])
+	_key("jump", [KEY_SPACE])
 	for i in 8:
 		_key("hot_%d" % (i + 1), [KEY_1 + i])
 
@@ -220,6 +264,8 @@ func reset_run() -> void:
 		equipment[k] = null
 	for s in skills.keys():
 		skills[s] = {"lvl": 1, "xp": 0.0}
+	buffs.clear()
+	play_time = 0.0
 	quests.clear()
 	for q in QUEST_DEFS.keys():
 		quests[q] = {"state": "inactive", "progress": {}}
@@ -335,6 +381,14 @@ func item_tooltip(it: Dictionary) -> String:
 			kind += " (two-handed)"
 	elif b["slot"] != "":
 		kind = (b["slot"] as String).capitalize()
+	elif b.has("tool"):
+		kind = "Tool (carry it: +1 %s yield, faster)" % SKILL_NAMES[b["tool"]]
+	elif b.has("ammo"):
+		kind = "Ammunition (+30% crossbow damage)"
+	elif b.get("food", false) or b.has("buff"):
+		kind = "Food" if not base_of(it)["name"].contains("Potion") and not base_of(it)["name"].contains("Draught") and not base_of(it)["name"].contains("Elixir") else "Potion"
+	elif b.get("material", false):
+		kind = "Crafting material"
 	else:
 		kind = "Consumable"
 	lines.append("[color=#b8a88a]%s %s[/color]" % [RARITY_NAMES[int(it["rarity"])], kind])
@@ -346,6 +400,12 @@ func item_tooltip(it: Dictionary) -> String:
 		lines.append("Restores %d health" % b["heal"])
 	if b.has("mana"):
 		lines.append("Restores %d mana" % b["mana"])
+	if b.has("buff"):
+		var bf: Array = b["buff"]
+		var parts := []
+		for k in bf[3]:
+			parts.append(BUFF_LABELS[k] % bf[3][k])
+		lines.append("[color=#9ad48a]%s for %d s: %s[/color]" % [bf[1], int(bf[2]), ", ".join(parts)])
 	for m in it["mods"]:
 		lines.append("[color=#8fb4ff]" + (MOD_LABELS[m] % it["mods"][m]) + "[/color]")
 	var req: Dictionary = it.get("req", b.get("req", {}))
@@ -474,6 +534,7 @@ func xp_to_next(lvl: int) -> float:
 	return 30.0 * pow(lvl, 1.55)
 
 func add_skill_xp(s: String, amount: float) -> void:
+	amount *= 1.0 + buff_mod("xp_pct") / 100.0
 	var d: Dictionary = skills[s]
 	d["xp"] = float(d["xp"]) + amount
 	var leveled := false
@@ -503,10 +564,10 @@ func intelligence() -> int:
 	return int(9 + (skill_level("combat_magic") + skill_level("nature_magic")) * 0.9)
 
 func max_hp() -> float:
-	return 80.0 + strength() * 5.0 + gear_mod("hp")
+	return 80.0 + strength() * 5.0 + gear_mod("hp") + buff_mod("max_hp")
 
 func max_mana() -> float:
-	return 30.0 + intelligence() * 5.0 + gear_mod("mana")
+	return 30.0 + intelligence() * 5.0 + gear_mod("mana") + buff_mod("max_mana")
 
 func armor() -> int:
 	var a := 0
@@ -517,7 +578,53 @@ func armor() -> int:
 	return a + int(gear_mod("armor"))
 
 func hp_regen() -> float:
-	return 0.6 + gear_mod("regen")
+	return 0.6 + gear_mod("regen") + buff_mod("hp_regen")
+
+# ---------------------------------------------------------------- buffs (food and potions)
+func add_buff(id: String, name: String, seconds: float, mods: Dictionary) -> void:
+	buffs[id] = {"name": name, "until": play_time + seconds, "dur": seconds, "mods": mods.duplicate()}
+	notify.emit("%s (%d s)" % [name, int(seconds)], Color(0.6, 1.0, 0.6))
+	stats_changed.emit()
+
+## Sum of a buff stat over all active buffs. For multiplier stats pass default 1.0.
+func buff_mod(m: String, default: float = 0.0) -> float:
+	var t := default
+	for id in buffs:
+		var b: Dictionary = buffs[id]
+		if float(b["until"]) > play_time and b["mods"].has(m):
+			t += float(b["mods"][m])
+	return t
+
+func buff_left(id: String) -> float:
+	if not buffs.has(id):
+		return 0.0
+	return max(float(buffs[id]["until"]) - play_time, 0.0)
+
+## Removes expired buffs. Called once a second by the world.
+func tick_buffs() -> void:
+	var gone := []
+	for id in buffs:
+		if float(buffs[id]["until"]) <= play_time:
+			gone.append(id)
+	for id in gone:
+		notify.emit("%s wore off." % buffs[id]["name"], Color(0.8, 0.8, 0.7))
+		buffs.erase(id)
+	if not gone.is_empty():
+		stats_changed.emit()
+
+func has_tool(skill: String) -> bool:
+	for s in inventory:
+		if s != null and BASES[s["base"]].get("tool", "") == skill:
+			return true
+	return false
+
+## Removes `n` of a stackable base from the pack. Returns false (and removes nothing) if short.
+func remove_items(base_id: String, n: int) -> bool:
+	if count_item(base_id) < n:
+		return false
+	for i in n:
+		remove_one(base_id)
+	return true
 
 func weapon_kind() -> String:
 	var w = equipment["weapon"]
@@ -557,7 +664,7 @@ func spell_power(s: String) -> float:
 
 func hero_level() -> int:
 	var t := 0
-	for s in skills:
+	for s in COMBAT_SKILLS:
 		t += int(skills[s]["lvl"])
 	return t - 3
 
@@ -622,7 +729,9 @@ func save_game() -> bool:
 	if world == null:
 		return false
 	var data := {
-		"version": 1,
+		"version": 2,
+		"game_version": VERSION,
+		"seed": world_seed, "play_time": play_time, "buffs": buffs,
 		"gold": gold, "wood": wood, "stone": stone,
 		"inventory": inventory, "equipment": equipment, "skills": skills,
 		"quests": quests, "flags": flags, "time": time_of_day, "day": day,
@@ -657,7 +766,11 @@ func apply_save(d: Dictionary) -> Dictionary:
 		var e = d["equipment"].get(k)
 		equipment[k] = _fix_item(e) if e != null else null
 	for s in skills.keys():
-		skills[s] = {"lvl": int(d["skills"][s]["lvl"]), "xp": float(d["skills"][s]["xp"])}
+		var sd: Dictionary = d["skills"].get(s, {"lvl": 1, "xp": 0.0})
+		skills[s] = {"lvl": int(sd["lvl"]), "xp": float(sd["xp"])}
+	world_seed = int(d.get("seed", 1))
+	play_time = float(d.get("play_time", 0.0))
+	buffs = d.get("buffs", {})
 	quests = d["quests"]
 	for q in quests:
 		for k in quests[q]["progress"]:
