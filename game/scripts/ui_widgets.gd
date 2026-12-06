@@ -267,7 +267,7 @@ class MapView extends Control:
 		# labels on the big map
 		if not follow:
 			var f := Game.font("title")
-			var lbls := [["Your Plot", Layout.PLOT_CENTER + Vector3(0, 0, 18), 18]]
+			var lbls := [["Your Plot", Layout.PLOT_CENTER + Vector3(14, 0, -16), 15]]
 			for q in Layout.pois:
 				if q["name"] != "" and q["kind"] != "plot":
 					var big: bool = q["kind"] in ["village", "goblins", "crypt", "lake", "bearcave", "trolls", "werewolves"]

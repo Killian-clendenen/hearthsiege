@@ -1380,7 +1380,7 @@ func _build_pause() -> void:
 	v.add_child(_button("Quit to Title", func():
 		toggle_pause(false)
 		title_action.emit("title")))
-	v.add_child(_button("Quit Game", func(): get_tree().quit()))
+	v.add_child(_button("Quit Game", func(): title_action.emit("quit")))
 
 func toggle_pause(on: bool) -> void:
 	pause_root.visible = on
@@ -1546,7 +1546,7 @@ func _build_title() -> void:
 	title_buttons.add_child(_button("New Game", func(): _open_new_game(), 320))
 	title_buttons.add_child(_button("Settings", func(): open_settings(), 320))
 	title_buttons.add_child(_button("Controls", func(): help_root.visible = true, 320))
-	title_buttons.add_child(_button("Quit", func(): get_tree().quit(), 320))
+	title_buttons.add_child(_button("Quit", func(): title_action.emit("quit"), 320))
 	for b in title_buttons.get_children():
 		(b as Button).add_theme_font_override("font", Game.font("title"))
 		(b as Button).add_theme_font_size_override("font_size", 24)
@@ -1556,7 +1556,7 @@ func _build_title() -> void:
 	ver.name = "Version"
 	title_root.add_child(ver)
 	var vl := _outlined(_label("v" + Game.VERSION, 26, "title", Color(1.0, 0.84, 0.52)), 6)
-	vl.position = Vector2(560, 214)
+	vl.position = Vector2(790, 222)
 	title_root.add_child(vl)
 	_build_new_game()
 

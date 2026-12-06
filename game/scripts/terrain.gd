@@ -73,6 +73,15 @@ func _build_meshes() -> void:
 
 ## Builds the render mesh for a grid rectangle (also used for navigation source geometry).
 func grid_mesh(x0: int, z0: int, x1: int, z1: int, for_nav := false) -> ArrayMesh:
+	var arr := grid_arrays(x0, z0, x1, z1, for_nav)
+	var m := ArrayMesh.new()
+	if (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 0:
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+## Raw surface arrays for a grid patch (used directly for navmesh source geometry, so the
+## baker never has to read meshes back from the GPU).
+func grid_arrays(x0: int, z0: int, x1: int, z1: int, for_nav := false) -> Array:
 	var nx := x1 - x0 + 1
 	var nz := z1 - z0 + 1
 	var verts := PackedVector3Array()
@@ -124,10 +133,7 @@ func grid_mesh(x0: int, z0: int, x1: int, z1: int, for_nav := false) -> ArrayMes
 		arr[Mesh.ARRAY_TEX_UV] = uvs
 		arr[Mesh.ARRAY_COLOR] = cols
 	arr[Mesh.ARRAY_INDEX] = idx
-	var m := ArrayMesh.new()
-	if idx.size() > 0:
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	return m
+	return arr
 
 func _chunk(x0: int, z0: int, x1: int, z1: int) -> void:
 	var m := grid_mesh(x0, z0, x1, z1)

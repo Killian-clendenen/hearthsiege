@@ -7,11 +7,12 @@ extends Node
 
 const TILE := 48.0
 const RADIUS := 2          # tiles kept in each direction around the player
-const BORDER := 3.0
+const BORDER := 3.2
 
 var world: World
 var tiles := {}            # Vector2i -> {region, baking, dirty}
 var busy := 0
+var stopping := false     # set before the world is freed so no new bakes start
 var ready_tiles := 0
 var _box_cache := {}
 
@@ -29,6 +30,8 @@ func is_ready_at(p: Vector3) -> bool:
 
 ## Called every frame with the player position.
 func update(p: Vector3) -> void:
+	if stopping:
+		return
 	var c := tile_of(p)
 	var want := []
 	for dx in range(-RADIUS, RADIUS + 1):
@@ -62,7 +65,7 @@ func _start_tile(t: Vector2i) -> void:
 	nm.cell_height = 0.25
 	nm.agent_radius = 0.4
 	nm.agent_height = 2.0
-	nm.agent_max_climb = 0.55
+	nm.agent_max_climb = 0.5
 	nm.agent_max_slope = 46.0
 	nm.border_size = BORDER
 	nm.filter_baking_aabb = AABB(Vector3(t.x * TILE, -60, t.y * TILE), Vector3(TILE, 160, TILE))
@@ -87,12 +90,12 @@ func _bake(t: Vector2i) -> void:
 		nr.navigation_mesh = nr.navigation_mesh
 		ready_tiles += 1)
 
-func _box(size: Vector3) -> BoxMesh:
+func _box(size: Vector3) -> Array:
 	var k := "%.2f_%.2f_%.2f" % [size.x, size.y, size.z]
 	if not _box_cache.has(k):
 		var b := BoxMesh.new()
 		b.size = size
-		_box_cache[k] = b
+		_box_cache[k] = b.get_mesh_arrays()
 	return _box_cache[k]
 
 func build_source(t: Vector2i) -> NavigationMeshSourceGeometryData3D:
@@ -107,9 +110,9 @@ func build_source(t: Vector2i) -> NavigationMeshSourceGeometryData3D:
 	var j0 := clampi(int(floor((z0 - Layout.Z_MIN) / st)), 0, Layout.N - 1)
 	var j1 := clampi(int(ceil((z1 - Layout.Z_MIN) / st)), 0, Layout.N - 1)
 	if i1 > i0 and j1 > j0:
-		var tm := world.terrain.grid_mesh(i0, j0, i1, j1, true)
-		if tm.get_surface_count() > 0:
-			src.add_mesh(tm, Transform3D.IDENTITY)
+		var ta: Array = world.terrain.grid_arrays(i0, j0, i1, j1, true)
+		if (ta[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 0:
+			src.add_mesh_array(ta, Transform3D.IDENTITY)
 	# static colliders in the tile
 	var space := world.get_world_3d().direct_space_state
 	var q := PhysicsShapeQueryParameters3D.new()
@@ -134,18 +137,23 @@ func build_source(t: Vector2i) -> NavigationMeshSourceGeometryData3D:
 			var xf: Transform3D = (cs as CollisionShape3D).global_transform
 			var sh: Shape3D = cs.shape
 			if sh is BoxShape3D:
-				src.add_mesh(_box((sh as BoxShape3D).size), xf)
+				src.add_mesh_array(_box((sh as BoxShape3D).size), xf)
 			elif sh is CylinderShape3D:
 				var c := sh as CylinderShape3D
-				src.add_mesh(_box(Vector3(c.radius * 1.7, c.height, c.radius * 1.7)), xf)
+				src.add_mesh_array(_box(Vector3(c.radius * 1.7, c.height, c.radius * 1.7)), xf)
 			elif sh is CapsuleShape3D:
 				var c2 := sh as CapsuleShape3D
-				src.add_mesh(_box(Vector3(c2.radius * 1.7, c2.height, c2.radius * 1.7)), xf)
+				src.add_mesh_array(_box(Vector3(c2.radius * 1.7, c2.height, c2.radius * 1.7)), xf)
 			elif sh is SphereShape3D:
 				var r2: float = (sh as SphereShape3D).radius * 1.6
-				src.add_mesh(_box(Vector3(r2, r2, r2)), xf)
-			elif sh is ConvexPolygonShape3D or sh is ConcavePolygonShape3D:
-				var dm := sh.get_debug_mesh()
-				if dm:
-					src.add_mesh(dm, xf)
+				src.add_mesh_array(_box(Vector3(r2, r2, r2)), xf)
+			elif sh is ConcavePolygonShape3D:
+				src.add_faces((sh as ConcavePolygonShape3D).get_faces(), xf)
+			elif sh is ConvexPolygonShape3D:
+				var pts := (sh as ConvexPolygonShape3D).points
+				if pts.size() > 0:
+					var bb := AABB(pts[0], Vector3.ZERO)
+					for pt in pts:
+						bb = bb.expand(pt)
+					src.add_mesh_array(_box(bb.size), xf * Transform3D(Basis(), bb.get_center()))
 	return src

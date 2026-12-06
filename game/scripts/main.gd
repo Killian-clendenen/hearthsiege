@@ -12,6 +12,7 @@ var autosave_t := 180.0
 var args := {}
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--"):
 			var kv := a.substr(2).split("=", true, 1)
@@ -37,7 +38,7 @@ func _ready() -> void:
 	if args.has("gfx"):
 		Game.graphics = int(args["gfx"])
 	if args.has("quit_after"):
-		get_tree().create_timer(float(args["quit_after"])).timeout.connect(get_tree().quit)
+		get_tree().create_timer(float(args["quit_after"])).timeout.connect(func(): safe_quit())
 	await show_title()
 	if args.has("play"):
 		await start_new()
@@ -57,7 +58,26 @@ func _make_loading() -> void:
 	loading.visible = false
 	ui.root.add_child(loading)
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		safe_quit()
+
+## Waits for background navmesh bakes to finish before freeing the world (freeing it mid-bake
+## can crash on exit).
+func wait_nav_idle() -> void:
+	if world and is_instance_valid(world) and world.navs:
+		world.navs.stopping = true
+		var t := 0
+		while world.navs.busy > 0 and t < 300:
+			await get_tree().process_frame
+			t += 1
+
+func safe_quit(code: int = 0) -> void:
+	await wait_nav_idle()
+	get_tree().quit(code)
+
 func _clear_world() -> void:
+	await wait_nav_idle()
 	if ui:
 		ui.detach_world()
 	if ctrl:
@@ -75,7 +95,7 @@ func _clear_world() -> void:
 func build_world(save_world: Dictionary = {}, quick: bool = false) -> void:
 	loading.visible = true
 	loading.move_to_front()
-	_clear_world()
+	await _clear_world()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	world = World.new()
@@ -180,6 +200,8 @@ func _on_title_action(what: String) -> void:
 		await start_new(int(what.substr(4)))
 		return
 	match what:
+		"quit":
+			await safe_quit()
 		"new":
 			await start_new()
 		"continue", "load":

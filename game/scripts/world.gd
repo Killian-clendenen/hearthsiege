@@ -1403,7 +1403,7 @@ func apply_save_state(d: Dictionary) -> void:
 # ================================================================== demo house (tests + screenshots)
 ## Builds a furnished 3x2 cottage on the player's plot through the normal placement rules.
 ## Returns the list of pieces that failed to place (empty = all fine).
-func build_demo_house(i0: int = 2, j0: int = 2, free_mats: bool = true) -> Array:
+func build_demo_house(i0: int = 2, j0: int = 2, free_mats: bool = true, back_door: bool = false) -> Array:
 	var fails := []
 	var b := build
 	var w := 3
@@ -1413,12 +1413,14 @@ func build_demo_house(i0: int = 2, j0: int = 2, free_mats: bool = true) -> Array
 		for j in d:
 			steps.append(["timber_floor", {"i": i0 + i, "j": j0 + j, "level": 0}])
 	for i in w:
-		steps.append(["window_wall" if i == 1 else "stone_wall", {"i": i0 + i, "j": j0, "side": 0, "level": 0}])
+		steps.append([("door_wall" if back_door else "window_wall") if i == 1 else "stone_wall", {"i": i0 + i, "j": j0, "side": 0, "level": 0}])
 		steps.append(["door_wall" if i == 1 else "window_wall", {"i": i0 + i, "j": j0 + d, "side": 0, "level": 0}])
 	for j in d:
 		steps.append(["window_wall" if j == 0 else "wall", {"i": i0, "j": j0 + j, "side": 1, "level": 0}])
 		steps.append(["stone_wall", {"i": i0 + w, "j": j0 + j, "side": 1, "level": 0}])
 	steps.append(["door", {"i": i0 + 1, "j": j0 + d, "side": 0, "level": 0}])
+	if back_door:
+		steps.append(["door", {"i": i0 + 1, "j": j0, "side": 0, "level": 0}])
 	for i in w:
 		steps.append(["roof", {"i": i0 + i, "j": j0, "level": 0, "rot": 2}])
 		steps.append(["roof", {"i": i0 + i, "j": j0 + 1, "level": 0, "rot": 0}])

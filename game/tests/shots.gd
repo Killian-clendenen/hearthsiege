@@ -1,18 +1,21 @@
 extends Node
-## Scripted screenshot tour. Run with a real GPU/software Vulkan:
-##   godot --rendering-driver vulkan res://main.tscn -- --shot --shotdir=/abs/path
+## Scripted screenshot tour (v0.2). Run with a real GPU/software Vulkan:
+##   godot --rendering-driver vulkan res://main.tscn -- --shot --shotdir=/abs/path [--only=name,name]
 
 var main
 var dir := ""
 var world: World
+var only := []
 
 func frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
 
 func secs(t: float) -> void:
-	var start := Time.get_ticks_msec()
 	await get_tree().create_timer(t).timeout
+
+func want(name_: String) -> bool:
+	return only.is_empty() or name_ in only
 
 func shot(name_: String) -> void:
 	print("t=", Time.get_ticks_msec() / 1000, "s taking ", name_)
@@ -31,221 +34,264 @@ func cam(yaw_deg: float, pitch_deg: float, dist: float) -> void:
 	r.distance = dist
 	r.snap()
 
-func place_party(at: Vector3, yaw: float = PI) -> void:
+## Teleport the party (streams vegetation/navmesh/spawners around the new spot).
+func go(at: Vector3, yaw: float = PI) -> void:
 	var p := world.player
 	p.stop()
-	p.global_position = world.ground_point(at)
+	world.teleport_party(world.ground_point(at) + Vector3.UP * 0.1)
 	p.face_yaw = yaw
 	p.model.rotation.y = yaw
-	var i := 0
-	for c in world.companions:
-		c.ai_enabled = true
-		c.dead = false
-		c.global_position = world.ground_point(world.formation_slot(i))
-		c.face_yaw = yaw
-		i += 1
+	world.spawners.tick()
+	await frames(3)
+	world.spawners.tick()
+
+func clear_hostiles(r: float) -> void:
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e.global_position.distance_to(world.player.global_position) < r:
+			e.queue_free()
+
+func freeze_ai(on: bool) -> void:
+	for a in get_tree().get_nodes_in_group("actors"):
+		if a != world.player:
+			a.ai_enabled = not on
 
 func run(m, d: String) -> void:
 	main = m
 	dir = d
+	var o: String = m.args.get("only", "")
+	if o != "":
+		only = Array(o.split(","))
 	DirAccess.make_dir_recursive_absolute(dir)
 	Engine.max_physics_steps_per_frame = 24
 	Engine.physics_jitter_fix = 0.0
 	Game.graphics = 2
 	Game.save_path = "user://shot_save.json"
-	# ---- title
+	if not m.args.has("seed"):
+		m.args["seed"] = "424242"
 	await main.show_title()
 	world = main.world
 	world.apply_graphics()
-	await secs(3.0)   # icons render + fade in
+	await secs(3.0)
 	await frames(10)
-	await shot("01_title")
-	# ---- village by day
-	await main.start_new()
+	if want("01_title"):
+		await shot("01_title")
+	if want("02_new_game_seed"):
+		main.ui._open_new_game()
+		await frames(4)
+		await shot("02_new_game_seed")
+		main.ui.newgame_root.visible = false
+	await main.start_new(Game.world_seed)
 	world = main.world
 	world.apply_graphics()
 	main.ctrl.enabled = false
 	Game.time_of_day = 10.0
 	world.time_frozen = true
-	place_party(Vector3(3, 0, 2), PI * 0.8)
-	cam(150, -32, 20)
-	await secs(2.0)
-	await frames(20)
-	await shot("02_village")
-	# ---- big map
-	main.ui.map_root.visible = true
-	await frames(6)
-	await shot("13_map")
-	main.ui.map_root.visible = false
-	# ---- combat with the party (wolf pack on the forest road)
-	Game.time_of_day = 14.0
-	Game.equipment["helmet"] = Game.make_item("helm", 1)
-	Game.equipment["armor"] = Game.make_item("mail", 2)
-	Game.equipment["weapon"] = Game.make_legendary("axe")
-	Game.equipment["shield"] = null
-	Game.equipment_changed.emit()
-	world.player.refresh_stats(true)
-	place_party(Vector3(0, 0, -80), PI)
 	world.god_mode = true
-	cam(25, -42, 15)
-	var wolves := []
-	for i in 4:
-		wolves.append(world.make_enemy("wolf", world.player.global_position + Vector3(randf_range(-3, 3), 0, -7 - i), "shotwolves", false))
-	for w in wolves:
-		w.target = world.player
-		w.ai_state = "chase"
-	world.player.order_attack(wolves[0])
-	await secs(2.0)
-	await frames(5)
-	await shot("03_combat_party")
-	# ---- magic: fireball + heal
-	Game.equipment["weapon"] = Game.make_legendary("staff")
-	Game.equipment_changed.emit()
-	world.player.refresh_stats(true)
-	world.player.spell_cd.clear()
-	var tgt: Actor = null
-	for w in get_tree().get_nodes_in_group("enemies"):
-		if not w.dead and w.global_position.distance_to(world.player.global_position) < 25:
-			tgt = w
-	if tgt == null:
-		tgt = world.make_enemy("goblin", world.player.global_position + Vector3(0, 0, -9), "shotgob", false)
-	world.player.face_towards(tgt.global_position, true)
-	world.player.use_ability("fireball", tgt, tgt.global_position)
-	await secs(0.35)
-	world.player.spell_cd.clear()
-	world.player.mana = world.player.max_mana
-	world.player.use_ability("fireball", tgt, tgt.global_position + Vector3(2, 0, 0))
-	await secs(0.25)
-	await shot("04_magic")
-	await secs(0.6)
-	await shot("04b_magic_impact")
-	for e in get_tree().get_nodes_in_group("enemies"):
-		if e.group_id.begins_with("shot") or e.global_position.distance_to(world.player.global_position) < 60:
-			e.queue_free()
-	await frames(2)
-	# ---- forest road vista
-	place_party(Vector3(4, 0, -56), PI)
-	cam(15, -24, 30)
-	await secs(1.0)
-	await frames(6)
-	await shot("12_forest_road")
-	# ---- inventory + character
-	for it in [Game.make_legendary("staff"), Game.roll_loot(4, 1.0), Game.roll_loot(3, 0.6), Game.make_item("tower_shield", 2, 1, 3), Game.make_item("ring", 1, 1, 2), Game.make_item("amulet", 2, 1, 3), Game.make_item("greatsword", 1, 1, 2), Game.make_item("potion_health", 0, 4)]:
-		Game.add_item(it)
-	Game.equipment["weapon"] = Game.make_legendary("axe")
-	Game.equipment["ring"] = Game.make_item("ring", 2, 1, 3)
-	Game.equipment["amulet"] = Game.make_item("amulet", 1, 1, 2)
-	Game.equipment_changed.emit()
-	Game.add_skill_xp("melee", 400)
-	Game.add_skill_xp("combat_magic", 150)
-	Game.add_skill_xp("nature_magic", 60)
-	for w in get_tree().get_nodes_in_group("enemies"):
-		if w.global_position.distance_to(world.player.global_position) < 40:
-			w.queue_free()
-	await frames(3)
-	place_party(Vector3(4, 0, 8), PI * 0.8)
-	cam(160, -38, 14)
-	main.ui.open_window("inventory")
-	main.ui.open_window("character")
-	await secs(0.8)
-	await frames(5)
-	await shot("05_inventory")
-	main.ui.close_window("inventory")
-	main.ui.close_window("character")
-	# ---- build mode ghost
+	var V := Layout.VILLAGE
+	# ---- village start: no monsters anywhere near (Dad: "All the goblins and wolves were in the beginning village")
+	await go(Layout.PLAYER_START, PI * 0.8)
+	cam(150, -40, 34)
+	await secs(2.5)
+	await frames(10)
+	if want("03_village_start_safe"):
+		await shot("03_village_start_safe")
+	# ---- generated map + minimap
+	if want("04_generated_map"):
+		main.ui.map_root.visible = true
+		await frames(6)
+		await shot("04_generated_map")
+		main.ui.map_root.visible = false
+	# ---- goblin village
+	var gv := Layout.CAMP
+	var gy := world.camp_gate_yaw
+	await go(gv + Basis(Vector3.UP, gy) * Vector3(0, 0, 34), gy + PI)
+	freeze_ai(true)
+	cam(rad_to_deg(gy) , -50, 46)
+	await secs(2.5)
+	await frames(10)
+	if want("05_goblin_village"):
+		await shot("05_goblin_village")
+	freeze_ai(false)
+	# ---- creatures
+	Game.time_of_day = 13.0
+	world._update_daylight(0.0, true)
+	var bc := Layout.poi("bearcave")
+	if not bc.is_empty() and want("06_bear_cave"):
+		await go(bc["pos"] + Vector3(0, 0, 0), PI)
+		var yaw := PoiBuilder._face_road(bc["pos"])
+		await go(bc["pos"] + Basis(Vector3.UP, yaw) * Vector3(0, 0, 16), yaw + PI)
+		freeze_ai(true)
+		cam(rad_to_deg(yaw), -38, 24)
+		await secs(2.0)
+		await frames(8)
+		await shot("06_bear_cave")
+		freeze_ai(false)
+	var tc := Layout.poi("trolls")
+	if not tc.is_empty() and want("07_troll_camp"):
+		var yaw2 := PoiBuilder._face_road(tc["pos"])
+		await go(tc["pos"] + Basis(Vector3.UP, yaw2) * Vector3(0, 0, 14), yaw2 + PI)
+		freeze_ai(true)
+		cam(rad_to_deg(yaw2), -36, 24)
+		await secs(2.0)
+		await frames(8)
+		await shot("07_troll_camp")
+		freeze_ai(false)
+	var ww := Layout.poi("werewolves")
+	if not ww.is_empty() and want("08_werewolves_night"):
+		Game.time_of_day = 21.2
+		world._update_daylight(0.0, true)
+		await go(ww["pos"] + Vector3(0, 0, 15), PI)
+		world.spawners.tick()
+		await frames(3)
+		freeze_ai(true)
+		cam(0, -40, 24)
+		await secs(2.0)
+		await frames(8)
+		await shot("08_werewolves_night")
+		freeze_ai(false)
+		Game.time_of_day = 13.0
+		world._update_daylight(0.0, true)
+		world.spawners.tick()
+	# ---- hunting: deer and birds + their drops
+	var deer := Layout.pois_of("deer")
+	if not deer.is_empty() and want("09_hunting"):
+		await go(deer[0]["pos"] + Vector3(0, 0, 14), PI)
+		await secs(1.0)
+		var animals := []
+		for a in get_tree().get_nodes_in_group("wild"):
+			if a.global_position.distance_to(world.player.global_position) < 40:
+				animals.append(a)
+		if animals.size() < 3:
+			for k in 3:
+				animals.append(world.make_enemy(["deer", "stag", "bird"][k], world.player.global_position + Vector3(-4 + k * 4, 0, -8), "shot", false))
+		var first: Actor = animals[0]
+		first.take_damage(9999, world.player, "ranged")
+		cam(10, -42, 18)
+		await secs(1.6)
+		await frames(5)
+		await shot("09_hunting")
+	# ---- foraging
+	if want("10_foraging"):
+		var best: ForageNode = null
+		for f in world.forage:
+			if f.kind == "berries" and Layout.biome_at(f.global_position.x, f.global_position.z) == Layout.Biome.FOREST:
+				best = f
+				break
+		if best:
+			await go(best.global_position + Vector3(1.6, 0, 1.6), PI * 1.25)
+			cam(30, -40, 12)
+			await secs(1.2)
+			await frames(6)
+			await shot("10_foraging")
+	# ---- house with step-up door and back door
 	var b := world.build
 	Game.start_quest("goblins")
 	Game.start_quest("hearth")
-	Game.add_resources(400, 400)
-	Game.add_gold(1000)
+	Game.add_resources(600, 600)
+	Game.add_gold(2000)
 	var lot := b.player_lot
-	for i in 3:
-		for j in 2:
-			b.place("timber_floor", {"i": 2 + i, "j": 2 + j, "level": 0})
-	b.place("stone_wall", {"i": 2, "j": 2, "side": 0, "level": 0})
-	b.place("window_wall", {"i": 3, "j": 2, "side": 0, "level": 0})
-	b.place("window_wall", {"i": 2, "j": 2, "side": 1, "level": 0})
-	b.place("wall", {"i": 2, "j": 3, "side": 1, "level": 0})
-	place_party(lot.origin + Vector3(14, 0, 22), PI)
-	cam(25, -45, 21)
-	main.ui.toggle_build(true)
-	b.select("window_wall")
-	var gp: Vector3 = lot.origin + Vector3(4 * 4 + 2, 0.1, 2 * 4 + 0.1)
-	b.update_ghost(gp, Vector3.UP, null, true)
-	await frames(8)
-	await shot("06_build_ghost_valid")
-	b.select("door")
-	b.update_ghost(lot.origin + Vector3(3 * 4 + 2, 0.1, 2 * 4 + 0.1), Vector3.UP, null, true)
-	await frames(6)
-	await shot("06b_build_ghost_invalid")
-	main.ui.toggle_build(false)
-	# ---- finished house exterior (rebuild via the demo builder)
-	for p in lot.pieces.values().duplicate():
-		lot.pieces.erase(p.key)
-		p.queue_free()
-	await frames(2)
-	var fails := world.build_demo_house()
+	await go(lot.origin + Vector3(14, 0, 24), PI)
+	var fails := world.build_demo_house(2, 2, true, true)
 	print("demo house failures: ", fails)
-	Game.time_of_day = 17.6
+	b.place("garden", {"pos": lot.origin + Vector3(6.0, 0.02, 20.5), "yaw": 0.0})
+	b.place("campfire", {"pos": lot.origin + Vector3(21.0, 0.02, 20.0), "yaw": 0.0})
+	for p in lot.pieces.values():
+		if p.def_id == "garden":
+			p.data["crop"] = "pumpkin"
+			p.data["planted"] = Game.play_time - 9999.0
+			p.refresh_garden()
+	Game.time_of_day = 16.8
 	world._update_daylight(0.0, true)
-	place_party(lot.origin + Vector3(14, 0, 21.5), 0.0)
-	cam(35, -24, 21)
+	await go(lot.origin + Vector3(12, 0, 23.5), 0.0)
+	cam(20, -30, 22)
 	await secs(1.5)
 	await frames(10)
-	await shot("07_house_exterior")
-	# ---- interior at night
-	Game.time_of_day = 21.5
-	world._update_daylight(0.0, true)
-	place_party(lot.origin + Vector3(8 + 6.0, 0, 8 + 4.6), PI * 1.25)
-	for c in world.companions:
-		c.ai_enabled = false
-	world.companions[0].global_position = world.ground_point(lot.origin + Vector3(8 + 4.0, 0, 8 + 5.5))
-	world.companions[1].global_position = world.ground_point(lot.origin + Vector3(8 + 8.0, 0, 8 + 5.8))
-	await frames(4)
-	cam(25, -58, 12)
-	await secs(1.2)
-	await frames(10)
-	await shot("08_house_interior")
-	# ---- night in the village
-	Game.time_of_day = 22.5
-	world._update_daylight(0.0, true)
-	place_party(Vector3(-2, 0, -4), PI * 0.6)
-	cam(140, -30, 22)
-	await secs(1.5)
-	await frames(10)
-	await shot("11_night")
-	# ---- crypt
-	Game.time_of_day = 13.0
-	Game.equipment["weapon"] = Game.make_legendary("axe")
-	Game.equipment_changed.emit()
-	world.player.refresh_stats(true)
-	place_party(Vector3(0, 0, -236), PI)
-	world.zone = "dungeon"
-	world._update_daylight(0.0, true)
-	cam(20, -55, 17)
-	for e in get_tree().get_nodes_in_group("enemies"):
-		if e.global_position.distance_to(world.player.global_position) < 22:
-			e.wake()
-	await secs(3.0)
-	await frames(10)
-	await shot("09_dungeon")
-	# ---- boss
-	for e in get_tree().get_nodes_in_group("enemies"):
-		if e.global_position.distance_to(world.player.global_position) < 30 and not e.is_boss:
-			e.take_damage(99999, world.player, "melee")
-	place_party(Vector3(0, 0, -276), PI)
-	cam(15, -50, 19)
-	if world.boss:
-		world.boss.wake()
-		world.player.order_attack(world.boss)
-	await secs(5.0)
-	await frames(10)
-	await shot("10_boss")
+	if want("11_house_front_steps"):
+		await shot("11_house_front_steps")
+	await go(lot.origin + Vector3(14, 0, 3.0), PI)
+	cam(200, -34, 18)
+	await secs(1.0)
+	await frames(8)
+	if want("12_house_back_door"):
+		await shot("12_house_back_door")
+	# ---- cooking UI at the hearth
+	for it in [["raw_meat", 5], ["carrot", 3], ["turnip", 2], ["berries", 6], ["wheat", 2], ["apple", 3], ["herb", 6], ["mushroom", 4], ["pumpkin", 1], ["hide", 6], ["bone", 6], ["feather", 6], ["moonpetal", 2], ["hardwood", 3], ["gem", 2]]:
+		Game.add_item(Game.make_item(it[0], 0, it[1]))
+	Game.add_item(Game.make_item("hearty_stew", 0, 1))
+	Game.add_item(Game.make_item("berry_tart", 0, 1))
+	world.player.drink("hearty_stew")
 	world.player.spell_cd.clear()
-	world.player.mana = world.player.max_mana
+	world.player.drink("berry_tart")
+	Game.time_of_day = 20.5
+	world._update_daylight(0.0, true)
+	await go(lot.origin + Vector3(8 + 6.0, 0, 8 + 4.6), PI * 1.25)
+	cam(25, -58, 12)
+	var fp: BuildPiece = null
+	for p in lot.pieces.values():
+		if p.def_id == "fireplace":
+			fp = p
+	main.ui.open_cooking(fp)
+	await secs(1.0)
+	await frames(6)
+	if want("13_cooking_ui"):
+		await shot("13_cooking_ui")
+	main.ui.close_window("cooking")
+	# ---- alchemy + skills
+	main.ui.open_crafting(null)
+	main.ui.craft_tab = "Alchemy"
+	main.ui._refresh_crafting()
+	Game.add_skill_xp("woodcutting", 300)
+	Game.add_skill_xp("mining", 150)
+	main.ui.open_window("character")
+	await frames(8)
+	if want("14_alchemy_skills"):
+		await shot("14_alchemy_skills")
+	main.ui.close_window("crafting")
+	main.ui.close_window("character")
+	# ---- crypt: stairs down + back up
+	Game.time_of_day = 12.0
+	world._update_daylight(0.0, true)
+	var outside := Layout.crypt_outside()
+	await go(outside + Basis(Vector3.UP, Layout.crypt_yaw(0.0)) * Vector3(0, 0, 4), Layout.crypt_yaw(PI))
+	cam(rad_to_deg(Layout.crypt_yaw(0.0)) + 25, -42, 26)
+	await secs(2.0)
+	await frames(8)
+	if want("15_crypt_stairs"):
+		await shot("15_crypt_stairs")
+	await go(Layout.cw(0, -44, Layout.crypt_floor), Layout.crypt_yaw(PI))
+	freeze_ai(true)
+	cam(rad_to_deg(Layout.crypt_yaw(0.0)) + 20, -55, 20)
+	await secs(2.5)
+	await frames(10)
+	if want("16_crypt_containers"):
+		await shot("16_crypt_containers")
+	freeze_ai(false)
+	# ---- boss down -> exit portal
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e.global_position.distance_to(world.player.global_position) < 40 and not e.is_boss:
+			e.queue_free()
+	await go(Layout.cw(0, -84, Layout.crypt_floor), Layout.crypt_yaw(PI))
+	await secs(0.5)
 	if world.boss:
-		world.player.use_ability("fireball", world.boss, world.boss.global_position)
-	await secs(0.4)
-	await shot("10b_boss_fire")
+		world.boss.take_damage(999999, world.player, "melee")
+	await secs(4.5)
+	cam(rad_to_deg(Layout.crypt_yaw(0.0)) + 15, -45, 16)
+	await frames(10)
+	if want("17_crypt_exit_portal"):
+		await shot("17_crypt_exit_portal")
+	# ---- combat vista in the woods
+	Game.time_of_day = 15.0
+	world._update_daylight(0.0, true)
+	var den := Layout.pois_of("wolfden")
+	if not den.is_empty() and want("18_combat"):
+		await go(den[0]["pos"] + Vector3(0, 0, 12), PI)
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if e.global_position.distance_to(world.player.global_position) < 30:
+				e.target = world.player
+				e.ai_state = "chase"
+		cam(25, -42, 16)
+		await secs(2.5)
+		await frames(5)
+		await shot("18_combat")
 	print("SHOTS DONE")
-	get_tree().quit()
+	main.safe_quit()

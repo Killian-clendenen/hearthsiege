@@ -310,8 +310,8 @@ static func _moonfell(p: Dictionary, rng: RandomNumberGenerator) -> void:
 	_mi(altar, ab, stone, Vector3(0, 0.4, 0))
 	var moon := OmniLight3D.new()
 	moon.light_color = Color(0.55, 0.65, 1.0)
-	moon.light_energy = 2.0
-	moon.omni_range = 14.0
+	moon.light_energy = 3.5
+	moon.omni_range = 22.0
 	moon.position = Vector3(0, 2.5, 0)
 	altar.add_child(moon)
 	for i in 3:

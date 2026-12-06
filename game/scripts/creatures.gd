@@ -62,6 +62,13 @@ static func configure(a: Actor, type: String) -> void:
 			a.display_name = "Brown Bear"
 			a.setup_model("res://assets/creatures/bear.glb", 0.0088)
 			a.single_anim = true
+			# the model is vertex-coloured; Godot's imported material ignores that by default
+			var bm := StandardMaterial3D.new()
+			bm.vertex_color_use_as_albedo = true
+			bm.albedo_color = Color(1.9, 1.75, 1.6)
+			bm.roughness = 0.95
+			for mi in a.model.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).material_override = bm
 			a.height = 1.7
 			a.radius = 0.85
 			a.max_hp = 210; a.armor = 4; a.dmg_min = 12; a.dmg_max = 19; a.walk_speed = 2.0; a.run_speed = 6.4
@@ -85,7 +92,7 @@ static func configure(a: Actor, type: String) -> void:
 			a.max_hp = 230; a.armor = 5; a.dmg_min = 14; a.dmg_max = 22; a.walk_speed = 2.6; a.run_speed = 7.4
 			a.attack_range = 2.0; a.attack_interval = 1.1; a.level = 4; a.xp_value = 110; a.aggro_range = 17.0
 			a.gold_drop = Vector2i(5, 20); a.loot_level = 3; a.loot_boost = 0.2; a.stagger_resist = 0.35
-			_tint(a, Color(0.32, 0.28, 0.27))
+			_tint(a, Color(0.5, 0.44, 0.42))
 			var eye := OmniLight3D.new()
 			eye.light_color = Color(1.0, 0.3, 0.15)
 			eye.light_energy = 1.6

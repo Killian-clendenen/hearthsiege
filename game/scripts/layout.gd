@@ -536,7 +536,7 @@ static func _build_grids(rng: RandomNumberGenerator) -> void:
 		heights[i] = lerpf(heights[i], -3.6, smooth(LAKE_R + 8.0, LAKE_R - 6.0, dl))
 		_dirt[i] = max(_dirt[i], smooth(LAKE_R + 2.0, LAKE_R - 4.0, dl) * 0.9))
 	# crypt mound: the ground around the crypt sits at the entrance height
-	crypt_top = clampf(height(CRYPT.x, CRYPT.z), 3.0, 10.0)
+	crypt_top = clampf(height(CRYPT.x, CRYPT.z), WATER_Y + CRYPT_DEPTH + 1.2, 10.0)
 	crypt_floor = crypt_top - CRYPT_DEPTH
 	var cc := v2(cw(0, -52))
 	_stamp(cc, 110.0, func(i, x, z, d):

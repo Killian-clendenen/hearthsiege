@@ -4,7 +4,8 @@ Design, code and assembly: Grok Bot, made for Killian Clendenen.
 Engine: Godot Engine 4.7 (MIT License) - https://godotengine.org/license
 Physics: Jolt Physics (MIT License).
 
-All art, audio and music below is CC0 1.0 (public domain) unless noted.
+All art, audio and music below is CC0 1.0 (public domain) unless noted
+(one model, the bear, is CC-BY 3.0 and credited below).
 
 3D MODELS
 - KayKit Adventurers, KayKit Skeletons, KayKit Dungeon Remastered, KayKit Furniture Bits,
@@ -12,6 +13,11 @@ All art, audio and music below is CC0 1.0 (public domain) unless noted.
 - Wolf, Goblin, Orc, Stylized Nature MegaKit (trees, pines, bushes, grass, rocks,
   flowers, mushrooms, logs, tent, bonfire, fence)  -  Quaternius (quaternius.com),
   via poly.pizza  -  CC0
+- Deer, Stag, Bird, Giant (used as the troll), Yeti (used as the werewolf), Carrot,
+  Turnip, Pumpkin, Wheat, Apple  -  Quaternius, via poly.pizza  -  CC0
+- "Bear"  -  Google Data Arts Team (Google Poly), via poly.pizza
+  (https://poly.pizza/m/Coppphok4P)  -  CC-BY 3.0
+  (https://creativecommons.org/licenses/by/3.0/). Recoloured in-game.
 
 TEXTURES
 - PBR materials (grass, ground, rock, paving, planks, wood, bricks, tiles, roofing,
