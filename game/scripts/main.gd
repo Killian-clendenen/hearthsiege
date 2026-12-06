@@ -27,6 +27,12 @@ func _ready() -> void:
 		add_child(t)
 		t.run(self)
 		return
+	if args.has("run"):
+		Game.test_mode = true
+		var rn = load(str(args["run"])).new()
+		add_child(rn)
+		rn.run(self, args)
+		return
 	if args.has("soak"):
 		Game.test_mode = true
 		var sk = load("res://tests/soak.gd").new()

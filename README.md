@@ -2,12 +2,22 @@
 
 *Defend the vale. Build a home.*
 
-**Version 0.2.0**
+**Version 0.3.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
 
-## What's new in 0.2.0
+## What's new in 0.3.0
+
+- **Crypt you can see:** torch-lit fill light in every room, and walls or pillars between the camera and your party fade out (a dithered cutaway) instead of hiding the fight.
+- **Readable nights:** brighter moonlight and night ambience, softer moon shadows, and a faint lantern glow around the hero after dark and underground. Werewolf fights at Moonfell are readable now.
+- **Quest board** in Hearthvale's square: six bounties (Wolf Cull, Goblin Bounty, Fresh Venison, Herbalist's Order, Troll Trouble, Cleanse the Crypt). They pay gold and skill XP as soon as the job is done and can be taken again.
+- **Compass and map markers:** a compass strip at the top of the screen and icons for Hearthvale, your plot, the goblin village, wolf dens, the bear cave, the troll camp, the crypt and Moonfell on the minimap (pinned to its rim when off-screen) and the full map (**M**).
+- **More to build:** single bed (also sets your respawn point), couch, stool, side and dining tables, open shelves, oval rug, wall torches and candles you can light or snuff, a painting, books, a keg and crates. The build bar has new **Decor** and **Outdoors** tabs (the garden bed and campfire were missing from the build bar in 0.2).
+- **Old saves:** v0.1 saves are tested and load properly: your house and furniture move onto the new plot and your bed respawn points at your bed.
+- **Smaller download:** model textures are compressed and capped at 1024 px, and unused assets were removed.
+
+## What was new in 0.2.0
 
 - **Seeded random world**, about 800 m across (v0.1 was ~240 m): forests, meadows, hills, lakes, roads and points of interest. Pick or type a seed on the New Game screen; the seed is saved with the game.
 - **Safe starting village.** Goblins live in their own walled village, wolves in dens in the woods. Hostiles keep to their territory and never enter Hearthvale.
@@ -58,6 +68,7 @@ Saves and settings live in `%APPDATA%\Godot\app_userdata\Hearthsiege\`.
 | Show all loot names | **Alt** |
 | Camera | **Q / E** or middle-mouse drag to orbit, mouse wheel to zoom |
 | Party | **G** cycle formation, **T** cycle stance |
+| Quest board | Click the board by the well in Hearthvale to take bounties |
 | Windows | **I** / **Tab** inventory, **K** character, **J** quests, **M** map (wheel to zoom, drag to pan), **Esc** pause (has **Unstuck**) |
 | Cook | Click your fireplace or a campfire (**Shift**-click to light or put out the fire) |
 | Save / load | **F5** quick save, **F9** quick load (autosave every 3 min and when you sleep) |
@@ -97,7 +108,7 @@ The tests run the game headless with `--test`. Use the helper (set `GODOT` to yo
 GODOT=/path/to/Godot_v4.7.2-stable ./scripts/test.sh
 ```
 
-It prints `== RESULT: 104 passed, 0 failed ==` when everything is fine. Other useful flags (after `--`): `--soak` (tours every point of interest, fights and reports frame times), `--seed=N`, `--play` (skip the title), `--gfx=N` (graphics preset), `--fps`.
+It prints `== RESULT: N passed, 0 failed ==` when everything is fine. Other useful flags (after `--`): `--soak` (tours every point of interest, fights and reports frame times), `--seed=N`, `--play` (skip the title), `--gfx=N` (graphics preset), `--fps`.
 
 ### Export to Windows
 

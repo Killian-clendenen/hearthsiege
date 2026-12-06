@@ -94,6 +94,8 @@ func _apply(delta: float) -> void:
 	# crypt cutaway: walls between the camera and the hero dither out
 	var cut := 1.0 if (w and w.zone == "dungeon") else 0.0
 	RenderingServer.global_shader_parameter_set("cut_on", cut)
+	if w:
+		w.cut_active = cut > 0.0
 	if cut > 0.0:
 		RenderingServer.global_shader_parameter_set("cut_cam", cam.global_position)
 		RenderingServer.global_shader_parameter_set("cut_focus", focus)

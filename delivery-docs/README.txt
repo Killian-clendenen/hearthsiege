@@ -1,9 +1,19 @@
-HEARTHSIEGE 0.2.0  -  a Dungeon Siege-style action RPG with home building
+HEARTHSIEGE 0.3.0  -  a Dungeon Siege-style action RPG with home building
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (it's a single
 file with the game data embedded). Needs a Vulkan-capable GPU (any gaming PC
 from the last ~8 years). If it runs slowly, open Settings and pick Low.
 Saves and settings go to %APPDATA%\Godot\app_userdata\Hearthsiege\
+
+NEW IN 0.3.0
+- The crypt is lit, and walls between the camera and your party fade away.
+- Nights are brighter and fights readable; the hero carries a faint lantern glow.
+- Quest board by the well in Hearthvale: six repeatable bounties for gold and XP.
+- Compass at the top of the screen; map and minimap icons for every key place.
+- More to build: single bed (sets respawn), couch, stool, tables, shelves, oval rug,
+  wall torches and candles (click to light/snuff), painting, books, keg, crates.
+  New Decor and Outdoors tabs in the build bar.
+- v0.1 saves load: your house moves onto the new plot.
 
 NEW IN 0.2.0
 - Random world from a seed (pick it on the New Game screen), about 800 m across.
@@ -57,7 +67,8 @@ Home building (on your plot)
   Furniture: Bed (sleep until morning + sets your respawn point), Storage Chest
   (24 slots, really keeps items), Fireplace, Crafting Bench (potions and gear),
   table, chair, bookshelf, cabinet, armchair, rug, lamp, barrel, banner.
-  Outdoors: Garden Bed (plant seeds or vegetables) and Campfire (cooking).
+  Decor tab: rugs, lamp, wall torch, candles, painting, books, banner, barrel, keg, crates.
+  Outdoors tab: Garden Bed (plant seeds or vegetables) and Campfire (cooking).
 
 SKILLS
 No classes. Melee, Ranged, Combat Magic, Nature Magic, Woodcutting and Mining each

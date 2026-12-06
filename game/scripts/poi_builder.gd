@@ -540,6 +540,7 @@ static func _crypt() -> void:
 		fl.light_specular = 0.1
 		fl.position = P.cw((r[0] + r[2]) * 0.5, minf((r[1] + r[3]) * 0.5, -20.0), fy + 3.6)
 		fl.name = "CryptFill"
+		fl.add_to_group("crypt_fill")
 		root.add_child(fl)
 	# treasure chests (as in v0.1) plus urns, sarcophagi and bone piles to search
 	var loot := [

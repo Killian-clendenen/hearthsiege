@@ -47,6 +47,7 @@ var shake_amt := 0.0
 var crypt_roofs: Array = []
 var quest_board: QuestBoard
 var hero_glow: OmniLight3D
+var cut_active := false        # crypt camera cutaway on (set by the camera rig)
 var lantern_t := 0.0
 var combat_t := 0.0
 var npcs := {}
@@ -301,11 +302,11 @@ func _update_daylight(delta: float, force: bool = false) -> void:
 			hero_glow.light_specular = 0.05
 			hero_glow.position = Vector3(0, 2.6, 0)
 			player.add_child(hero_glow)
-		var nf2 := clampf(1.0 - float(k[3]) / 0.5, 0.0, 1.0)
+		var nf2 := clampf((0.55 - float(k[3])) / 0.3, 0.0, 1.0)
 		hero_glow.light_energy = maxf(nf2 * 0.9, dungeon_blend * 0.7)
 		hero_glow.visible = hero_glow.light_energy > 0.02
 	# ambient: sky light by day; a cool moonlit fill at night; a warm torchlit fill in the crypt
-	var nf := clampf(1.0 - float(k[3]) / 0.5, 0.0, 1.0)
+	var nf := clampf((0.55 - float(k[3])) / 0.3, 0.0, 1.0)
 	var out_amb := maxf(float(k[3]), 0.34 + 0.36 * nf)
 	env.ambient_light_energy = lerpf(out_amb, 0.95, dungeon_blend)
 	env.ambient_light_color = Color(0.3, 0.32, 0.36).lerp(Color(0.42, 0.5, 0.78), nf).lerp(Color(0.62, 0.5, 0.4), dungeon_blend)

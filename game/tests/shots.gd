@@ -248,6 +248,42 @@ func run(m, d: String) -> void:
 		await shot("14_alchemy_skills")
 	main.ui.close_window("crafting")
 	main.ui.close_window("character")
+	# ---- v0.3: new furniture and decor inside the house, lit at night
+	if want("19_home_decor"):
+		var decor := ["wall_torch", "wall_torch", "candles", "rug_oval", "couch", "picture", "stool", "books", "keg", "bed_single"]
+		for id in decor:
+			var done := false
+			for tries in 40:
+				var pos := lot.origin + Vector3(8.6 + randf() * 10.8, 0, 8.6 + randf() * 6.8)
+				pos.y = lot.origin.y
+				var yaw: float = [0.0, PI * 0.5, PI, -PI * 0.5][randi() % 4]
+				if b.check(lot, id, {"pos": pos, "yaw": yaw})[0]:
+					b.place(id, {"pos": pos, "yaw": yaw})
+					done = true
+					break
+			print("decor ", id, " placed=", done)
+		Game.time_of_day = 21.5
+		world._update_daylight(0.0, true)
+		await go(lot.origin + Vector3(14.0, 0, 12.0), PI * 1.25)
+		cam(25, -60, 15)
+		await secs(1.5)
+		await frames(8)
+		await shot("19_home_decor")
+	# ---- v0.3: quest board in the square
+	if want("20_quest_board") and world.quest_board:
+		Game.time_of_day = 10.5
+		world._update_daylight(0.0, true)
+		var qb: Node3D = world.quest_board
+		var front := qb.global_position + qb.global_transform.basis.z * 3.2
+		await go(front, qb.rotation.y + PI)
+		cam(rad_to_deg(qb.rotation.y) + 30, -30, 11)
+		Game.accept_bounty("b_wolves")
+		Game.add_progress("b_wolves", "wolf", 2)
+		await secs(1.0)
+		world.open_quest_board()
+		await frames(8)
+		await shot("20_quest_board")
+		main.ui.close_dialog()
 	# ---- crypt: stairs down + back up
 	Game.time_of_day = 12.0
 	world._update_daylight(0.0, true)
