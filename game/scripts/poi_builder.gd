@@ -513,16 +513,34 @@ static func _crypt() -> void:
 	for d in deco:
 		var nm: String = d[0]
 		var wp := P.cw(d[1], d[2])
-		w.prop("dungeon", nm, wp.x, wp.z, P.crypt_yaw(d[3]), 1.0, not (nm.begins_with("candle") or nm.begins_with("banner") or nm.begins_with("coin") or nm.begins_with("sword")))
+		var dp := w.prop("dungeon", nm, wp.x, wp.z, P.crypt_yaw(d[3]), 1.0, not (nm.begins_with("candle") or nm.begins_with("banner") or nm.begins_with("coin") or nm.begins_with("sword")))
+		Assets.cutaway(dp)
 	for bp in [Vector2(-9, -87), Vector2(9, -87), Vector2(0, -76)]:
 		var wp := P.cw(bp.x, bp.y)
 		var br := w.prop("dungeon", "column", wp.x, wp.z, 0.0, 1.0)
+		Assets.cutaway(br)
 		var bf := Fx.fire(1.0, true, 4.0)
 		bf.position = Vector3(0, 1.6, 0)
 		br.add_child(bf)
 		var lt: OmniLight3D = bf.get_child(1)
 		lt.omni_range = 16.0
 		lt.light_color = Color(1.0, 0.68, 0.38)
+	# walls and pillars between the camera and the party dither away (v0.3)
+	Assets.cutaway(root)
+	# soft shadowless fill light in every room so the crypt is readable between torches (v0.3)
+	for r in P.CRYPT_TEMPLATE:
+		var rw: float = r[2] - r[0]
+		var rd: float = r[3] - r[1]
+		var fl := OmniLight3D.new()
+		fl.light_color = Color(1.0, 0.74, 0.5)
+		fl.light_energy = 0.85
+		fl.omni_range = maxf(rw, rd) * 0.72 + 5.0
+		fl.omni_attenuation = 0.7
+		fl.shadow_enabled = false
+		fl.light_specular = 0.1
+		fl.position = P.cw((r[0] + r[2]) * 0.5, minf((r[1] + r[3]) * 0.5, -20.0), fy + 3.6)
+		fl.name = "CryptFill"
+		root.add_child(fl)
 	# treasure chests (as in v0.1) plus urns, sarcophagi and bone piles to search
 	var loot := [
 		["ossuary", "treasure", Vector2(-56, -44), PI * 0.5, 3], ["chapel", "treasure", Vector2(48, -50), -PI * 0.5, 4], ["throne", "treasure", Vector2(0, -100.5), 0.0, 5],

@@ -198,6 +198,88 @@ class HotSlot extends Control:
 			draw_string(f2, Vector2(size.x - 26, size.y - 6), str(count), HORIZONTAL_ALIGNMENT_RIGHT, 20, 16, Color(1, 1, 1) if count > 0 else Color(1, 0.4, 0.4))
 
 ## North-up minimap / world map drawn from a pre-baked image of the terrain.
+## Map/compass markers for the key places (v0.3): [label, glyph, colour, world pos, kind].
+const MARK_STYLE := {
+	"village": ["H", Color(1.0, 0.86, 0.35)], "plot": ["P", Color(1.0, 0.75, 0.3)],
+	"goblins": ["G", Color(0.95, 0.45, 0.25)], "wolfden": ["W", Color(0.8, 0.8, 0.85)],
+	"bearcave": ["B", Color(0.75, 0.5, 0.3)], "crypt": ["C", Color(0.7, 0.85, 1.0)],
+	"werewolves": ["M", Color(0.75, 0.7, 1.0)], "trolls": ["T", Color(0.55, 0.85, 0.5)],
+}
+static func markers() -> Array:
+	var out := []
+	for q in Layout.pois:
+		if MARK_STYLE.has(q["kind"]):
+			var st: Array = MARK_STYLE[q["kind"]]
+			out.append([q["name"] if q["name"] != "" else q["kind"], st[0], st[1], q["pos"], q["kind"]])
+	return out
+
+static func draw_marker(c: CanvasItem, at: Vector2, glyph: String, col: Color, r: float) -> void:
+	c.draw_circle(at, r + 2.0, Color(0, 0, 0, 0.75))
+	c.draw_circle(at, r, col.darkened(0.55))
+	c.draw_arc(at, r, 0, TAU, 20, col, 1.6, true)
+	var f := Game.font("bold")
+	var fs := int(r * 1.5)
+	var sz := f.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+	c.draw_string(f, at + Vector2(-sz.x * 0.5, fs * 0.36), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lightened(0.3))
+
+## Compass strip (top centre): cardinal points and key places, relative to the camera heading.
+class Compass extends Control:
+	var world_ref = null
+	var cam_ref = null
+	const SPAN := PI * 1.1     # visible arc
+	func _process(_d: float) -> void:
+		if is_visible_in_tree():
+			queue_redraw()
+	func heading() -> float:
+		var cam := get_viewport().get_camera_3d()
+		if cam == null:
+			return 0.0
+		var f: Vector3 = -cam.global_transform.basis.z
+		return atan2(f.x, -f.z)   # 0 = north (-Z), clockwise
+	## x position for a bearing, or -1 when outside the strip
+	func bx(b: float) -> float:
+		var d := wrapf(b - heading(), -PI, PI)
+		if absf(d) > SPAN * 0.5:
+			return -1.0
+		return size.x * 0.5 + d / (SPAN * 0.5) * size.x * 0.5
+	func _draw() -> void:
+		var w = world_ref
+		if w == null or w.player == null:
+			return
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.05, 0.04, 0.72))
+		draw_rect(Rect2(Vector2.ZERO, size), UIW.GOLD.darkened(0.2), false, 1.5)
+		var f := Game.font("title")
+		for k in 16:
+			var b := k * TAU / 16.0
+			var x := bx(b)
+			if x < 0:
+				continue
+			if k % 4 == 0:
+				var lt: String = ["N", "E", "S", "W"][k / 4]
+				var sz := f.get_string_size(lt, HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
+				draw_string_outline(f, Vector2(x - sz.x * 0.5, 22), lt, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 4, Color.BLACK)
+				draw_string(f, Vector2(x - sz.x * 0.5, 22), lt, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.9, 0.6) if k == 0 else Color(0.9, 0.85, 0.75))
+			else:
+				draw_line(Vector2(x, 4), Vector2(x, 10 if k % 2 == 0 else 7), Color(0.8, 0.72, 0.55, 0.8), 1.5)
+		var pp: Vector3 = w.player.global_position
+		var fb := Game.font("body")
+		for m in UIW.markers():
+			var pos: Vector3 = m[3]
+			var dist := Vector2(pos.x - pp.x, pos.z - pp.z).length()
+			if dist < 8.0 or (m[4] == "wolfden" and dist > 160.0):
+				continue
+			var b := atan2(pos.x - pp.x, -(pos.z - pp.z))
+			var x := bx(b)
+			if x < 0:
+				continue
+			UIW.draw_marker(self, Vector2(x, size.y - 13), m[1], m[2], 8.0)
+			if absf(x - size.x * 0.5) < 60.0:
+				var t := "%s %dm" % [m[0], int(dist)]
+				var sz := fb.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+				draw_string_outline(fb, Vector2(x - sz.x * 0.5, size.y + 14), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color.BLACK)
+				draw_string(fb, Vector2(x - sz.x * 0.5, size.y + 14), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 0.93, 0.8))
+		draw_line(Vector2(size.x * 0.5, 0), Vector2(size.x * 0.5, 6), Color(1, 0.85, 0.4), 2.0)
+
 class MapView extends Control:
 	var world_ref = null
 	var map_tex: Texture2D
@@ -257,6 +339,20 @@ class MapView extends Control:
 		for c in w.companions:
 			if not c.dead:
 				draw_circle(w2m(c.global_position), dot, Color(0.4, 1.0, 0.5))
+		# key places: icons, pinned to the rim of the minimap when off-screen
+		var mid := size * 0.5
+		for m in UIW.markers():
+			var mp := w2m(m[3])
+			var inside := Rect2(Vector2(10, 10), size - Vector2(20, 20)).has_point(mp)
+			if follow and not inside:
+				if m[4] == "wolfden":
+					continue
+				var dv := mp - mid
+				var k := minf((mid.x - 11.0) / maxf(absf(dv.x), 0.001), (mid.y - 11.0) / maxf(absf(dv.y), 0.001))
+				mp = mid + dv * k
+				UIW.draw_marker(self, mp, m[1], m[2], 7.0)
+			elif inside:
+				UIW.draw_marker(self, mp, m[1], m[2], 7.0 if follow else 10.0)
 		# player arrow
 		var pp := w2m(w.player.global_position)
 		var yaw: float = w.player.face_yaw
@@ -271,8 +367,9 @@ class MapView extends Control:
 			for q in Layout.pois:
 				if q["name"] != "" and q["kind"] != "plot":
 					var big: bool = q["kind"] in ["village", "goblins", "crypt", "lake", "bearcave", "trolls", "werewolves"]
-					lbls.append([q["name"], q["pos"] + Vector3(0, 0, float(q["r"]) * 0.6), 20 if big else 15])
-					draw_circle(w2m(q["pos"]), 4.0, Color(1, 0.85, 0.4) if big else Color(0.95, 0.45, 0.3))
+					lbls.append([q["name"], q["pos"] + Vector3(0, 0, maxf(float(q["r"]) * 0.6, 14.0 / scale_px + 4.0)), 20 if big else 15])
+					if not UIW.MARK_STYLE.has(q["kind"]):
+						draw_circle(w2m(q["pos"]), 4.0, Color(1, 0.85, 0.4) if big else Color(0.95, 0.45, 0.3))
 			for lbl in lbls:
 				var p := w2m(lbl[1])
 				var fs: int = lbl[2]

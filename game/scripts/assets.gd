@@ -150,3 +150,49 @@ static func cyl_body(parent: Node3D, radius: float, height: float, layer: int = 
 	b.add_child(cs)
 	parent.add_child(b)
 	return b
+
+## Swaps the opaque materials under `n` for the cutaway shader (dithers out geometry between
+## the camera and the hero while the cut is on, i.e. in the crypt).
+static var _cut_mats := {}
+static func cutaway(n: Node) -> void:
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		if mi.mesh and mi.material_override == null:
+			for i in mi.mesh.get_surface_count():
+				var cm := _cut_mat(mi.get_active_material(i))
+				if cm:
+					mi.set_surface_override_material(i, cm)
+	elif n is MultiMeshInstance3D:
+		var mmi := n as MultiMeshInstance3D
+		var mm := mmi.multimesh
+		if mm and mm.mesh and mmi.material_override == null:
+			var mesh: Mesh = mm.mesh.duplicate()
+			var changed := false
+			for i in mesh.get_surface_count():
+				var cm := _cut_mat(mesh.surface_get_material(i))
+				if cm:
+					mesh.surface_set_material(i, cm)
+					changed = true
+			if changed:
+				mm.mesh = mesh
+	for c in n.get_children():
+		cutaway(c)
+
+static func _cut_mat(m: Material) -> Material:
+	if not (m is BaseMaterial3D):
+		return null
+	var b := m as BaseMaterial3D
+	if b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or b.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED or b.emission_enabled:
+		return null
+	if _cut_mats.has(b):
+		return _cut_mats[b]
+	var s := ShaderMaterial.new()
+	s.shader = load("res://shaders/cutaway.gdshader")
+	s.set_shader_parameter("albedo_col", b.albedo_color)
+	s.set_shader_parameter("use_tex", b.albedo_texture != null)
+	if b.albedo_texture:
+		s.set_shader_parameter("albedo_tex", b.albedo_texture)
+	s.set_shader_parameter("roughness_v", b.roughness)
+	s.set_shader_parameter("metallic_v", b.metallic)
+	_cut_mats[b] = s
+	return s

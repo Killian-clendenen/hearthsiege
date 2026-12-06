@@ -162,7 +162,27 @@ const QUEST_DEFS := {
 		"desc": "Grub's raiders were fleeing something. Beneath the northern crags lies the old crypt of Hollowmere, and its dead have begun to stir. Descend and destroy the Bone Warden.",
 		"objectives": [["warden", "Destroy the Bone Warden", 1]],
 		"reward": {"gold": 300, "item": "legendary", "xp": 250}},
+	# ---- Hearthvale quest board (v0.3): bounties you accept at the board in the square
+	"b_wolves": {"title": "Wolf Cull", "giver": "Quest Board", "board": true, "repeat": true,
+		"desc": "Shepherds report wolf packs creeping out of the dens in the woods. Thin them out.",
+		"objectives": [["wolf", "Slay wolves", 5]], "reward": {"gold": 60, "xp": 60}},
+	"b_goblins": {"title": "Goblin Bounty", "giver": "Quest Board", "board": true, "repeat": true,
+		"desc": "The goblin village keeps sending raiders down the road. A bounty is paid for every band broken.",
+		"objectives": [["goblin", "Slay goblins", 8]], "reward": {"gold": 80, "xp": 80}},
+	"b_venison": {"title": "Fresh Venison", "giver": "Quest Board", "board": true, "repeat": true,
+		"desc": "The tavern wants venison for the harvest feast. Hunt deer or stags in the meadows.",
+		"objectives": [["deer", "Hunt deer", 3]], "reward": {"gold": 55, "xp": 60}},
+	"b_herbs": {"title": "Herbalist's Order", "giver": "Quest Board", "board": true, "repeat": true,
+		"desc": "Old Hessa needs fresh herbs for poultices. Gather wild herbs (or moonpetal) in the woods.",
+		"objectives": [["herb", "Gather herbs", 6]], "reward": {"gold": 50, "xp": 50}},
+	"b_troll": {"title": "Troll Trouble", "giver": "Quest Board", "board": true, "repeat": true,
+		"desc": "Trolls have been seen near the hill roads. They heal unless burned, so bring fire.",
+		"objectives": [["troll", "Slay trolls", 2]], "reward": {"gold": 150, "xp": 150}},
+	"b_crypt": {"title": "Cleanse the Crypt", "giver": "Quest Board", "board": true, "repeat": true,
+		"desc": "The dead of Hollowmere keep rising. Put them back in their graves.",
+		"objectives": [["undead", "Destroy the crypt's undead", 12]], "reward": {"gold": 120, "xp": 120}},
 }
+const BOUNTIES := ["b_wolves", "b_goblins", "b_venison", "b_herbs", "b_troll", "b_crypt"]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -668,6 +688,29 @@ func hero_level() -> int:
 		t += int(skills[s]["lvl"])
 	return t - 3
 
+# ---------------------------------------------------------------- quest board
+## Accepts (or re-accepts a finished, repeatable) bounty. Returns false if it can't be taken now.
+func accept_bounty(q: String) -> bool:
+	var st := quest_state(q)
+	if st == "active" or (st == "done" and not QUEST_DEFS[q].get("repeat", false)):
+		return false
+	quests[q] = {"state": "active", "progress": {}, "times": int(quests[q].get("times", 0))}
+	notify.emit("Bounty accepted: " + QUEST_DEFS[q]["title"], Color(1, 0.85, 0.4))
+	quest_changed.emit()
+	return true
+
+func bounty_times(q: String) -> int:
+	return int(quests[q].get("times", 0))
+
+## Counts a kill or a gathered item towards every active bounty it matches.
+func bounty_event(key: String, n: int = 1) -> void:
+	for q in BOUNTIES:
+		if quest_state(q) != "active":
+			continue
+		for o in QUEST_DEFS[q]["objectives"]:
+			if o[0] == key:
+				add_progress(q, key, n)
+
 # ---------------------------------------------------------------- quests
 func quest_state(q: String) -> String:
 	return quests[q]["state"]
@@ -703,6 +746,7 @@ func _check_complete(q: String) -> void:
 		if not objective_done(q, obj):
 			return
 	quests[q]["state"] = "done"
+	quests[q]["times"] = int(quests[q].get("times", 0)) + 1
 	var rw: Dictionary = QUEST_DEFS[q]["reward"]
 	add_gold(int(rw.get("gold", 0)))
 	add_resources(int(rw.get("wood", 0)), int(rw.get("stone", 0)))
@@ -772,6 +816,9 @@ func apply_save(d: Dictionary) -> Dictionary:
 	play_time = float(d.get("play_time", 0.0))
 	buffs = d.get("buffs", {})
 	quests = d["quests"]
+	for q in QUEST_DEFS:
+		if not quests.has(q):
+			quests[q] = {"state": "inactive", "progress": {}}   # quests added after this save was made
 	for q in quests:
 		for k in quests[q]["progress"]:
 			quests[q]["progress"][k] = int(quests[q]["progress"][k])

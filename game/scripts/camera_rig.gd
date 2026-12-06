@@ -91,6 +91,12 @@ func _apply(delta: float) -> void:
 			cp.y = gh
 	cam.global_position = cp + shake_off
 	cam.look_at(look + shake_off * 0.5)
+	# crypt cutaway: walls between the camera and the hero dither out
+	var cut := 1.0 if (w and w.zone == "dungeon") else 0.0
+	RenderingServer.global_shader_parameter_set("cut_on", cut)
+	if cut > 0.0:
+		RenderingServer.global_shader_parameter_set("cut_cam", cam.global_position)
+		RenderingServer.global_shader_parameter_set("cut_focus", focus)
 
 func forward_flat() -> Vector3:
 	return Vector3(-sin(yaw), 0, -cos(yaw))

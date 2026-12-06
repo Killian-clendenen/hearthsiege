@@ -30,16 +30,33 @@ const PIECES := {
 	"chair": {"name": "Chair", "cat": "Furniture", "kind": "free", "cost": {"wood": 1}, "desc": "Sit a spell.", "model": ["furniture", "chair_A_wood"]},
 	"shelf": {"name": "Bookshelf", "cat": "Furniture", "kind": "free", "cost": {"wood": 3}, "desc": "Shelves of books and trinkets.", "model": ["furniture", "shelf_B_large_decorated"]},
 	"cabinet": {"name": "Cabinet", "cat": "Furniture", "kind": "free", "cost": {"wood": 3}, "desc": "A decorated cabinet.", "model": ["furniture", "cabinet_medium_decorated"]},
-	"rug": {"name": "Rug", "cat": "Furniture", "kind": "free", "cost": {"gold": 12}, "desc": "A striped wool rug.", "model": ["furniture", "rug_rectangle_stripes_A"], "flat": true},
-	"lamp": {"name": "Standing Lamp", "cat": "Furniture", "kind": "free", "cost": {"gold": 15}, "desc": "Warm light for long nights.", "model": ["furniture", "lamp_standing"]},
+	"rug": {"name": "Rug", "cat": "Decor", "kind": "free", "cost": {"gold": 12}, "desc": "A striped wool rug.", "model": ["furniture", "rug_rectangle_stripes_A"], "flat": true},
+	"lamp": {"name": "Standing Lamp", "cat": "Decor", "kind": "free", "cost": {"gold": 15}, "desc": "Warm light for long nights.", "model": ["furniture", "lamp_standing"]},
 	"armchair": {"name": "Armchair", "cat": "Furniture", "kind": "free", "cost": {"wood": 2, "gold": 8}, "desc": "Comfy.", "model": ["furniture", "armchair_pillows"]},
-	"barrel": {"name": "Barrel", "cat": "Furniture", "kind": "free", "cost": {"wood": 2}, "desc": "For ale, or apples.", "model": ["dungeon", "barrel_large"]},
-	"banner": {"name": "Banner", "cat": "Furniture", "kind": "free", "cost": {"gold": 10}, "desc": "Show your colours.", "model": ["dungeon", "banner_patternA_red"]},
+	"barrel": {"name": "Barrel", "cat": "Decor", "kind": "free", "cost": {"wood": 2}, "desc": "For ale, or apples.", "model": ["dungeon", "barrel_large"]},
+	"banner": {"name": "Banner", "cat": "Decor", "kind": "free", "cost": {"gold": 10}, "desc": "Show your colours.", "model": ["dungeon", "banner_patternA_red"]},
+	"bed_single": {"name": "Single Bed", "cat": "Furniture", "kind": "free", "cost": {"wood": 4, "gold": 10}, "desc": "A narrow bed. Sleep until morning and wake here if you fall.", "model": ["furniture", "bed_single_A"]},
+	"couch": {"name": "Couch", "cat": "Furniture", "kind": "free", "cost": {"wood": 4, "gold": 15}, "desc": "Room for the whole party.", "model": ["furniture", "couch_pillows"]},
+	"stool": {"name": "Stool", "cat": "Furniture", "kind": "free", "cost": {"wood": 1}, "desc": "A three-legged stool.", "model": ["furniture", "chair_stool_wood"]},
+	"table_small": {"name": "Side Table", "cat": "Furniture", "kind": "free", "cost": {"wood": 2}, "desc": "A small round table.", "model": ["furniture", "table_small"]},
+	"table_long": {"name": "Dining Table", "cat": "Furniture", "kind": "free", "cost": {"wood": 5}, "desc": "A long table for feasts.", "model": ["furniture", "table_medium_long"]},
+	"shelf_plain": {"name": "Shelves", "cat": "Furniture", "kind": "free", "cost": {"wood": 3}, "desc": "Tall open shelves.", "model": ["furniture", "shelf_A_big"]},
+	"rug_oval": {"name": "Oval Rug", "cat": "Decor", "kind": "free", "cost": {"gold": 10}, "desc": "A round woven rug.", "model": ["furniture", "rug_oval_A"], "flat": true},
+	"wall_torch": {"name": "Wall Torch", "cat": "Decor", "kind": "free", "cost": {"wood": 1, "gold": 4}, "desc": "A torch in an iron bracket. Place it against a wall. Click to light or snuff.", "model": ["dungeon", "torch_mounted"], "size": Vector3(0.5, 0.5, 0.5)},
+	"candles": {"name": "Candles", "cat": "Decor", "kind": "free", "cost": {"gold": 6}, "desc": "Three candles. Click to light or snuff.", "model": ["dungeon", "candle_triple"]},
+	"picture": {"name": "Painting", "cat": "Decor", "kind": "free", "cost": {"gold": 20}, "desc": "A framed landscape of the vale.", "model": ["furniture", "pictureframe_standing_A"]},
+	"books": {"name": "Book Pile", "cat": "Decor", "kind": "free", "cost": {"gold": 8}, "desc": "Well-thumbed books.", "model": ["furniture", "book_set"]},
+	"keg": {"name": "Keg", "cat": "Decor", "kind": "free", "cost": {"wood": 2}, "desc": "Cider for the cold months.", "model": ["dungeon", "keg"]},
+	"crates": {"name": "Crates", "cat": "Decor", "kind": "free", "cost": {"wood": 2}, "desc": "Stacked supply crates.", "model": ["dungeon", "crates_stacked"]},
 	"garden": {"name": "Garden Bed", "cat": "Outdoors", "kind": "free", "outdoor": true, "cost": {"wood": 4}, "desc": "Plant carrots, turnips, pumpkins, wheat or herbs (seeds or one of the crop). Harvest when grown.", "size": Vector3(2.6, 0.5, 1.5)},
 	"campfire": {"name": "Campfire", "cat": "Outdoors", "kind": "free", "outdoor": true, "cost": {"wood": 3, "stone": 2}, "desc": "Cook meals outdoors. Works like the hearth.", "size": Vector3(1.6, 1.0, 1.6)},
 }
 const ORDER := ["foundation", "timber_floor", "wall", "stone_wall", "window_wall", "door_wall", "door", "roof", "gable", "floor", "stairs",
-	"bed", "fireplace", "chest", "bench", "table", "chair", "shelf", "cabinet", "armchair", "rug", "lamp", "barrel", "banner", "garden", "campfire"]
+	"bed", "bed_single", "fireplace", "chest", "bench", "table", "table_long", "table_small", "chair", "stool", "armchair", "couch", "shelf", "shelf_plain", "cabinet",
+	"rug", "rug_oval", "lamp", "wall_torch", "candles", "picture", "books", "banner", "barrel", "keg", "crates",
+	"garden", "campfire"]
+const CATS := ["Structure", "Furniture", "Decor", "Outdoors"]
+const LIGHTS := ["lamp", "wall_torch", "candles"]
 
 class BuildLot:
 	var name := ""
@@ -419,15 +436,31 @@ func build_visual(id: String, vis: Node3D, body: CollisionObject3D, piece: Build
 				_col_box(body, Vector3(max(sz.x, 0.3), max(sz.y, 0.2), max(sz.z, 0.3)), ctr)
 			elif body:
 				_col_box(body, Vector3(sz.x, 0.04, sz.z), Vector3(ctr.x, 0.02, ctr.z))
-			if id == "lamp" and piece:
+			if id == "wall_torch":
+				# bracket hangs at head height; the back of the model faces the wall behind it
+				m.position.y = 1.5
+				if body:
+					for c in body.get_children():
+						if c is CollisionShape3D:
+							(c as CollisionShape3D).position.y += 1.5
+			if id in LIGHTS and piece:
 				var l := OmniLight3D.new()
-				l.light_color = Color(1.0, 0.75, 0.45)
-				l.light_energy = 3.0
-				l.omni_range = 10.0
-				l.shadow_enabled = true
-				l.position.y = sz.y * 0.85
+				l.light_color = Color(1.0, 0.75, 0.45) if id == "lamp" else Color(1.0, 0.62, 0.32)
+				l.light_energy = 3.0 if id == "lamp" else (2.4 if id == "wall_torch" else 1.2)
+				l.omni_range = 10.0 if id != "candles" else 5.0
+				l.shadow_enabled = id != "candles"
+				l.position.y = sz.y * 0.85 if id != "wall_torch" else 2.1
 				vis.add_child(l)
 				piece.lamp_light = l
+				if id == "wall_torch":
+					var tf := Fx.fire(0.32, false, 2.0)
+					tf.position = Vector3(0, 2.05, 0.18)
+					vis.add_child(tf)
+					piece.fire_node = tf
+				if piece.data.get("off", false):
+					l.visible = false
+					if piece.fire_node:
+						piece.fire_node.visible = false
 
 func footprint(id: String) -> Vector3:
 	if PIECES[id].has("size"):
@@ -732,7 +765,7 @@ func update_quest() -> void:
 	Game.set_progress("hearth", "walls", count(player_lot, ["wall", "stone_wall", "window_wall", "door_wall"]))
 	Game.set_progress("hearth", "door", count(player_lot, ["door"]))
 	Game.set_progress("hearth", "roof", count(player_lot, ["roof"]))
-	Game.set_progress("hearth", "bed", count(player_lot, ["bed"]))
+	Game.set_progress("hearth", "bed", count(player_lot, ["bed", "bed_single"]))
 	Game.set_progress("hearth", "fireplace", count(player_lot, ["fireplace"]))
 
 # ------------------------------------------------------------------ build mode (ghost)
@@ -902,12 +935,15 @@ func clear_player_lot() -> void:
 	player_lot.pieces.clear()
 	player_lot.next_free = 0
 
-func deserialize(arr: Array) -> void:
+func deserialize(arr: Array, shift: Vector3 = Vector3.ZERO) -> void:
 	clear_player_lot()
 	for d in arr:
 		var pos: Array = d["pos"]
+		var fp := Vector3(pos[0], pos[1], pos[2])
+		if kind_of(d["id"]) == "free":
+			fp += shift
 		var s := {"i": int(d["i"]), "j": int(d["j"]), "side": int(d["side"]), "level": int(d["level"]), "rot": int(d["rot"]),
-			"pos": Vector3(pos[0], pos[1], pos[2]), "yaw": float(d["yaw"])}
+			"pos": fp, "yaw": float(d["yaw"])}
 		var data: Dictionary = d.get("data", {})
 		if data.has("items"):
 			data["items"] = Game._fix_items(data["items"])

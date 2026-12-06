@@ -36,3 +36,18 @@ common/physics_ticks_per_second=60
 renderer/rendering_method="forward_plus"
 rendering_device/fallback_to_opengl3=true
 lights_and_shadows/directional_shadow/size=4096
+
+[shader_globals]
+
+cut_focus={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+cut_cam={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+cut_on={
+"type": "float",
+"value": 0.0
+}

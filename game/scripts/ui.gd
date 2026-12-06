@@ -26,6 +26,7 @@ var hotbar_panel: Control
 var party_frames: Array = []
 var stance_label: Label
 var minimap: UIW.MapView
+var compass: UIW.Compass
 var bigmap: UIW.MapView
 var clock_label: Label
 var res_label: RichTextLabel
@@ -106,6 +107,7 @@ func attach_world(w: World, c: PlayerController) -> void:
 	w.ui = self
 	hud.visible = true
 	minimap.world_ref = w
+	compass.world_ref = w
 	bigmap.world_ref = w
 	map_tex = UIW.bake_map(w)
 	minimap.map_tex = map_tex
@@ -333,6 +335,12 @@ func _build_hud() -> void:
 		party_frames.append({"panel": p, "name": nm, "lvl": lv, "hp": hb, "mp": mb, "actor": null})
 	stance_label = _outlined(_label("", 16, "bold", Color(0.85, 0.9, 1.0)))
 	pv.add_child(stance_label)
+	# --- compass strip (top centre)
+	compass = UIW.Compass.new()
+	compass.position = Vector2(800 - 260, 8)
+	compass.size = Vector2(520, 34)
+	compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(compass)
 	# --- minimap (top-right)
 	minimap = UIW.MapView.new()
 	minimap.position = Vector2(1600 - 246, 16)
@@ -411,7 +419,7 @@ func _build_hud() -> void:
 	var tsb := Game.panel_style(0.85)
 	tsb.set_content_margin_all(6)
 	target_frame.add_theme_stylebox_override("panel", tsb)
-	target_frame.position = Vector2(800 - 150, 16)
+	target_frame.position = Vector2(800 - 150, 60)
 	target_frame.custom_minimum_size = Vector2(300, 0)
 	target_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tv := VBoxContainer.new()
@@ -424,7 +432,7 @@ func _build_hud() -> void:
 	target_frame.visible = false
 	hud.add_child(target_frame)
 	boss_frame = VBoxContainer.new()
-	boss_frame.position = Vector2(800 - 330, 20)
+	boss_frame.position = Vector2(800 - 330, 62)
 	boss_frame.size = Vector2(660, 60)
 	boss_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_name = _outlined(_label("", 28, "title", Color(0.75, 1.0, 0.7)), 7)
@@ -1616,7 +1624,7 @@ func _build_build_panel() -> void:
 	var t := _label("BUILD MODE", 24, "title", Color(1, 0.82, 0.45))
 	top.add_child(t)
 	top.add_child(VSeparator.new())
-	for cat in ["Structure", "Furniture"]:
+	for cat in BuildSystem.CATS:
 		var c: String = cat
 		var b := _button(cat, func():
 			build_cat = c
@@ -1630,7 +1638,7 @@ func _build_build_panel() -> void:
 	top.add_child(_button("Exit build mode (B)", func(): toggle_build(false)))
 	var row := HBoxContainer.new()
 	row.name = "Row"
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 5)
 	v.add_child(row)
 	build_info = _rich(true)
 	build_info.add_theme_font_size_override("normal_font_size", 17)
@@ -1644,7 +1652,7 @@ func _refresh_build_palette() -> void:
 		c.queue_free()
 	build_buttons.clear()
 	var top: HBoxContainer = build_panel.get_child(0).get_child(0)
-	for cat in ["Structure", "Furniture"]:
+	for cat in BuildSystem.CATS:
 		(top.get_node("Cat_" + cat) as Button).button_pressed = build_cat == cat
 	var n := 0
 	for id in BuildSystem.ORDER:
@@ -1653,7 +1661,7 @@ func _refresh_build_palette() -> void:
 			continue
 		n += 1
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(88, 96)
+		b.custom_minimum_size = Vector2(76, 88)
 		b.icon = icons.get_icon("piece:" + id)
 		b.expand_icon = true
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER

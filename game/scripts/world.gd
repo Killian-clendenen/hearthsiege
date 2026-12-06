@@ -45,6 +45,8 @@ var dungeon_cells := {}
 var _was_night := false
 var shake_amt := 0.0
 var crypt_roofs: Array = []
+var quest_board: QuestBoard
+var hero_glow: OmniLight3D
 var lantern_t := 0.0
 var combat_t := 0.0
 var npcs := {}
@@ -286,10 +288,26 @@ func _update_daylight(delta: float, force: bool = false) -> void:
 		sun.light_color = k[2]
 		sky_mat.set_shader_parameter("sun_color", Color(1.0, 0.85, 0.6))
 	sun.light_energy *= 1.0 - dungeon_blend * 0.85
+	# moon shadows are softer than sun shadows, so fights under trees stay readable (v0.3)
+	sun.shadow_opacity = lerpf(1.0, 0.55, clampf(1.0 - float(k[1]) / 0.4, 0.0, 1.0)) if moon else 1.0
+	# the hero carries a faint lantern glow after dark and in the crypt
+	if player and is_instance_valid(player):
+		if hero_glow == null:
+			hero_glow = OmniLight3D.new()
+			hero_glow.light_color = Color(1.0, 0.82, 0.6)
+			hero_glow.omni_range = 9.0
+			hero_glow.omni_attenuation = 1.2
+			hero_glow.shadow_enabled = false
+			hero_glow.light_specular = 0.05
+			hero_glow.position = Vector3(0, 2.6, 0)
+			player.add_child(hero_glow)
+		var nf2 := clampf(1.0 - float(k[3]) / 0.5, 0.0, 1.0)
+		hero_glow.light_energy = maxf(nf2 * 0.9, dungeon_blend * 0.7)
+		hero_glow.visible = hero_glow.light_energy > 0.02
 	# ambient: sky light by day; a cool moonlit fill at night; a warm torchlit fill in the crypt
 	var nf := clampf(1.0 - float(k[3]) / 0.5, 0.0, 1.0)
 	var out_amb := maxf(float(k[3]), 0.34 + 0.36 * nf)
-	env.ambient_light_energy = lerpf(out_amb, 1.15, dungeon_blend)
+	env.ambient_light_energy = lerpf(out_amb, 0.95, dungeon_blend)
 	env.ambient_light_color = Color(0.3, 0.32, 0.36).lerp(Color(0.42, 0.5, 0.78), nf).lerp(Color(0.62, 0.5, 0.4), dungeon_blend)
 	env.ambient_light_sky_contribution = lerpf(lerpf(0.75, 0.35, nf), 0.0, dungeon_blend)
 	sky_mat.set_shader_parameter("top_color", k[4])
@@ -532,6 +550,12 @@ func _build_village_prefab() -> void:
 	npcs["tobin"].set_meta("talk", "tobin")
 	npcs["guard"].set_meta("talk", "guard")
 	npcs["villager"].set_meta("talk", "villager")
+	quest_board = QuestBoard.new()
+	quest_board.name = "QuestBoard"
+	quest_board.position = Vector3(ox + 6.5, 0, oz + 6.0)
+	quest_board.position.y = ground_height(quest_board.position)
+	quest_board.rotation.y = atan2(-6.5, -6.0)   # face the well
+	add_child(quest_board)
 	npcs["hunter"] = _npc("Hunter Wren", "res://assets/chars/Rogue.glb", Vector3(-6, 0, -12), 0.3, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Throwable"], 0.0)
 	npcs["hunter"].set_meta("talk", "hunter")
 
@@ -864,9 +888,49 @@ func drop_gold(pos: Vector3, n: int) -> void:
 	l.global_position = ground_point(pos)
 
 # ================================================================== events
+## Quest board window: every bounty with its state; accept the ones that are free.
+func open_quest_board() -> void:
+	if ui == null:
+		return
+	var txt := "[b]Bounties posted in Hearthvale.[/b] Rewards are paid as soon as the job is done.\n"
+	var opts := []
+	for q in Game.BOUNTIES:
+		var d: Dictionary = Game.QUEST_DEFS[q]
+		var st := Game.quest_state(q)
+		var rw: Dictionary = d["reward"]
+		var o: Array = d["objectives"][0]
+		var line := "\n[color=#f0c870]%s[/color]  [color=#e8c060](%d gold, %d XP)[/color]" % [d["title"], int(rw["gold"]), int(rw["xp"])]
+		if st == "active":
+			line += "\n[color=#8fd18a]In progress: %s %d/%d[/color]" % [o[1], mini(Game.quest_progress(q, o[0]), int(o[2])), int(o[2])]
+		else:
+			var qq: String = q
+			opts.append(["Take: %s (%s %d)" % [d["title"], o[1].to_lower(), int(o[2])], func():
+				Game.accept_bounty(qq)
+				open_quest_board()])
+			if Game.bounty_times(q) > 0:
+				line += "  [color=#9a9080]done %dx[/color]" % Game.bounty_times(q)
+		txt += line + "\n"
+	opts.append(["Leave the board.", func(): ui.close_dialog()])
+	ui.open_dialog("Quest Board", txt, opts)
+
+## Quest-board bounty counters for a death (any kill counts, the party is the only one fighting).
+func _bounty_kill(a: Actor) -> void:
+	var t := a.enemy_type
+	if t == "wolf":
+		Game.bounty_event("wolf")
+	elif t.begins_with("goblin") or t == "chieftain":
+		Game.bounty_event("goblin")
+	elif t == "deer" or t == "stag":
+		Game.bounty_event("deer")
+	elif t == "troll":
+		Game.bounty_event("troll")
+	if (t.begins_with("skeleton") or t == "boss") and Layout.in_dungeon(a.global_position.x, a.global_position.z, 0.5):
+		Game.bounty_event("undead")
+
 func on_actor_died(a: Actor, killer: Actor) -> void:
 	if spawners and a.spawner_id != "":
 		spawners.on_death(a)
+	_bounty_kill(a)
 	if a.kind == "animal":
 		Game.flags["hunted"] = int(Game.flags.get("hunted", 0)) + 1
 		if killer == player or (killer != null and killer.team == Actor.Team.PARTY):
@@ -1372,6 +1436,7 @@ func get_save_state() -> Dictionary:
 		"companions": comp,
 		"formation": formation, "behavior": party_behavior,
 		"house": build.serialize(),
+		"lot_origin": [build.player_lot.origin.x, build.player_lot.origin.y, build.player_lot.origin.z],
 		"seed": Game.world_seed,
 	}
 
@@ -1390,10 +1455,21 @@ func apply_save_state(d: Dictionary) -> void:
 		c.global_position = ground_point(player.global_position + Vector3(randf_range(-2, 2), 0, 2.5))
 		c.hp = clampf(float(comp[i]["hp"]), 1.0, c.max_hp)
 		c.mana = float(comp[i]["mana"])
-	build.deserialize(d.get("house", []))
+	# free furniture is stored in world coordinates: shift it if the plot has moved
+	# (v0.1 saves have no lot_origin; their plot corner was (30, 0.47, -8))
+	var lo: Array = d.get("lot_origin", [30.0, 0.47, -8.0] if not d.has("seed") else [build.player_lot.origin.x, build.player_lot.origin.y, build.player_lot.origin.z])
+	build.deserialize(d.get("house", []), build.player_lot.origin - Vector3(float(lo[0]), float(lo[1]), float(lo[2])))
 	if not d.has("seed"):
 		# a v0.1 save: the world has changed shape, start at the village with the house kept
 		player.global_position = ground_point(Layout.PLAYER_START) + Vector3.UP * 0.1
+		Game.respawn_point = ground_point(Layout.PLAYER_START)
+		if Game.has_bed_respawn:
+			var beds := build.player_lot.pieces.values().filter(func(pc): return pc.def_id in ["bed", "bed_single"])
+			if beds.is_empty():
+				Game.has_bed_respawn = false
+			else:
+				var bd: BuildPiece = beds[0]
+				Game.respawn_point = bd.global_position + bd.global_transform.basis.z * 2.2
 	if Layout.in_dungeon(player.global_position.x, player.global_position.z, 0.3) and player.global_position.y < Layout.crypt_floor - 1.0:
 		player.global_position = ground_point(player.global_position) + Vector3.UP * 0.1
 	for c in companions:

@@ -37,7 +37,7 @@ func interact_name() -> String:
 	match def_id:
 		"door":
 			return "Close door" if door_open else "Open door"
-		"bed":
+		"bed", "bed_single":
 			return "Sleep (set respawn)"
 		"chest":
 			return "Open storage chest"
@@ -52,21 +52,21 @@ func interact_name() -> String:
 			if garden_ready():
 				return "Harvest %s" % Game.BASES[c]["name"].to_lower()
 			return "%s growing (%d%%)" % [Game.BASES[c]["name"], int(garden_progress() * 100)]
-		"lamp":
-			return "Toggle lamp"
+		"lamp", "wall_torch", "candles":
+			return ("Snuff the " if lamp_light and lamp_light.visible else "Light the ") + BuildSystem.PIECES[def_id]["name"].to_lower()
 	return BuildSystem.PIECES[def_id]["name"]
 
 func is_interactive() -> bool:
-	return def_id in ["door", "bed", "chest", "bench", "fireplace", "lamp", "garden", "campfire"]
+	return def_id in ["door", "bed", "bed_single", "chest", "bench", "fireplace", "lamp", "wall_torch", "candles", "garden", "campfire"]
 
 func interact_reach() -> float:
-	return 2.6 if def_id != "bed" else 3.0
+	return 3.0 if def_id in ["bed", "bed_single"] else 2.6
 
 func interact(by: Actor) -> void:
 	match def_id:
 		"door":
 			toggle_door()
-		"bed":
+		"bed", "bed_single":
 			if Game.world:
 				Game.world.sleep_in_bed(self)
 		"chest":
@@ -82,10 +82,17 @@ func interact(by: Actor) -> void:
 				Game.world.open_cooking(self)
 		"garden":
 			garden_use()
-		"lamp":
-			if lamp_light:
-				lamp_light.visible = not lamp_light.visible
-				Audio.play_at("metalClick", global_position, -6.0)
+		"lamp", "wall_torch", "candles":
+			toggle_light()
+
+func toggle_light() -> void:
+	if lamp_light == null:
+		return
+	lamp_light.visible = not lamp_light.visible
+	if fire_node:
+		fire_node.visible = lamp_light.visible
+	data["off"] = not lamp_light.visible
+	Audio.play_at("metalClick" if def_id == "lamp" else ("fire" if lamp_light.visible else "cloth3"), global_position, -6.0)
 
 func toggle_door() -> void:
 	if door_hinge == null:

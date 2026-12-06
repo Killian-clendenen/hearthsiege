@@ -588,6 +588,43 @@ func run(m) -> void:
 	ok(camp_alive == 0, "cleared goblin village stays cleared right after loading")
 	ok(world.exit_portal != null, "exit portal is still there after loading")
 
+	# ---- 13b. a real v0.1 save (written by the v0.1.0 build) still loads
+	print("[v0.1 save]")
+	var v1_txt := FileAccess.get_file_as_string("res://tests/fixtures/v01_save.json")
+	var f1 := FileAccess.open("user://v01_test.json", FileAccess.WRITE)
+	f1.store_string(v1_txt)
+	f1.close()
+	var keep_path := Game.save_path
+	Game.save_path = "user://v01_test.json"
+	Game.reset_run()
+	var d1 := Game.read_save()
+	ok(not d1.is_empty() and int(d1.get("version", 0)) == 1 and not d1.has("seed"), "v0.1 save fixture reads (version 1, no seed)")
+	var wd1 := Game.apply_save(d1)
+	await main.build_world(wd1, true)
+	world = main.world
+	b = world.build
+	p = world.player
+	ok(Game.gold == 115 and Game.quest_state("goblins") == "done" and Game.quest_state("warden") == "active", "v0.1 gold and quests restored")
+	ok(b.player_lot.pieces.size() == 35, "v0.1 house rebuilt on the new plot (%d of 35 pieces)" % b.player_lot.pieces.size())
+	var pr := Layout.plot_rect().grow(1.0)
+	var furn_in := true
+	var chest_ring := false
+	for pc in b.player_lot.pieces.values():
+		if b.kind_of(pc.def_id) == "free":
+			var fp: Vector3 = pc.global_position
+			if not pr.has_point(Vector2(fp.x, fp.z)) or absf(fp.y - b.player_lot.origin.y) > 0.6:
+				furn_in = false
+			if pc.def_id == "chest" and pc.data.get("items", []).any(func(x): return x != null and x["base"] == "ring"):
+				chest_ring = true
+	ok(furn_in, "v0.1 furniture moved into the new plot")
+	ok(chest_ring, "v0.1 chest contents kept")
+	ok(Layout.in_safe(p.global_position, 0.0) and absf(p.global_position.y - world.ground_height(p.global_position)) < 1.5, "v0.1 save starts you in Hearthvale on the ground")
+	ok(Game.has_bed_respawn and Game.respawn_point.distance_to(Layout.plot_rect().get_center().x * Vector3(1, 0, 0) + Vector3(0, Game.respawn_point.y, Layout.plot_rect().get_center().y)) < 25.0, "v0.1 bed respawn points at the bed on the new plot")
+	await secs(2.0)
+	ok(not p.dead and is_instance_valid(world), "world runs after loading a v0.1 save")
+	ok(Game.save_game() and Game.read_save().has("seed"), "re-saving upgrades it to the v0.2+ format")
+	Game.save_path = keep_path
+
 	# ---- 14. UI flows
 	print("[ui]")
 	ui = main.ui
@@ -601,6 +638,120 @@ func run(m) -> void:
 	ok(ui.windows["shop"].visible and ui.shop_stock.size() > 0, "shop opens with stock")
 	ui.close_window("shop")
 	ok(ui.minimap.map_tex != null and ui.minimap.map_tex.get_width() == Layout.N, "minimap baked for the whole world")
+
+	# ---- 14b. v0.3: quest board
+	print("[quest board]")
+	p = world.player
+	ok(world.quest_board != null and Layout.in_safe(world.quest_board.global_position, 0.0), "quest board stands in Hearthvale")
+	ok(Game.BOUNTIES.size() >= 4 and Game.BOUNTIES.size() <= 6, "%d bounties posted" % Game.BOUNTIES.size())
+	world.quest_board.interact(p)
+	ok(ui.dialog_panel.visible and "Wolf Cull" in ui.dialog_text.text, "clicking the board lists the bounties")
+	ui.close_dialog()
+	for q in Game.BOUNTIES:
+		if Game.quest_state(q) == "active":
+			Game.quests[q]["state"] = "inactive"
+	ok(Game.accept_bounty("b_wolves") and Game.quest_state("b_wolves") == "active", "accept the Wolf Cull bounty")
+	ok(not Game.accept_bounty("b_wolves"), "can't take the same bounty twice at once")
+	var gold_b := Game.gold
+	var wp_b := wild_spot()
+	await go(wp_b)
+	world.god_mode = true
+	for k in 5:
+		var wf := world.make_enemy("wolf", world.ground_point(p.global_position + Vector3(6 + k, 0, 4)), "bounty_test", false)
+		await get_tree().physics_frame
+		wf.take_damage(99999.0, p, "melee")
+	await secs(0.3)
+	ok(Game.quest_state("b_wolves") == "done" and Game.gold >= gold_b + 60, "five wolves complete the bounty and pay out (%d -> %d gold)" % [gold_b, Game.gold])
+	ok(Game.bounty_times("b_wolves") == 1 and Game.accept_bounty("b_wolves"), "repeatable: take it again")
+	ok(Game.accept_bounty("b_venison"), "accept Fresh Venison")
+	for k in 3:
+		var dr := world.make_enemy("deer" if k < 2 else "stag", world.ground_point(p.global_position + Vector3(-6 - k, 0, 4)), "bounty_test", false)
+		await get_tree().physics_frame
+		dr.take_damage(99999.0, p, "ranged")
+	await secs(0.3)
+	ok(Game.quest_state("b_venison") == "done", "hunting three deer completes Fresh Venison")
+	ok(Game.accept_bounty("b_herbs"), "accept the Herbalist's Order")
+	var picked := 0
+	for fnode in world.forage:
+		if Game.quest_state("b_herbs") != "active":
+			break
+		if fnode.kind in ["herb", "moonpetal"] and fnode.ready_to_pick():
+			fnode.pick(p)
+			picked += 1
+	ok(Game.quest_state("b_herbs") == "done", "gathering herbs completes the order (%d picks)" % picked)
+	ok(Game.accept_bounty("b_crypt") and Game.accept_bounty("b_troll") and Game.accept_bounty("b_goblins"), "the crypt, troll and goblin bounties can be taken")
+	world.god_mode = false
+
+	# ---- 14c. v0.3: compass and map markers
+	print("[map]")
+	var kinds := {}
+	for m in UIW.markers():
+		kinds[m[4]] = true
+	ok(kinds.has("village") and kinds.has("goblins") and kinds.has("wolfden") and kinds.has("bearcave") and kinds.has("crypt") and kinds.has("werewolves"), "map markers for Hearthvale, goblins, dens, bear cave, crypt and Moonfell")
+	ok(ui.compass != null and ui.compass.is_visible_in_tree(), "compass strip on the HUD")
+
+	# ---- 14d. v0.3: more furniture, wall torches, beds set respawn
+	print("[furniture]")
+	var cats := {}
+	for id in BuildSystem.ORDER:
+		cats[BuildSystem.PIECES[id]["cat"]] = int(cats.get(BuildSystem.PIECES[id]["cat"], 0)) + 1
+	ok(int(cats.get("Furniture", 0)) + int(cats.get("Decor", 0)) >= 25, "%d furniture and decor pieces (v0.2 had 15)" % (int(cats.get("Furniture", 0)) + int(cats.get("Decor", 0))))
+	ok(BuildSystem.CATS.has("Outdoors") and cats.get("Outdoors", 0) >= 2, "Outdoors tab holds the garden bed and campfire")
+	await go(Layout.PLOT_CENTER)
+	Game.add_resources(200, 200)
+	Game.add_gold(500)
+	var lot3 := world.build.player_lot
+	var o3 := lot3.origin
+	var placed := {}
+	var spots := [["bed_single", Vector3(21.6, 0, 2.2), 0.0], ["wall_torch", Vector3(26.0, 0, 1.2), 0.0], ["candles", Vector3(22.0, 0, 6.0), 0.0], ["couch", Vector3(25.8, 0, 5.8), 0.0]]
+	# a bare timber floor in the free corner of the plot to put them on
+	for fi in [5, 6]:
+		for fj in [0, 1]:
+			world.build.place("timber_floor", {"i": fi, "j": fj, "level": 0})
+	for sp in spots:
+		var pos: Vector3 = o3 + sp[1]
+		pos.y = o3.y
+		var r3: Array = world.build.check(lot3, sp[0], {"pos": pos, "yaw": sp[2]})
+		var pc := world.build.place(sp[0], {"pos": pos, "yaw": sp[2]})
+		placed[sp[0]] = pc
+		ok(pc != null, "place a %s (%s)" % [BuildSystem.PIECES[sp[0]]["name"], "ok" if r3[0] else r3[1]])
+	var wt: BuildPiece = placed.get("wall_torch")
+	if wt:
+		var lit0: bool = wt.lamp_light.visible
+		wt.interact(p)
+		ok(wt.lamp_light.visible != lit0 and wt.data.get("off", false) == lit0, "click a wall torch to snuff or light it")
+	var bs: BuildPiece = placed.get("bed_single")
+	if bs:
+		Game.has_bed_respawn = false
+		world.sleep_in_bed(bs)
+		await secs(3.0)
+		ok(Game.has_bed_respawn and Game.respawn_point.distance_to(bs.global_position) < 4.0, "sleeping in the single bed sets your respawn point")
+
+	# ---- 14e. v0.3: lighting
+	print("[lighting]")
+	Game.time_of_day = 23.0
+	world._update_daylight(0.0, true)
+	ok(world.sun.light_energy >= 0.7 and world.env.ambient_light_energy >= 0.6, "moonlit nights are readable (moon %.2f, ambient %.2f)" % [world.sun.light_energy, world.env.ambient_light_energy])
+	ok(world.hero_glow != null and world.hero_glow.visible, "the hero carries a lantern glow at night")
+	Game.time_of_day = 12.0
+	world._update_daylight(0.0, true)
+	ok(world.hero_glow == null or not world.hero_glow.visible, "no lantern glow by day")
+	var fills := 0
+	var cut := 0
+	for n in world.find_children("CryptFill*", "OmniLight3D", true, false):
+		fills += 1
+	for n in world.get_node("Crypt").find_children("*", "MultiMeshInstance3D", true, false):
+		var mm: MultiMesh = (n as MultiMeshInstance3D).multimesh
+		if mm and mm.mesh and mm.mesh.surface_get_material(0) is ShaderMaterial:
+			cut += 1
+	ok(fills >= 8, "every crypt room has a fill light (%d)" % fills)
+	ok(cut >= 4, "crypt walls and pillars use the camera cutaway shader (%d meshes)" % cut)
+	await go(Layout.cw(0, -44, Layout.crypt_floor))
+	await secs(0.3)
+	ok(world.zone == "dungeon" and float(RenderingServer.global_shader_parameter_get("cut_on")) > 0.5, "cutaway switches on inside the crypt")
+	await go(Layout.VILLAGE + Vector3(4, 0, 4))
+	await secs(0.3)
+	ok(float(RenderingServer.global_shader_parameter_get("cut_on")) < 0.5, "and off outside")
 
 	# ---- 15. death + respawn
 	print("[death]")

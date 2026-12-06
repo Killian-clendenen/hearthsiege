@@ -128,5 +128,7 @@ func pick(_by: Actor = null) -> String:
 		Game.flags["forage"] = {}
 	Game.flags["forage"][str(index)] = Game.play_time + float(def[3])
 	Game.flags["foraged"] = int(Game.flags.get("foraged", 0)) + 1
+	if def[0] in ["herb", "moonpetal"]:
+		Game.bounty_event("herb", n)
 	refresh()
 	return def[0]

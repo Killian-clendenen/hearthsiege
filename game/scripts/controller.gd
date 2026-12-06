@@ -88,7 +88,7 @@ func _update_hover() -> void:
 	var c: Object = hit.collider
 	if c is Actor and not (c as Actor).dead and c != player():
 		hover = c
-	elif c is LootDrop or c is TreasureChest or c is ResourceNode or c is ForageNode or c is ExitPortal:
+	elif c is LootDrop or c is TreasureChest or c is ResourceNode or c is ForageNode or c is ExitPortal or c is QuestBoard:
 		hover = c
 	elif c is BuildPiece and (c as BuildPiece).is_interactive():
 		hover = c
