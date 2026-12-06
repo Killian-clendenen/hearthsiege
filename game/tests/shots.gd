@@ -158,18 +158,18 @@ func run(m, d: String) -> void:
 		await go(deer[0]["pos"] + Vector3(0, 0, 14), PI)
 		await secs(1.0)
 		var animals := []
-		for a in get_tree().get_nodes_in_group("wild"):
-			if a.global_position.distance_to(world.player.global_position) < 40:
-				animals.append(a)
-		if animals.size() < 3:
-			for k in 3:
-				animals.append(world.make_enemy(["deer", "stag", "bird"][k], world.player.global_position + Vector3(-4 + k * 4, 0, -8), "shot", false))
+		var pp := world.player.global_position
+		for k in 4:
+			var ap := pp + Vector3(-5 + k * 3.4, 0, -6 - (k % 2) * 2.5)
+			animals.append(world.make_enemy(["deer", "stag", "deer", "bird"][k], world.ground_point(ap), "shot", false, PI * 0.5 + k))
+		freeze_ai(true)
 		var first: Actor = animals[0]
 		first.take_damage(9999, world.player, "ranged")
 		cam(10, -42, 18)
 		await secs(1.6)
 		await frames(5)
 		await shot("09_hunting")
+		freeze_ai(false)
 	# ---- foraging
 	if want("10_foraging"):
 		var best: ForageNode = null
