@@ -1,0 +1,916 @@
+class_name Actor
+extends CharacterBody3D
+## Every character in the game: the hero, companions, enemies and villagers. Handles the model,
+## animation, movement (navmesh or direct steering), combat, damage, death and loot, plus the
+## companion and enemy AI.
+
+signal died(actor: Actor)
+
+enum Team { PARTY, ENEMY, NEUTRAL }
+
+const GRAVITY := 22.0
+
+var kind := "enemy"            # player / companion / enemy / npc
+var display_name := ""
+var team := Team.ENEMY
+var model: Node3D
+var anim: AnimationPlayer
+var skel: Skeleton3D
+var anims := {}                # logical -> real animation name
+var model_path := ""
+var model_scale := 1.0
+var model_yaw_offset := 0.0
+var height := 2.2
+var radius := 0.55
+
+var hp := 50.0
+var max_hp := 50.0
+var mana := 0.0
+var max_mana := 0.0
+var mana_regen := 1.5
+var hp_regen := 0.0
+var armor := 0
+var level := 1
+var walk_speed := 3.2
+var run_speed := 6.0
+var dead := false
+
+# combat
+var target: Actor = null
+var attack_kind := "melee"     # melee / ranged / magic
+var attack_range := 2.0
+var attack_interval := 1.4
+var attack_cd := 0.0
+var dmg_min := 4.0
+var dmg_max := 7.0
+var anim_lock := 0.0
+var hit_timer := -1.0
+var hit_target: Actor = null
+var hit_mult := 1.0
+var hit_cleave := false
+var projectile := "bolt"       # for ranged / magic attackers
+var threat := {}
+var last_attacker: Actor = null
+var stagger_resist := 0.1
+
+# movement orders
+var move_target := Vector3.ZERO
+var has_move := false
+var follow_dist := 0.4
+var interact_target: Node = null
+var wasd_dir := Vector3.ZERO
+var face_yaw := 0.0
+var stuck_t := 0.0
+var sidestep := 0.0
+var sidestep_dir := 1.0
+var nav: NavigationAgent3D
+
+# AI
+var ai_enabled := true
+var ai_state := "idle"
+var home := Vector3.ZERO
+var aggro_range := 13.0
+var leash := 42.0
+var wander_t := 0.0
+var think_t := 0.0
+var group_id := ""
+var enemy_type := ""
+var xp_value := 12.0
+var loot_level := 1
+var loot_boost := 0.0
+var gold_drop := Vector2i(2, 8)
+var is_boss := false
+var dormant := false
+var dormant_wake := 9.0
+var behavior := "aggressive"   # companions: aggressive / defensive / passive
+var slot_index := 0
+var spell_cd := {}
+var boss_phase := 0
+var leader: Actor = null
+
+# visuals
+var attach_r: BoneAttachment3D
+var attach_l: BoneAttachment3D
+var flash_mat: StandardMaterial3D
+var footstep_t := 0.0
+var surface := "grass"
+var shadow_blob: MeshInstance3D
+var cur_anim := ""
+
+# ------------------------------------------------------------------ setup
+func setup_model(path: String, scale_: float, hide_meshes: Array = []) -> void:
+	model_path = path
+	model_scale = scale_
+	model = Assets.inst(path)
+	model.scale = Vector3.ONE * scale_
+	add_child(model)
+	var aps := model.find_children("*", "AnimationPlayer", true, false)
+	if aps.size() > 0:
+		anim = aps[0]
+		anim.animation_finished.connect(_on_anim_finished)
+	var sks := model.find_children("*", "Skeleton3D", true, false)
+	if sks.size() > 0:
+		skel = sks[0]
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		if String(mi.name) in hide_meshes:
+			mi.visible = false
+	flash_mat = StandardMaterial3D.new()
+	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flash_mat.albedo_color = Color(1, 1, 1, 0)
+	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).material_overlay = flash_mat
+	_resolve_anims()
+
+func _find_anim(cands: Array) -> String:
+	if anim == null:
+		return ""
+	var list := anim.get_animation_list()
+	for c in cands:
+		if anim.has_animation(c):
+			return c
+	for c in cands:
+		for a in list:
+			if String(a).ends_with("|" + c):
+				return a
+	return ""
+
+func _resolve_anims() -> void:
+	var table := {
+		"idle": ["Idle", "Unarmed_Idle", "Idle_Loop"],
+		"combat_idle": ["2H_Melee_Idle", "Idle_Combat", "Idle"],
+		"walk": ["Walking_A", "Walk", "Walking_D_Skeletons", "Walk_Loop"],
+		"run": ["Running_A", "Gallop", "Run", "Running_B", "Walk"],
+		"attack1": ["1H_Melee_Attack_Chop", "Attack", "Weapon", "Punch", "Bite_Front"],
+		"attack2": ["1H_Melee_Attack_Slice_Diagonal", "Attack", "Weapon", "Punch"],
+		"attack3": ["1H_Melee_Attack_Slice_Horizontal", "Attack", "Weapon"],
+		"attack2h": ["2H_Melee_Attack_Chop", "Attack", "Weapon"],
+		"attack2h_b": ["2H_Melee_Attack_Slice", "Attack", "Weapon"],
+		"spin": ["2H_Melee_Attack_Spin", "Attack", "Weapon"],
+		"stab": ["1H_Melee_Attack_Stab", "Attack"],
+		"shoot": ["1H_Ranged_Shoot", "Attack"],
+		"shoot2h": ["2H_Ranged_Shoot", "1H_Ranged_Shoot", "Attack"],
+		"cast": ["Spellcast_Shoot", "Attack"],
+		"cast_raise": ["Spellcast_Raise", "Spellcast_Shoot", "Attack"],
+		"summon": ["Spellcast_Summon", "Spellcast_Long", "Spellcast_Raise"],
+		"hit": ["Hit_A", "HitRecieve", "HitReact", "Idle_HitReact_Left"],
+		"hit2": ["Hit_B", "HitRecieve", "HitReact", "Idle_HitReact_Right"],
+		"death": ["Death_A", "Death"],
+		"death2": ["Death_B", "Death_C_Skeletons", "Death"],
+		"interact": ["Interact", "PickUp"],
+		"pickup": ["PickUp", "Interact"],
+		"use": ["Use_Item", "Interact"],
+		"cheer": ["Cheer"],
+		"taunt": ["Taunt_Longer", "Taunt", "Cheer"],
+		"awaken": ["Skeletons_Awaken_Floor", "Spawn_Ground_Skeletons", "Spawn_Ground"],
+		"dormant": ["Skeletons_Inactive_Floor_Pose", "Lie_Pose"],
+		"spawn": ["Spawn_Ground_Skeletons", "Spawn_Ground"],
+		"sit": ["Sit_Chair_Idle", "Sit_Floor_Idle"],
+		"talk": ["Idle_B", "Cheer", "Idle"],
+		"lie": ["Lie_Idle", "Lie_Pose"],
+		"block": ["Blocking", "Block"],
+		"eat": ["Eating"],
+	}
+	for k in table:
+		anims[k] = _find_anim(table[k])
+	for k in ["idle", "combat_idle", "walk", "run", "sit", "lie", "block", "eat"]:
+		var n: String = anims[k]
+		if n != "":
+			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	for k in ["dormant"]:
+		var n: String = anims[k]
+		if n != "":
+			anim.get_animation(n).loop_mode = Animation.LOOP_NONE
+
+func play(logical: String, blend: float = 0.15, speed: float = 1.0, restart: bool = false) -> float:
+	if anim == null:
+		return 0.0
+	var n: String = anims.get(logical, "")
+	if n == "":
+		return 0.0
+	if n == cur_anim and not restart and anim.is_playing():
+		anim.speed_scale = speed
+		return anim.get_animation(n).length / max(speed, 0.01)
+	cur_anim = n
+	anim.play(n, blend)
+	anim.speed_scale = speed
+	if restart:
+		anim.seek(0.0, true)
+	return anim.get_animation(n).length / max(speed, 0.01)
+
+func _on_anim_finished(_n: StringName) -> void:
+	if dead:
+		return
+	cur_anim = ""
+
+func _ready() -> void:
+	add_to_group("actors")
+	if team == Team.ENEMY:
+		add_to_group("enemies")
+	elif team == Team.PARTY:
+		add_to_group("party")
+	collision_layer = 2 if team == Team.PARTY else (4 if team == Team.ENEMY else 2)
+	collision_mask = 1 | 2 | 4 | 16
+	if kind == "npc":
+		collision_mask = 1 | 16
+	floor_snap_length = 0.6
+	floor_max_angle = deg_to_rad(52)
+	safe_margin = 0.02
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = radius
+	cap.height = max(height * 0.85, radius * 2.0 + 0.1)
+	cs.shape = cap
+	cs.position.y = cap.height * 0.5
+	add_child(cs)
+	nav = NavigationAgent3D.new()
+	nav.path_desired_distance = 0.8
+	nav.target_desired_distance = 0.6
+	nav.radius = radius
+	nav.height = height
+	nav.avoidance_enabled = false
+	add_child(nav)
+	home = global_position
+	face_yaw = rotation.y
+	rotation.y = 0.0
+	if model:
+		model.rotation.y = face_yaw + model_yaw_offset
+	if dormant:
+		play("dormant", 0.0)
+		if anim and anims["dormant"] != "":
+			anim.seek(anim.get_animation(anims["dormant"]).length - 0.01, true)
+		ai_state = "dormant"
+	else:
+		play("idle", 0.0)
+		if anim:
+			anim.seek(randf() * 1.5, true)
+
+# ------------------------------------------------------------------ equipment visuals
+func attach(bone: String, path: String, prev: BoneAttachment3D) -> BoneAttachment3D:
+	if prev != null:
+		prev.queue_free()
+	if path == "" or skel == null:
+		return null
+	if skel.find_bone(bone) == -1:
+		return null
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = bone
+	skel.add_child(ba)
+	var m := Assets.inst(path)
+	ba.add_child(m)
+	return ba
+
+func set_weapon_model(path: String) -> void:
+	attach_r = attach("handslot.r", path, attach_r)
+
+func set_offhand_model(path: String) -> void:
+	attach_l = attach("handslot.l", path, attach_l)
+
+func set_mesh_visible(mesh_name: String, on: bool) -> void:
+	if model == null:
+		return
+	for mi in model.find_children(mesh_name, "MeshInstance3D", true, false):
+		mi.visible = on
+
+# ------------------------------------------------------------------ helpers
+func world() -> Node:
+	return Game.world
+
+func is_alive() -> bool:
+	return not dead and is_inside_tree()
+
+func center() -> Vector3:
+	return global_position + Vector3.UP * height * 0.55
+
+func flat_dist(p: Vector3) -> float:
+	return Vector2(global_position.x - p.x, global_position.z - p.z).length()
+
+func dist_to(a: Actor) -> float:
+	return flat_dist(a.global_position)
+
+func face_towards(p: Vector3, instant: bool = false) -> void:
+	var d := p - global_position
+	if Vector2(d.x, d.z).length() < 0.01:
+		return
+	var y := atan2(d.x, d.z)
+	if instant:
+		face_yaw = y
+	else:
+		face_yaw = lerp_angle(face_yaw, y, 0.5)
+	if model:
+		model.rotation.y = face_yaw + model_yaw_offset
+
+func hostile_to(a: Actor) -> bool:
+	if a == null or a.dead or a == self:
+		return false
+	if team == Team.NEUTRAL or a.team == Team.NEUTRAL:
+		return false
+	return team != a.team
+
+# ------------------------------------------------------------------ orders (used by player + AI)
+func order_move(p: Vector3, keep_target: bool = false) -> void:
+	move_target = p
+	has_move = true
+	if not keep_target:
+		target = null
+		interact_target = null
+	if nav and world() and world().nav_ready:
+		nav.target_position = p
+
+func order_attack(a: Actor) -> void:
+	target = a
+	interact_target = null
+	has_move = false
+
+func order_interact(n: Node) -> void:
+	interact_target = n
+	target = null
+	has_move = false
+
+func stop() -> void:
+	has_move = false
+	target = null
+	interact_target = null
+
+# ------------------------------------------------------------------ main loop
+func _physics_process(delta: float) -> void:
+	if dead:
+		return
+	attack_cd = max(attack_cd - delta, 0.0)
+	anim_lock = max(anim_lock - delta, 0.0)
+	for k in spell_cd.keys():
+		spell_cd[k] = max(float(spell_cd[k]) - delta, 0.0)
+	if max_mana > 0:
+		mana = min(max_mana, mana + mana_regen * delta)
+	if hp_regen > 0 and hp < max_hp:
+		hp = min(max_hp, hp + hp_regen * delta)
+	if hit_timer >= 0.0:
+		hit_timer -= delta
+		if hit_timer < 0.0:
+			_deliver_hit()
+	if ai_enabled:
+		think_t -= delta
+		match kind:
+			"companion":
+				_ai_companion(delta)
+			"enemy":
+				_ai_enemy(delta)
+			"npc":
+				_ai_npc(delta)
+	_combat_tick()
+	_move_tick(delta)
+
+func _combat_tick() -> void:
+	if target != null:
+		if not is_instance_valid(target) or target.dead:
+			target = null
+			return
+		var rng := attack_range + target.radius
+		var d := dist_to(target)
+		if d <= rng:
+			has_move = false
+			face_towards(target.global_position)
+			if attack_cd <= 0.0 and anim_lock <= 0.0:
+				start_attack(target)
+		elif anim_lock <= 0.0:
+			move_target = target.global_position
+			has_move = true
+			if nav and world() and world().nav_ready:
+				if nav.target_position.distance_to(move_target) > 1.0:
+					nav.target_position = move_target
+	elif interact_target != null:
+		if not is_instance_valid(interact_target):
+			interact_target = null
+			return
+		var p: Vector3 = interact_target.global_position
+		var reach := 2.4
+		if interact_target.has_method("interact_reach"):
+			reach = interact_target.interact_reach()
+		if flat_dist(p) <= reach:
+			has_move = false
+			face_towards(p, true)
+			var it := interact_target
+			interact_target = null
+			if it.has_method("interact"):
+				it.interact(self)
+		else:
+			move_target = p
+			has_move = true
+			if nav and world() and world().nav_ready and nav.target_position.distance_to(p) > 0.5:
+				nav.target_position = p
+
+func _move_tick(delta: float) -> void:
+	var want := Vector3.ZERO
+	var speed := run_speed
+	if anim_lock > 0.0:
+		want = Vector3.ZERO
+	elif wasd_dir.length() > 0.1:
+		want = wasd_dir.normalized()
+		has_move = false
+	elif has_move:
+		var to := move_target
+		if nav and world() and world().nav_ready and not nav.is_navigation_finished():
+			var nxt := nav.get_next_path_position()
+			if nxt.distance_to(global_position) > 0.05:
+				to = nxt
+		var d := Vector3(to.x - global_position.x, 0, to.z - global_position.z)
+		var remain := flat_dist(move_target)
+		if remain <= follow_dist:
+			has_move = false
+		else:
+			want = d.normalized()
+			if kind != "player" and remain < 3.0 and target == null:
+				speed = lerp(walk_speed, run_speed, clampf(remain / 3.0, 0.0, 1.0))
+	# simple unsticking: if we push but don't move, sidestep for a moment
+	if sidestep > 0.0:
+		sidestep -= delta
+		if want.length() > 0.1:
+			want = (want + want.cross(Vector3.UP) * sidestep_dir * 1.4).normalized()
+	var hv := want * speed
+	velocity.x = lerp(velocity.x, hv.x, clampf(delta * 12.0, 0, 1))
+	velocity.z = lerp(velocity.z, hv.z, clampf(delta * 12.0, 0, 1))
+	if is_on_floor():
+		velocity.y = -1.0
+	else:
+		velocity.y -= GRAVITY * delta
+	var before := global_position
+	move_and_slide()
+	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length()
+	if want.length() > 0.1 and moved < speed * delta * 0.25:
+		stuck_t += delta
+		if stuck_t > 0.35:
+			stuck_t = 0.0
+			sidestep = 0.6
+			sidestep_dir = -sidestep_dir if randf() < 0.3 else sidestep_dir
+	else:
+		stuck_t = 0.0
+	# safety: never fall through the world
+	if global_position.y < -30.0 and world():
+		global_position = world().ground_point(global_position) + Vector3.UP
+	var hs := Vector2(velocity.x, velocity.z).length()
+	if want.length() > 0.1 and hs > 0.3:
+		var y := atan2(velocity.x, velocity.z)
+		face_yaw = lerp_angle(face_yaw, y, clampf(delta * 12.0, 0, 1))
+		if model:
+			model.rotation.y = face_yaw + model_yaw_offset
+	if anim_lock <= 0.0 and not dormant_busy():
+		if hs > walk_speed + 0.6:
+			play("run", 0.18, clampf(hs / run_speed, 0.7, 1.4) * run_anim_speed())
+		elif hs > 0.4:
+			play("walk", 0.18, clampf(hs / walk_speed, 0.6, 1.6))
+		else:
+			play(idle_anim(), 0.25)
+	if hs > 0.8 and is_on_floor():
+		footstep_t -= delta * hs
+		if footstep_t <= 0.0:
+			footstep_t = 2.2
+			if kind == "player" or (kind == "companion" and randf() < 0.5):
+				var surf: String = world().surface_at(global_position) if world() else "grass"
+				Audio.play_at("step_" + surf, global_position, -14.0 if kind == "player" else -19.0, 0.12)
+
+func run_anim_speed() -> float:
+	return 1.0
+
+func idle_anim() -> String:
+	if target != null and anims.get("combat_idle", "") != "":
+		return "combat_idle"
+	return "idle"
+
+func dormant_busy() -> bool:
+	return ai_state == "dormant" or ai_state == "waking"
+
+# ------------------------------------------------------------------ attacking
+func attack_anim() -> String:
+	return ["attack1", "attack2", "attack3"][randi() % 3]
+
+func start_attack(t: Actor) -> void:
+	if t == null:
+		return
+	face_towards(t.global_position, true)
+	var interval := attack_interval
+	if kind == "player":
+		interval = Game.attack_interval()
+	attack_cd = interval
+	var a := attack_anim()
+	var length := play(a, 0.1, 1.0, true)
+	var spd := 1.0
+	if length > interval * 0.95 and length > 0.0:
+		spd = length / (interval * 0.95)
+		play(a, 0.1, spd, true)
+		length = length / spd
+	anim_lock = min(length * 0.75, interval * 0.9) if length > 0 else 0.4
+	hit_timer = (length * 0.42) if length > 0 else 0.25
+	hit_target = t
+	if attack_kind == "melee":
+		Audio.play_at("swing", global_position, -8.0)
+
+func _deliver_hit() -> void:
+	var t := hit_target
+	hit_target = null
+	if dead or t == null or not is_instance_valid(t) or t.dead:
+		hit_mult = 1.0
+		hit_cleave = false
+		return
+	var dmg := roll_damage() * hit_mult
+	match attack_kind:
+		"melee":
+			if dist_to(t) <= attack_range + t.radius + 1.2:
+				t.take_damage(dmg, self, "melee")
+				if hit_cleave:
+					for o in get_tree().get_nodes_in_group("actors"):
+						var oa := o as Actor
+						if oa != t and hostile_to(oa) and dist_to(oa) < 3.4:
+							oa.take_damage(dmg * 0.6, self, "melee")
+		"ranged":
+			world().spawn_projectile(self, t, "bolt" if projectile == "bolt" else projectile, dmg, "ranged")
+			Audio.play_at("metalLatch", global_position, -6.0)
+			Audio.play_at("swing", global_position, -14.0, 0.3)
+		"magic":
+			world().spawn_projectile(self, t, projectile, dmg, "magic")
+			Audio.play_at("fire", global_position, -10.0, 0.25)
+	hit_mult = 1.0
+	hit_cleave = false
+
+func roll_damage() -> float:
+	if kind == "player":
+		return Game.roll_weapon_damage()
+	return randf_range(dmg_min, dmg_max)
+
+## Called when this actor deals damage (for skill XP and threat).
+func on_dealt_damage(_amount: float, _kind: String, _victim: Actor) -> void:
+	pass
+
+func take_damage(amount: float, src: Actor, dkind: String = "melee") -> void:
+	if dead:
+		return
+	if team == Team.PARTY and Game.world and Game.world.god_mode:
+		amount = 0.0
+	var ar := armor
+	if kind == "player":
+		ar = Game.armor()
+	var reduced := amount * (1.0 - float(ar) / (float(ar) + 45.0))
+	reduced = max(1.0, round(reduced)) if amount > 0 else 0.0
+	var credited: float = min(reduced, max(hp, 0.0))
+	hp -= reduced
+	if src != null and is_instance_valid(src):
+		last_attacker = src
+		threat[src] = float(threat.get(src, 0.0)) + reduced
+		src.on_dealt_damage(credited, dkind, self)
+	var col := Color(1, 0.95, 0.8) if team == Team.ENEMY else Color(1, 0.35, 0.3)
+	Fx.number(center() + Vector3.UP * 0.6, str(int(reduced)), col, reduced > max_hp * 0.25)
+	if flash_mat:
+		flash_mat.albedo_color = Color(1, 0.3, 0.2, 0.55) if team == Team.PARTY else Color(1, 1, 1, 0.55)
+		var tw := create_tween()
+		tw.tween_property(flash_mat, "albedo_color:a", 0.0, 0.18)
+	if enemy_type.begins_with("skeleton") or enemy_type == "boss":
+		Fx.bone_hit(center())
+		Audio.play_at("bones", global_position, -6.0)
+	else:
+		Fx.hit(center(), kind != "player" or randf() < 0.5)
+		Audio.play_at("hit_flesh", global_position, -6.0)
+	if hp <= 0:
+		die(src)
+		return
+	_on_hurt(src, reduced)
+	if reduced > max_hp * stagger_resist and anim_lock <= 0.05 and hit_timer < 0.0 and not is_boss:
+		play("hit" if randf() < 0.5 else "hit2", 0.08, 1.3, true)
+		anim_lock = 0.3
+
+func _on_hurt(src: Actor, _amount: float) -> void:
+	if kind == "enemy":
+		if ai_state == "dormant":
+			wake()
+		if target == null and src != null:
+			target = src
+			ai_state = "chase"
+			alert_pack(src)
+	elif kind == "companion" and target == null and behavior != "passive" and src != null:
+		target = src
+
+func heal_amount(n: float) -> void:
+	if dead:
+		return
+	var before := hp
+	hp = min(max_hp, hp + n)
+	if hp - before >= 1.0:
+		Fx.number(center() + Vector3.UP * 0.7, "+%d" % int(hp - before), Color(0.45, 1.0, 0.5))
+
+func die(killer: Actor) -> void:
+	if dead:
+		return
+	dead = true
+	hp = 0
+	velocity = Vector3.ZERO
+	has_move = false
+	target = null
+	collision_layer = 0
+	collision_mask = 1
+	remove_from_group("enemies")
+	var length := play("death" if randf() < 0.6 else "death2", 0.1, 1.0, true)
+	if anim and length > 0.0:
+		anim.get_animation(cur_anim).loop_mode = Animation.LOOP_NONE
+	died.emit(self)
+	if world():
+		world().on_actor_died(self, killer)
+	if kind == "enemy":
+		var tw := create_tween()
+		tw.tween_interval(7.0)
+		tw.tween_property(self, "position:y", position.y - 2.0, 2.5)
+		tw.tween_callback(queue_free)
+
+func revive(at: Vector3) -> void:
+	dead = false
+	hp = max_hp
+	mana = max_mana
+	global_position = at
+	collision_layer = 2
+	collision_mask = 1 | 2 | 4 | 16
+	if not is_in_group("party") and team == Team.PARTY:
+		add_to_group("party")
+	cur_anim = ""
+	play("idle", 0.0)
+	target = null
+	has_move = false
+
+# ------------------------------------------------------------------ enemy AI
+func alert_pack(src: Actor) -> void:
+	if group_id == "" or src == null:
+		return
+	for o in get_tree().get_nodes_in_group("enemies"):
+		var e := o as Actor
+		if e != self and e.group_id == group_id and e.target == null and not e.dead:
+			if e.ai_state == "dormant":
+				e.wake()
+			e.target = src
+			e.ai_state = "chase"
+
+func wake() -> void:
+	if ai_state != "dormant":
+		return
+	ai_state = "waking"
+	var l := play("awaken", 0.05, 1.3, true)
+	anim_lock = max(l, 0.6)
+	Audio.play_at("bones", global_position, -2.0)
+	get_tree().create_timer(max(l, 0.6)).timeout.connect(func():
+		if not dead:
+			ai_state = "chase")
+
+func nearest_hostile(max_d: float) -> Actor:
+	var best: Actor = null
+	var bd := max_d
+	for o in get_tree().get_nodes_in_group("actors"):
+		var a := o as Actor
+		if not hostile_to(a):
+			continue
+		var d := dist_to(a)
+		if d < bd:
+			bd = d
+			best = a
+	return best
+
+func _ai_enemy(delta: float) -> void:
+	if ai_state == "waking":
+		return
+	if ai_state == "dormant":
+		if think_t <= 0.0:
+			think_t = 0.3
+			var h := nearest_hostile(dormant_wake)
+			if h:
+				wake()
+				target = h
+				alert_pack(h)
+		return
+	if think_t > 0.0:
+		return
+	think_t = 0.25 + randf() * 0.1
+	if is_boss:
+		_boss_think()
+	if ai_state == "return":
+		target = null
+		if flat_dist(home) < 2.0:
+			ai_state = "idle"
+			hp = max_hp
+		else:
+			order_move(home)
+		return
+	if target == null:
+		var h := nearest_hostile(aggro_range)
+		if h:
+			target = h
+			ai_state = "chase"
+			alert_pack(h)
+			_on_aggro()
+		else:
+			ai_state = "idle"
+			wander_t -= 0.3
+			if wander_t <= 0.0 and not is_boss:
+				wander_t = randf_range(4.0, 9.0)
+				var off := Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
+				order_move(home + off)
+				follow_dist = 0.4
+		return
+	# switch to the biggest threat now and then
+	if randf() < 0.15 and threat.size() > 0:
+		var best: Actor = target
+		var bt := 0.0
+		for k in threat.keys():
+			if is_instance_valid(k) and not (k as Actor).dead and float(threat[k]) > bt and dist_to(k) < aggro_range * 1.8:
+				bt = float(threat[k])
+				best = k
+		target = best
+	if flat_dist(home) > leash:
+		ai_state = "return"
+		threat.clear()
+		target = null
+		order_move(home)
+		return
+	# ranged enemies keep their distance
+	if attack_kind != "melee" and target and dist_to(target) < 5.0 and attack_cd > 0.4 and anim_lock <= 0.0:
+		var away := (global_position - target.global_position)
+		away.y = 0
+		order_move(global_position + away.normalized() * 4.0, true)
+
+func _on_aggro() -> void:
+	match enemy_type:
+		"wolf":
+			Audio.play_at("wolf_snarl", global_position, -2.0)
+		"goblin", "chieftain":
+			Audio.play_at("goblin", global_position, -3.0)
+		"skeleton", "skeleton_archer", "skeleton_mage":
+			Audio.play_at("skeleton", global_position, -6.0)
+
+func _boss_think() -> void:
+	if target == null:
+		return
+	if boss_phase == 0:
+		boss_phase = 1
+		var l := play("taunt", 0.1, 1.0, true)
+		anim_lock = l
+		Audio.play_at("creature_roar_01", global_position, 4.0)
+		if world():
+			world().on_boss_engaged(self)
+		return
+	var frac := hp / max_hp
+	if (boss_phase == 1 and frac < 0.66) or (boss_phase == 2 and frac < 0.33):
+		boss_phase += 1
+		var l := play("summon", 0.1, 1.0, true)
+		anim_lock = l
+		attack_cd = l
+		Audio.play_at("creature_roar_02", global_position, 3.0)
+		if world():
+			world().boss_summon(self, 3 if boss_phase == 2 else 4)
+		return
+	if float(spell_cd.get("slam", 0.0)) <= 0.0 and dist_to(target) < 5.5 and anim_lock <= 0.0:
+		spell_cd["slam"] = 7.0
+		var l := play("spin", 0.1, 0.9, true)
+		anim_lock = l * 0.9
+		attack_cd = l
+		get_tree().create_timer(l * 0.45).timeout.connect(_boss_slam)
+	if frac < 0.25:
+		run_speed = 6.5
+
+func _boss_slam() -> void:
+	if dead:
+		return
+	Fx.dust(global_position, 24, Color(0.5, 0.45, 0.4))
+	Fx.burst(global_position + Vector3.UP * 0.3, Color(0.7, 0.9, 1.0), 30, 9.0, 0.3, 0.4, -4.0, true, 90.0)
+	Audio.play_at("mine", global_position, 2.0)
+	if world():
+		world().shake(0.5)
+	for o in get_tree().get_nodes_in_group("party"):
+		var a := o as Actor
+		if not a.dead and dist_to(a) < 5.5:
+			a.take_damage(randf_range(dmg_min, dmg_max) * 1.4, self, "melee")
+			var push := (a.global_position - global_position)
+			push.y = 0
+			a.velocity += push.normalized() * 9.0
+
+# ------------------------------------------------------------------ companion AI
+func _ai_companion(_delta: float) -> void:
+	if leader == null or not is_instance_valid(leader):
+		return
+	var ld := dist_to(leader)
+	if ld > 55.0:
+		global_position = world().ground_point(leader.global_position - leader_forward() * 3.0 + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)))
+		target = null
+		return
+	if think_t > 0.0:
+		return
+	think_t = 0.2
+	# support magic
+	if _companion_spells():
+		return
+	if target != null and (not is_instance_valid(target) or target.dead):
+		target = null
+	if target != null and (ld > 26.0 or behavior == "passive"):
+		target = null
+	if target == null and behavior != "passive":
+		var pick: Actor = null
+		var range_ := 15.0 if behavior == "aggressive" else 8.0
+		var bd := 1e9
+		for o in get_tree().get_nodes_in_group("enemies"):
+			var e := o as Actor
+			if e.dead or e.ai_state == "dormant":
+				continue
+			var dl := e.dist_to(leader)
+			var engaged := e.target != null and is_instance_valid(e.target) and e.target.team == Team.PARTY
+			if behavior == "defensive" and not engaged:
+				continue
+			if dl < range_ or (engaged and dl < range_ * 1.5):
+				var dd := dist_to(e)
+				if leader.target == e:
+					dd -= 6.0
+				if dd < bd:
+					bd = dd
+					pick = e
+		if pick:
+			target = pick
+	if target == null:
+		var slot = world().formation_slot(slot_index)
+		if flat_dist(slot) > 1.6:
+			order_move(slot, true)
+			follow_dist = 0.8
+		elif not has_move:
+			face_yaw = lerp_angle(face_yaw, leader.face_yaw, 0.2)
+			if model:
+				model.rotation.y = face_yaw + model_yaw_offset
+
+func leader_forward() -> Vector3:
+	return Vector3(sin(leader.face_yaw), 0, cos(leader.face_yaw))
+
+func _companion_spells() -> bool:
+	if not spell_cd.has("heal"):
+		return false
+	if anim_lock > 0.0:
+		return false
+	# heal the most hurt party member
+	if float(spell_cd["heal"]) <= 0.0 and mana >= 16:
+		var worst: Actor = null
+		var wf := 0.55
+		for o in get_tree().get_nodes_in_group("party"):
+			var a := o as Actor
+			if a.dead or dist_to(a) > 16:
+				continue
+			var f := a.hp / a.max_hp
+			if f < wf:
+				wf = f
+				worst = a
+		if worst:
+			spell_cd["heal"] = 5.0
+			mana -= 16
+			face_towards(worst.global_position, true)
+			var l := play("cast_raise", 0.1, 1.2, true)
+			anim_lock = l * 0.6
+			var amount := 34.0 + level * 6.0
+			get_tree().create_timer(l * 0.4).timeout.connect(func():
+				if is_instance_valid(worst) and not worst.dead:
+					worst.heal_amount(amount)
+					Fx.heal(worst)
+					Audio.play_at("heal", worst.global_position, -4.0))
+			return true
+	if behavior != "passive" and float(spell_cd.get("fireball", 1.0)) <= 0.0 and mana >= 18 and target != null and is_instance_valid(target) and not target.dead and dist_to(target) < 16:
+		var near := 0
+		for o in get_tree().get_nodes_in_group("enemies"):
+			if (o as Actor).global_position.distance_to(target.global_position) < 4.0:
+				near += 1
+		if near >= 2 or target.max_hp > 150:
+			spell_cd["fireball"] = 7.0
+			mana -= 18
+			face_towards(target.global_position, true)
+			var l := play("cast", 0.1, 1.2, true)
+			anim_lock = l * 0.6
+			attack_cd = l * 0.8
+			var t := target
+			var dmg := 20.0 + level * 4.0
+			get_tree().create_timer(l * 0.35).timeout.connect(func():
+				if not dead and is_instance_valid(t):
+					world().spawn_fireball(self, t.global_position, dmg))
+			return true
+	return false
+
+# ------------------------------------------------------------------ villagers
+func _ai_npc(_delta: float) -> void:
+	if think_t > 0.0:
+		return
+	think_t = 1.0
+	if wander_t > 0.0:
+		wander_t -= 1.0
+		return
+	if leash > 0.0 and randf() < 0.25:
+		wander_t = randf_range(4.0, 10.0)
+		var off := Vector3(randf_range(-leash, leash), 0, randf_range(-leash, leash))
+		order_move(home + off)
+		follow_dist = 0.4
+		walk_speed = 1.6
+		run_speed = 1.8
+
+func interact_reach() -> float:
+	return 3.0
+
+func interact_name() -> String:
+	return display_name
+
+func interact(_by: Actor) -> void:
+	if kind == "npc" and world():
+		world().talk(self)

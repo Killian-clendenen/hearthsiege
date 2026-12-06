@@ -1,0 +1,39 @@
+HEARTHSIEGE - CREDITS & LICENSES
+================================
+Design, code and assembly: Grok Bot, made for Killian Clendenen.
+Engine: Godot Engine 4.7 (MIT License) - https://godotengine.org/license
+Physics: Jolt Physics (MIT License).
+
+All art, audio and music below is CC0 1.0 (public domain) unless noted.
+
+3D MODELS
+- KayKit Adventurers, KayKit Skeletons, KayKit Dungeon Remastered, KayKit Furniture Bits,
+  KayKit Medieval Hexagon Pack  -  Kay Lousberg (kaylousberg.com)  -  CC0
+- Wolf, Goblin, Orc, Stylized Nature MegaKit (trees, pines, bushes, grass, rocks,
+  flowers, mushrooms, logs, tent, bonfire, fence)  -  Quaternius (quaternius.com),
+  via poly.pizza  -  CC0
+
+TEXTURES
+- PBR materials (grass, ground, rock, paving, planks, wood, bricks, tiles, roofing,
+  thatch, plaster, bark, siding)  -  ambientCG.com (Lennart Demes)  -  CC0
+
+SOUND EFFECTS
+- RPG Audio, Impact Sounds, Interface Sounds  -  Kenney (kenney.nl)  -  CC0
+- "80 CC0 RPG SFX"  -  rubberduck, OpenGameArt.org  -  CC0
+- OpenGameArt.org CC0 packs: 3 melee sounds, ambient bird sounds, bones rattle,
+  crickets ambient noise (loopable), dog snarl/grunt/grumble, dripping water loop,
+  fire crackling, fire staff sound effects, fireplace sound loop, goblins sound pack,
+  loopable dungeon ambience, park ambiences, skeleton SFX short pack, swishes sound
+  pack, wolf monster sound  -  their respective OpenGameArt authors  -  CC0
+
+MUSIC (OpenGameArt.org, CC0)
+- "Town Theme RPG", "Battle Theme A"  -  cynicmusic
+- "Lost in the Meadows", "Cave Theme"  -  haeldb
+- "Prepare Your Swords"  -  bojidar-bg
+- "Field of Dreams"  -  pauliuw
+- "Old Tower Inn"  -  RandomMind
+- "Night Prowler"  -  section31
+
+FONTS (SIL Open Font License 1.1)
+- Cinzel  -  Natanael Gama
+- Alegreya Sans  -  Juan Pablo del Peral / Huerta Tipografica

@@ -1,0 +1,305 @@
+class_name UIW
+extends RefCounted
+## Small custom-drawn widgets used by the HUD and windows.
+
+const GOLD := Color(0.86, 0.68, 0.36)
+const GOLD_DIM := Color(0.5, 0.38, 0.2)
+const INK := Color(0.07, 0.055, 0.04, 0.92)
+
+## A glass orb that fills from the bottom (health / mana).
+class Orb extends Control:
+	var frac := 1.0
+	var shown := 1.0
+	var color := Color(0.75, 0.1, 0.08)
+	var label := ""
+	func _init(c: Color) -> void:
+		color = c
+		custom_minimum_size = Vector2(118, 118)
+		mouse_filter = Control.MOUSE_FILTER_PASS
+	func _process(delta: float) -> void:
+		shown = lerp(shown, frac, clampf(delta * 8.0, 0, 1))
+		queue_redraw()
+	func _draw() -> void:
+		var c := size * 0.5
+		var r: float = min(size.x, size.y) * 0.5 - 6
+		draw_circle(c, r + 6, Color(0.05, 0.04, 0.03))
+		draw_arc(c, r + 4, 0, TAU, 64, UIW.GOLD, 3.0, true)
+		draw_circle(c, r, Color(0.08, 0.05, 0.05))
+		# liquid: horizontal slices of the circle below the fill line
+		var top := c.y + r - 2 * r * clampf(shown, 0, 1)
+		var pts := PackedVector2Array()
+		var steps := 48
+		for i in steps + 1:
+			var a := PI * 0.5 + TAU * float(i) / steps
+			var p := c + Vector2(cos(a), sin(a)) * r
+			pts.append(Vector2(p.x, max(p.y, top)))
+		var t := Time.get_ticks_msec() * 0.001
+		if shown > 0.01:
+			var cols := PackedColorArray()
+			for p in pts:
+				var k := (p.y - (c.y - r)) / (2 * r)
+				cols.append(color.lightened(0.25 * (1.0 - k)).darkened(0.35 * k))
+			draw_polygon(pts, cols)
+			# a little wave on the surface
+			if shown < 0.98:
+				var hw := sqrt(max(r * r - (top - c.y) * (top - c.y), 0.0))
+				var wp := PackedVector2Array()
+				for i in 17:
+					var x := c.x - hw + 2 * hw * i / 16.0
+					wp.append(Vector2(x, top + sin(t * 3.0 + i * 0.8) * 1.5))
+				draw_polyline(wp, color.lightened(0.5), 2.0, true)
+		# glass highlight
+		draw_circle(c + Vector2(-r * 0.32, -r * 0.4), r * 0.28, Color(1, 1, 1, 0.12))
+		draw_circle(c + Vector2(-r * 0.38, -r * 0.48), r * 0.12, Color(1, 1, 1, 0.18))
+		draw_arc(c, r, 0, TAU, 64, Color(0, 0, 0, 0.6), 2.0, true)
+		if label != "":
+			var f := Game.font("bold")
+			var sz := f.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, 18)
+			draw_string_outline(f, c + Vector2(-sz.x * 0.5, 6), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 4, Color(0, 0, 0, 0.9))
+			draw_string(f, c + Vector2(-sz.x * 0.5, 6), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.95, 0.88))
+
+## A slot showing an item (inventory, equipment, chest, shop).
+class ItemSlot extends Control:
+	var item = null
+	var icon: Texture2D
+	var placeholder := ""
+	var hot := false
+	var price := -1
+	var on_left: Callable
+	var on_right: Callable
+	var tip_owner = null
+	var index := 0
+	func _init(sz: float = 58.0) -> void:
+		custom_minimum_size = Vector2(sz, sz)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_entered.connect(func():
+			hot = true
+			queue_redraw()
+			if tip_owner and item != null:
+				tip_owner.show_tip(Game.item_tooltip(item) + (("\n[color=#e8c060]Price: %d gold[/color]" % price) if price >= 0 else "")))
+		mouse_exited.connect(func():
+			hot = false
+			queue_redraw()
+			if tip_owner:
+				tip_owner.hide_tip())
+	func set_item(it, tex: Texture2D) -> void:
+		item = it
+		icon = tex
+		queue_redraw()
+		if hot and tip_owner:
+			if item != null:
+				tip_owner.show_tip(Game.item_tooltip(item))
+			else:
+				tip_owner.hide_tip()
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed:
+			if e.button_index == MOUSE_BUTTON_LEFT and on_left.is_valid():
+				on_left.call(index)
+				Audio.play("ui_click_002", -10.0, 0.0)
+				accept_event()
+			elif e.button_index == MOUSE_BUTTON_RIGHT and on_right.is_valid():
+				on_right.call(index)
+				Audio.play("ui_drop_002", -10.0, 0.0)
+				accept_event()
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		var bg := StyleBoxFlat.new()
+		bg.bg_color = Color(0.11, 0.085, 0.06, 0.95) if not hot else Color(0.2, 0.15, 0.09, 0.98)
+		var bc := Color(0.38, 0.29, 0.17)
+		if item != null:
+			bc = Game.item_color(item).darkened(0.15)
+			var rar := int(item.get("rarity", 0))
+			if rar > 0:
+				bg.bg_color = bg.bg_color.lerp(Game.item_color(item), 0.14)
+		bg.border_color = bc if not hot else bc.lightened(0.3)
+		bg.set_border_width_all(2)
+		bg.set_corner_radius_all(5)
+		draw_style_box(bg, r)
+		if item != null:
+			if icon:
+				draw_texture_rect(icon, r.grow(-4), false)
+			else:
+				var f := Game.font("bold")
+				var nm: String = String(item["name"])
+				var words := nm.split(" ")
+				var y := 18.0
+				for w in words.slice(0, 3):
+					draw_string(f, Vector2(4, y), w, HORIZONTAL_ALIGNMENT_LEFT, size.x - 6, 13, Game.item_color(item))
+					y += 13
+			var cnt := int(item.get("count", 1))
+			if cnt > 1:
+				var f2 := Game.font("bold")
+				draw_string_outline(f2, Vector2(size.x - 22, size.y - 5), str(cnt), HORIZONTAL_ALIGNMENT_RIGHT, 18, 16, 3, Color.BLACK)
+				draw_string(f2, Vector2(size.x - 22, size.y - 5), str(cnt), HORIZONTAL_ALIGNMENT_RIGHT, 18, 16, Color(1, 0.95, 0.85))
+		elif placeholder != "":
+			var f3 := Game.font("body")
+			var sz := f3.get_string_size(placeholder, HORIZONTAL_ALIGNMENT_CENTER, -1, 13)
+			draw_string(f3, Vector2((size.x - sz.x) * 0.5, size.y * 0.5 + 5), placeholder, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.55, 0.47, 0.36))
+
+## Hotbar button with cooldown sweep.
+class HotSlot extends Control:
+	var key := ""
+	var icon: Texture2D
+	var ability := ""
+	var cd := 0.0
+	var cd_max := 1.0
+	var count := -1
+	var usable := true
+	var selected := false
+	var title := ""
+	var on_click: Callable
+	var hot := false
+	var tip_owner = null
+	var tip := ""
+	func _init() -> void:
+		custom_minimum_size = Vector2(62, 62)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_entered.connect(func():
+			hot = true
+			if tip_owner and tip != "":
+				tip_owner.show_tip(tip))
+		mouse_exited.connect(func():
+			hot = false
+			if tip_owner:
+				tip_owner.hide_tip())
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and on_click.is_valid():
+			on_click.call()
+			accept_event()
+	func _process(_d: float) -> void:
+		queue_redraw()
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		var bg := StyleBoxFlat.new()
+		bg.bg_color = Color(0.1, 0.075, 0.05, 0.96)
+		bg.border_color = Color(1.0, 0.82, 0.45) if selected else (UIW.GOLD if hot else Color(0.45, 0.34, 0.2))
+		bg.set_border_width_all(2 if not selected else 3)
+		bg.set_corner_radius_all(6)
+		draw_style_box(bg, r)
+		if icon:
+			draw_texture_rect(icon, r.grow(-5), false, Color(1, 1, 1) if usable else Color(0.45, 0.45, 0.5))
+		elif title != "":
+			var f := Game.font("bold")
+			draw_string(f, Vector2(5, 36), title, HORIZONTAL_ALIGNMENT_CENTER, size.x - 10, 13, Color(0.85, 0.78, 0.65))
+		if cd > 0.0 and cd_max > 0.0:
+			var fr := clampf(cd / cd_max, 0.0, 1.0)
+			var c := size * 0.5
+			var pts := PackedVector2Array([c])
+			for i in 33:
+				var a := -PI * 0.5 + TAU * fr * float(i) / 32.0
+				pts.append(c + Vector2(cos(a), sin(a)) * size.x)
+			# clip to rect by drawing a translucent polygon; slot is small so overshoot is hidden by clip_contents
+			draw_colored_polygon(pts, Color(0, 0, 0, 0.62))
+		var f2 := Game.font("bold")
+		draw_string_outline(f2, Vector2(5, 17), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 3, Color.BLACK)
+		draw_string(f2, Vector2(5, 17), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 0.9, 0.6))
+		if count >= 0:
+			draw_string_outline(f2, Vector2(size.x - 26, size.y - 6), str(count), HORIZONTAL_ALIGNMENT_RIGHT, 20, 16, 3, Color.BLACK)
+			draw_string(f2, Vector2(size.x - 26, size.y - 6), str(count), HORIZONTAL_ALIGNMENT_RIGHT, 20, 16, Color(1, 1, 1) if count > 0 else Color(1, 0.4, 0.4))
+
+## North-up minimap / world map drawn from a pre-baked image of the terrain.
+class MapView extends Control:
+	var world_ref = null
+	var map_tex: Texture2D
+	var scale_px := 1.7          # pixels per metre
+	var follow := true
+	var center := Vector2.ZERO
+	var round_mask := true
+	func _init() -> void:
+		clip_contents = true
+		mouse_filter = Control.MOUSE_FILTER_PASS
+	func _process(_d: float) -> void:
+		if is_visible_in_tree():
+			queue_redraw()
+	func w2m(p: Vector3) -> Vector2:
+		return size * 0.5 + (Vector2(p.x, p.z) - center) * scale_px
+	func _draw() -> void:
+		var w = world_ref
+		if w == null or w.player == null or map_tex == null:
+			return
+		if follow:
+			center = Vector2(w.player.global_position.x, w.player.global_position.z)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.08, 0.07, 0.05))
+		var origin := Vector2(Layout.X_MIN, Layout.Z_MIN)
+		var tl := size * 0.5 + (origin - center) * scale_px
+		draw_texture_rect(map_tex, Rect2(tl, Vector2(map_tex.get_width(), map_tex.get_height()) * scale_px), false)
+		# lots (houses)
+		for lot in w.build.lots:
+			var r := Rect2(w2m(lot.origin), Vector2(lot.w, lot.d) * 4.0 * scale_px)
+			if lot == w.build.player_lot:
+				draw_rect(r, Color(1.0, 0.85, 0.3, 0.7), false, 2.0)
+				var fill: int = lot.pieces.size()
+				if fill > 0:
+					draw_rect(r.grow(-2), Color(0.55, 0.4, 0.25, 0.35))
+			else:
+				draw_rect(r, Color(0.45, 0.3, 0.2))
+				draw_rect(r, Color(0.2, 0.12, 0.08), false, 1.0)
+		var dot = max(2.5, scale_px * 1.4)
+		for n in w.get_tree().get_nodes_in_group("npcs"):
+			draw_circle(w2m(n.global_position), dot, Color(1.0, 0.85, 0.3))
+		for n in w.get_tree().get_nodes_in_group("enemies"):
+			var a = n
+			if a.dead:
+				continue
+			if not follow or a.global_position.distance_to(w.player.global_position) < 70.0:
+				draw_circle(w2m(a.global_position), dot * (1.8 if a.is_boss else 1.0), Color(0.95, 0.2, 0.15))
+		for c in w.companions:
+			if not c.dead:
+				draw_circle(w2m(c.global_position), dot, Color(0.4, 1.0, 0.5))
+		# player arrow
+		var pp := w2m(w.player.global_position)
+		var yaw: float = w.player.face_yaw
+		var fwd := Vector2(sin(yaw), cos(yaw))
+		var rt := Vector2(fwd.y, -fwd.x)
+		var sz: float = 8.0 if follow else 11.0
+		draw_colored_polygon(PackedVector2Array([pp + fwd * sz, pp - fwd * sz * 0.6 + rt * sz * 0.7, pp - fwd * sz * 0.3, pp - fwd * sz * 0.6 - rt * sz * 0.7]), Color(1, 1, 1))
+		# labels on the big map
+		if not follow:
+			var f := Game.font("title")
+			for lbl in [["Hearthvale", Vector3(0, 0, 8)], ["Your Plot", Layout.PLOT_CENTER + Vector3(0, 0, 18)], ["Goblin Camp", Layout.CAMP + Vector3(0, 0, 22)],
+					["Wolfwood", Vector3(30, 0, -70)], ["Hollowmere Crypt", Vector3(0, 0, -312)], ["Mirror Lake", Layout.LAKE]]:
+				var p := w2m(lbl[1])
+				var s := f.get_string_size(lbl[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
+				draw_string_outline(f, p - Vector2(s.x * 0.5, 0), lbl[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 5, Color(0, 0, 0, 0.8))
+				draw_string(f, p - Vector2(s.x * 0.5, 0), lbl[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.92, 0.75))
+		# frame
+		draw_rect(Rect2(Vector2.ZERO, size), UIW.GOLD, false, 3.0)
+		if follow:
+			var f2 := Game.font("title")
+			draw_string_outline(f2, Vector2(size.x * 0.5 - 5, 18), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color.BLACK)
+			draw_string(f2, Vector2(size.x * 0.5 - 5, 18), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 0.9, 0.6))
+
+static func bake_map(w) -> ImageTexture:
+	var t: Terrain = w.terrain
+	var iw := int(Layout.X_MAX - Layout.X_MIN)
+	var ih := int(Layout.Z_MAX - Layout.Z_MIN)
+	var img := Image.create(iw, ih, false, Image.FORMAT_RGB8)
+	for z in ih:
+		for x in iw:
+			var wx := Layout.X_MIN + x + 0.5
+			var wz := Layout.Z_MIN + z + 0.5
+			var h := t.height_at(wx, wz)
+			var c := Color(0.36, 0.48, 0.22)
+			var wt := t.weights_at(wx, wz)
+			c = c.lerp(Color(0.5, 0.42, 0.28), clampf(wt.r, 0, 1))
+			c = c.lerp(Color(0.62, 0.52, 0.36), clampf(wt.g * 1.4, 0, 1))
+			c = c.lerp(Color(0.6, 0.6, 0.58), clampf(wt.b * 1.4, 0, 1))
+			if h > 6.0:
+				c = c.lerp(Color(0.52, 0.5, 0.47), clampf((h - 6.0) / 6.0, 0, 1))
+			if h > 16.0:
+				c = c.lerp(Color(0.85, 0.85, 0.82), clampf((h - 16.0) / 10.0, 0, 1))
+			var n := t.normal_at(wx, wz)
+			c = c.darkened(clampf((1.0 - n.y) * 1.2 - n.x * 0.4, -0.2, 0.5))
+			if h < Layout.WATER_Y:
+				c = Color(0.2, 0.36, 0.5).lerp(Color(0.12, 0.22, 0.35), clampf((Layout.WATER_Y - h) / 3.0, 0, 1))
+			if wz < -196.0 and Layout.in_dungeon(wx, wz):
+				c = Color(0.3, 0.27, 0.24)
+			img.set_pixel(x, z, c)
+	for tr in w.trees:
+		var px := int(tr["pos"].x - Layout.X_MIN)
+		var pz := int(tr["pos"].z - Layout.Z_MIN)
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				if abs(dx) + abs(dz) < 2 and px + dx >= 0 and px + dx < iw and pz + dz >= 0 and pz + dz < ih:
+					img.set_pixel(px + dx, pz + dz, img.get_pixel(px + dx, pz + dz).darkened(0.35).lerp(Color(0.16, 0.3, 0.12), 0.5))
+	return ImageTexture.create_from_image(img)

@@ -1,0 +1,870 @@
+class_name BuildSystem
+extends Node3D
+## Snap-based house building. Lots are 4 m grids; the player's plot is editable, village houses
+## are lots built with the same pieces. Handles piece meshes, ghost preview, validity, support
+## rules, placement/refund and (de)serialisation of the player's house.
+
+const CELL := 4.0
+const WALL_H := 3.2
+const ROOF_RISE := 2.0
+const FOUND_H := 0.45
+const FURN_SCALE := 0.8
+
+const PIECES := {
+	"foundation": {"name": "Stone Foundation", "cat": "Structure", "kind": "found", "cost": {"stone": 4}, "desc": "The base of every home. Walls and furniture stand on it."},
+	"timber_floor": {"name": "Timber-Floored Foundation", "cat": "Structure", "kind": "found", "cost": {"stone": 3, "wood": 2}, "desc": "A foundation with a warm plank floor."},
+	"floor": {"name": "Upper Floor", "cat": "Structure", "kind": "floor", "cost": {"wood": 4}, "desc": "A plank floor resting on the walls below (upper storey)."},
+	"wall": {"name": "Timber Wall", "cat": "Structure", "kind": "wall", "cost": {"wood": 3}, "desc": "Half-timbered plaster wall."},
+	"stone_wall": {"name": "Stone Wall", "cat": "Structure", "kind": "wall", "cost": {"stone": 4}, "desc": "Sturdy fieldstone wall."},
+	"window_wall": {"name": "Window Wall", "cat": "Structure", "kind": "wall", "cost": {"wood": 3}, "desc": "Timber wall with a glazed window."},
+	"door_wall": {"name": "Doorway", "cat": "Structure", "kind": "wall", "cost": {"wood": 2}, "desc": "Timber wall with an opening for a door."},
+	"door": {"name": "Door", "cat": "Structure", "kind": "door", "cost": {"wood": 2, "gold": 10}, "desc": "Hangs in a doorway. Click it to open and close."},
+	"roof": {"name": "Roof", "cat": "Structure", "kind": "roof", "cost": {"wood": 3}, "desc": "Tiled roof slope on top of the walls. R rotates the slope."},
+	"gable": {"name": "Gable End", "cat": "Structure", "kind": "gable", "cost": {"wood": 2}, "desc": "Closes the triangle under a roof slope. R flips it."},
+	"stairs": {"name": "Stairs", "cat": "Structure", "kind": "stairs", "cost": {"wood": 5}, "desc": "Climb to an upper floor. R rotates."},
+	"bed": {"name": "Bed", "cat": "Furniture", "kind": "free", "cost": {"wood": 6, "gold": 20}, "desc": "Sleep until morning and wake here if you fall.", "model": ["furniture", "bed_double_A"]},
+	"fireplace": {"name": "Fireplace", "cat": "Furniture", "kind": "free", "cost": {"stone": 8}, "desc": "A stone hearth with a crackling fire.", "size": Vector3(2.4, 3.4, 1.3)},
+	"chest": {"name": "Storage Chest", "cat": "Furniture", "kind": "free", "cost": {"wood": 4}, "desc": "Stores up to 24 items safely at home.", "model": ["dungeon", "chest"]},
+	"bench": {"name": "Crafting Bench", "cat": "Furniture", "kind": "free", "cost": {"wood": 5, "stone": 2}, "desc": "Craft potions and gear from your materials.", "model": ["dungeon", "table_long_decorated_A"]},
+	"table": {"name": "Table", "cat": "Furniture", "kind": "free", "cost": {"wood": 3}, "desc": "A sturdy oak table.", "model": ["furniture", "table_medium"]},
+	"chair": {"name": "Chair", "cat": "Furniture", "kind": "free", "cost": {"wood": 1}, "desc": "Sit a spell.", "model": ["furniture", "chair_A_wood"]},
+	"shelf": {"name": "Bookshelf", "cat": "Furniture", "kind": "free", "cost": {"wood": 3}, "desc": "Shelves of books and trinkets.", "model": ["furniture", "shelf_B_large_decorated"]},
+	"cabinet": {"name": "Cabinet", "cat": "Furniture", "kind": "free", "cost": {"wood": 3}, "desc": "A decorated cabinet.", "model": ["furniture", "cabinet_medium_decorated"]},
+	"rug": {"name": "Rug", "cat": "Furniture", "kind": "free", "cost": {"gold": 12}, "desc": "A striped wool rug.", "model": ["furniture", "rug_rectangle_stripes_A"], "flat": true},
+	"lamp": {"name": "Standing Lamp", "cat": "Furniture", "kind": "free", "cost": {"gold": 15}, "desc": "Warm light for long nights.", "model": ["furniture", "lamp_standing"]},
+	"armchair": {"name": "Armchair", "cat": "Furniture", "kind": "free", "cost": {"wood": 2, "gold": 8}, "desc": "Comfy.", "model": ["furniture", "armchair_pillows"]},
+	"barrel": {"name": "Barrel", "cat": "Furniture", "kind": "free", "cost": {"wood": 2}, "desc": "For ale, or apples.", "model": ["dungeon", "barrel_large"]},
+	"banner": {"name": "Banner", "cat": "Furniture", "kind": "free", "cost": {"gold": 10}, "desc": "Show your colours.", "model": ["dungeon", "banner_patternA_red"]},
+}
+const ORDER := ["foundation", "timber_floor", "wall", "stone_wall", "window_wall", "door_wall", "door", "roof", "gable", "floor", "stairs",
+	"bed", "fireplace", "chest", "bench", "table", "chair", "shelf", "cabinet", "armchair", "rug", "lamp", "barrel", "banner"]
+
+class BuildLot:
+	var name := ""
+	var origin := Vector3.ZERO   # min corner, y = top of foundations
+	var w := 7
+	var d := 7
+	var editable := false
+	var pieces := {}             # key -> BuildPiece
+	var root: Node3D
+	var next_free := 0
+	var cutaway := false
+
+	func contains_xz(p: Vector3, grow: float = 0.0) -> bool:
+		return p.x >= origin.x - grow and p.x <= origin.x + w * 4.0 + grow and p.z >= origin.z - grow and p.z <= origin.z + d * 4.0 + grow
+
+var lots: Array = []
+var player_lot: BuildLot
+var mats := {}
+var ghost_mat: ShaderMaterial
+
+# build mode state
+var active := false
+var current := "foundation"
+var rot := 0
+var build_level := 0
+var ghost: Node3D
+var ghost_slot := {}
+var ghost_ok := false
+var ghost_reason := ""
+var hover_piece: BuildPiece
+
+func _ready() -> void:
+	ghost_mat = ShaderMaterial.new()
+	ghost_mat.shader = load("res://shaders/ghost.gdshader")
+	mats["stone"] = Assets.pbr("stone", 0.35)
+	mats["cobble"] = Assets.pbr("brick", 0.3, Color(0.85, 0.82, 0.78))
+	mats["plaster"] = Assets.pbr("plaster", 0.3, Color(0.93, 0.86, 0.72))
+	mats["timber"] = Assets.pbr("wood", 0.45, Color(0.42, 0.3, 0.2))
+	mats["planks"] = Assets.pbr("planks", 0.28)
+	mats["siding"] = Assets.pbr("siding", 0.3)
+	var roofm := Assets.pbr("roof", 1.0, Color(0.92, 0.78, 0.7), false)
+	roofm.uv1_scale = Vector3(2.2, 2.4, 1)
+	mats["roof"] = roofm
+	var thatch := Assets.pbr("thatch", 1.0, Color.WHITE, false)
+	thatch.uv1_scale = Vector3(1.6, 1.8, 1)
+	mats["thatch"] = thatch
+	mats["iron"] = Assets.flat(Color(0.12, 0.12, 0.13), 0.5)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.55, 0.7, 0.85, 0.35)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.05
+	glass.metallic = 0.3
+	glass.emission_enabled = true
+	glass.emission = Color(1.0, 0.75, 0.4)
+	glass.emission_energy_multiplier = 0.0
+	mats["glass"] = glass
+
+func add_lot(name_: String, corner: Vector3, w: int, d: int, editable: bool) -> BuildLot:
+	var lot := BuildLot.new()
+	lot.name = name_
+	lot.origin = corner
+	lot.w = w
+	lot.d = d
+	lot.editable = editable
+	lot.root = Node3D.new()
+	lot.root.name = "Lot_" + name_
+	add_child(lot.root)
+	lots.append(lot)
+	return lot
+
+# ------------------------------------------------------------------ keys & transforms
+static func kind_of(id: String) -> String:
+	return PIECES[id]["kind"]
+
+func slot_key(id: String, s: Dictionary) -> String:
+	norm(s)
+	match kind_of(id):
+		"found", "floor":
+			return "G:%d:%d:%d" % [s.i, s.j, s.level]
+		"roof":
+			return "R:%d:%d:%d" % [s.i, s.j, s.level]
+		"stairs":
+			return "S:%d:%d:%d" % [s.i, s.j, s.level]
+		"wall":
+			return "E:%d:%d:%d:%d" % [s.i, s.j, s.side, s.level]
+		"door":
+			return "D:%d:%d:%d:%d" % [s.i, s.j, s.side, s.level]
+		"gable":
+			return "A:%d:%d:%d:%d" % [s.i, s.j, s.side, s.level]
+	return "F:%d" % s.get("fid", 0)
+
+static func norm(s: Dictionary) -> Dictionary:
+	for key in ["i", "j", "side", "level", "rot"]:
+		if not s.has(key):
+			s[key] = 0
+	return s
+
+func slot_transform(lot: BuildLot, id: String, s: Dictionary) -> Transform3D:
+	norm(s)
+	var k := kind_of(id)
+	var o := lot.origin
+	var y: float = o.y + s.level * WALL_H
+	var t := Transform3D.IDENTITY
+	match k:
+		"found", "floor", "stairs":
+			t.origin = Vector3(o.x + s.i * CELL + CELL * 0.5, y, o.z + s.j * CELL + CELL * 0.5)
+			if k == "stairs":
+				t.basis = Basis(Vector3.UP, -s.rot * PI * 0.5)
+		"roof":
+			t.origin = Vector3(o.x + s.i * CELL + CELL * 0.5, y + WALL_H, o.z + s.j * CELL + CELL * 0.5)
+			t.basis = Basis(Vector3.UP, -s.rot * PI * 0.5)
+		"wall", "door", "gable":
+			var yy := y + (WALL_H if k == "gable" else 0.0)
+			if s.side == 0:
+				t.origin = Vector3(o.x + s.i * CELL + CELL * 0.5, yy, o.z + s.j * CELL)
+				t.basis = Basis(Vector3.UP, 0.0 if (k != "gable" or s.rot % 2 == 0) else PI)
+			else:
+				t.origin = Vector3(o.x + s.i * CELL, yy, o.z + s.j * CELL + CELL * 0.5)
+				t.basis = Basis(Vector3.UP, PI * 0.5 if (k != "gable" or s.rot % 2 == 0) else -PI * 0.5)
+		"free":
+			t.origin = s.pos
+			t.basis = Basis(Vector3.UP, s.yaw)
+	return t
+
+# ------------------------------------------------------------------ mesh construction
+func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, rot_: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation = rot_
+	parent.add_child(mi)
+	return mi
+
+func _col_box(body: CollisionObject3D, size: Vector3, pos: Vector3, rot_: Vector3 = Vector3.ZERO) -> void:
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	cs.position = pos
+	cs.rotation = rot_
+	body.add_child(cs)
+
+func _wall_panel(vis: Node3D, body: CollisionObject3D, x0: float, x1: float, y0: float, y1: float, mat: Material, thick: float = 0.28) -> void:
+	if x1 - x0 < 0.01 or y1 - y0 < 0.01:
+		return
+	var size := Vector3(x1 - x0, y1 - y0, thick)
+	var pos := Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, 0)
+	_box(vis, size, pos, mat)
+	if body:
+		_col_box(body, size, pos)
+
+func _frame(vis: Node3D, x0: float, x1: float, y0: float, y1: float, thick: float = 0.36) -> void:
+	var tm: Material = mats["timber"]
+	var b := 0.16
+	_box(vis, Vector3(b, y1 - y0, thick), Vector3(x0 - b * 0.5, (y0 + y1) * 0.5, 0), tm)
+	_box(vis, Vector3(b, y1 - y0, thick), Vector3(x1 + b * 0.5, (y0 + y1) * 0.5, 0), tm)
+	_box(vis, Vector3(x1 - x0 + b * 2, b, thick), Vector3((x0 + x1) * 0.5, y1 + b * 0.5, 0), tm)
+	if y0 > 0.05:
+		_box(vis, Vector3(x1 - x0 + b * 2, b, thick + 0.08), Vector3((x0 + x1) * 0.5, y0 - b * 0.5, 0.04), tm)
+
+## Builds visuals (and colliders on `body` unless ghost) for a piece in its local frame.
+func build_visual(id: String, vis: Node3D, body: CollisionObject3D, piece: BuildPiece = null) -> void:
+	var H := WALL_H
+	var tm: Material = mats["timber"]
+	match id:
+		"foundation", "timber_floor":
+			var h := FOUND_H + 1.0
+			_box(vis, Vector3(CELL, h, CELL), Vector3(0, -h * 0.5, 0), mats["stone"])
+			if body:
+				_col_box(body, Vector3(CELL, h, CELL), Vector3(0, -h * 0.5, 0))
+			if id == "timber_floor":
+				_box(vis, Vector3(CELL - 0.02, 0.04, CELL - 0.02), Vector3(0, 0.005, 0), mats["planks"])
+		"floor":
+			_box(vis, Vector3(CELL, 0.18, CELL), Vector3(0, -0.09, 0), mats["planks"])
+			_box(vis, Vector3(CELL, 0.22, 0.2), Vector3(0, -0.28, -1.0), tm)
+			_box(vis, Vector3(CELL, 0.22, 0.2), Vector3(0, -0.28, 1.0), tm)
+			if body:
+				_col_box(body, Vector3(CELL, 0.2, CELL), Vector3(0, -0.1, 0))
+		"wall", "window_wall", "door_wall":
+			var pm: Material = mats["plaster"]
+			if id == "wall":
+				_wall_panel(vis, body, -2.0, 2.0, 0.0, H, pm)
+				_box(vis, Vector3(4.6, 0.16, 0.34), Vector3(0, H * 0.5, 0), tm, Vector3(0, 0, atan2(H * 0.8, 3.4) * 0.6))
+			elif id == "window_wall":
+				var wx := 0.75
+				var wy0 := 1.05
+				var wy1 := 2.35
+				_wall_panel(vis, body, -2.0, -wx, 0.0, H, pm)
+				_wall_panel(vis, body, wx, 2.0, 0.0, H, pm)
+				_wall_panel(vis, body, -wx, wx, 0.0, wy0, pm)
+				_wall_panel(vis, body, -wx, wx, wy1, H, pm)
+				_frame(vis, -wx, wx, wy0, wy1)
+				_box(vis, Vector3(0.08, wy1 - wy0, 0.1), Vector3(0, (wy0 + wy1) * 0.5, 0), tm)
+				_box(vis, Vector3(wx * 2, 0.08, 0.1), Vector3(0, (wy0 + wy1) * 0.5, 0), tm)
+				var g := _box(vis, Vector3(wx * 2, wy1 - wy0, 0.03), Vector3(0, (wy0 + wy1) * 0.5, 0), mats["glass"])
+				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if body:
+					_col_box(body, Vector3(wx * 2, wy1 - wy0, 0.1), Vector3(0, (wy0 + wy1) * 0.5, 0))
+			else:
+				var dx := 0.82
+				var dy := 2.45
+				_wall_panel(vis, body, -2.0, -dx, 0.0, H, pm)
+				_wall_panel(vis, body, dx, 2.0, 0.0, H, pm)
+				_wall_panel(vis, body, -dx, dx, dy, H, pm)
+				_frame(vis, -dx, dx, 0.0, dy)
+			# timber framing common to all timber walls
+			_box(vis, Vector3(0.26, H, 0.38), Vector3(-2.0 + 0.13, H * 0.5, 0), tm)
+			_box(vis, Vector3(0.26, H, 0.38), Vector3(2.0 - 0.13, H * 0.5, 0), tm)
+			_box(vis, Vector3(4.0, 0.22, 0.38), Vector3(0, H - 0.11, 0), tm)
+			_box(vis, Vector3(4.0, 0.26, 0.4), Vector3(0, 0.13, 0), tm)
+		"stone_wall":
+			_wall_panel(vis, body, -2.0, 2.0, 0.0, H, mats["cobble"], 0.42)
+			_box(vis, Vector3(4.0, 0.2, 0.46), Vector3(0, H - 0.1, 0), tm)
+		"door":
+			var hinge := Node3D.new()
+			hinge.position = Vector3(-0.8, 0, 0)
+			vis.add_child(hinge)
+			_box(hinge, Vector3(1.6, 2.42, 0.1), Vector3(0.8, 1.21, 0), mats["planks"])
+			for yy in [0.45, 1.9]:
+				_box(hinge, Vector3(1.5, 0.08, 0.13), Vector3(0.8, yy, 0), mats["iron"])
+			_box(hinge, Vector3(0.08, 0.22, 0.18), Vector3(1.4, 1.15, 0), mats["iron"])
+			if body:
+				var lb := StaticBody3D.new()
+				lb.collision_layer = 16
+				lb.collision_mask = 0
+				_col_box(lb, Vector3(1.6, 2.42, 0.14), Vector3(0.8, 1.21, 0))
+				hinge.add_child(lb)
+				if piece:
+					lb.set_meta("piece", piece)
+			if piece:
+				piece.door_hinge = hinge
+		"gable":
+			var am := ArrayMesh.new()
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var tk := 0.14
+			var a := Vector3(-2, 0, 0)
+			var b := Vector3(2, 0, 0)
+			var c := Vector3(2, ROOF_RISE, 0)
+			for zz in [tk, -tk]:
+				var n := Vector3(0, 0, sign(zz))
+				st.set_normal(n)
+				for p in ([a, b, c] if zz > 0 else [a, c, b]):
+					var v: Vector3 = p + Vector3(0, 0, zz)
+					st.set_uv(Vector2(v.x, -v.y) * 0.5)
+					st.add_vertex(v)
+			st.generate_tangents()
+			st.commit(am)
+			var mi := MeshInstance3D.new()
+			mi.mesh = am
+			mi.material_override = mats["plaster"]
+			vis.add_child(mi)
+			var slope := atan2(ROOF_RISE, CELL)
+			_box(vis, Vector3(sqrt(CELL * CELL + ROOF_RISE * ROOF_RISE), 0.18, 0.34), Vector3(0, ROOF_RISE * 0.5, 0), tm, Vector3(0, 0, slope))
+			_box(vis, Vector3(0.2, ROOF_RISE, 0.34), Vector3(1.9, ROOF_RISE * 0.5, 0), tm)
+			if body:
+				var cs := CollisionShape3D.new()
+				var cp := ConvexPolygonShape3D.new()
+				cp.points = PackedVector3Array([a + Vector3(0, 0, tk), b + Vector3(0, 0, tk), c + Vector3(0, 0, tk), a - Vector3(0, 0, tk), b - Vector3(0, 0, tk), c - Vector3(0, 0, tk)])
+				cs.shape = cp
+				body.add_child(cs)
+		"roof":
+			var slope := atan2(ROOF_RISE, CELL)
+			var length := sqrt(CELL * CELL + ROOF_RISE * ROOF_RISE)
+			var sn := Node3D.new()
+			sn.position = Vector3(0, ROOF_RISE * 0.5 + 0.12, 0)
+			sn.rotation.x = slope
+			vis.add_child(sn)
+			var pl := MeshInstance3D.new()
+			var pmesh := PlaneMesh.new()
+			pmesh.size = Vector2(CELL + 0.5, length + 0.55)
+			pl.mesh = pmesh
+			pl.material_override = mats["roof"]
+			pl.position = Vector3(0, 0.08, 0.22)
+			sn.add_child(pl)
+			_box(sn, Vector3(CELL + 0.5, 0.14, length + 0.55), Vector3(0, 0.0, 0.22), tm)
+			_box(vis, Vector3(CELL + 0.5, 0.22, 0.26), Vector3(0, ROOF_RISE + 0.16, -CELL * 0.5), tm)
+			if body:
+				_col_box(body, Vector3(CELL, 0.2, length), sn.position, Vector3(slope, 0, 0))
+		"stairs":
+			var steps := 8
+			var sw := 1.9
+			for k in steps:
+				var sy := (k + 1) * H / steps
+				var sz := CELL * 0.5 - (k + 0.5) * CELL / steps
+				_box(vis, Vector3(sw, 0.12, CELL / steps + 0.04), Vector3(0, sy - 0.06, sz), mats["planks"])
+			var ang := atan2(H, CELL)
+			var ln := sqrt(H * H + CELL * CELL)
+			for sx in [-sw * 0.5 - 0.06, sw * 0.5 + 0.06]:
+				_box(vis, Vector3(0.12, 0.35, ln), Vector3(sx, H * 0.5, 0), tm, Vector3(ang, 0, 0))
+			if body:
+				_col_box(body, Vector3(sw, 0.1, ln), Vector3(0, H * 0.5 - 0.02, 0), Vector3(ang, 0, 0))
+		"fireplace":
+			var sm: Material = mats["cobble"]
+			_box(vis, Vector3(2.4, 0.3, 1.3), Vector3(0, 0.15, 0), sm)
+			_box(vis, Vector3(0.5, 1.4, 1.1), Vector3(-0.95, 1.0, -0.05), sm)
+			_box(vis, Vector3(0.5, 1.4, 1.1), Vector3(0.95, 1.0, -0.05), sm)
+			_box(vis, Vector3(2.4, 0.5, 1.2), Vector3(0, 1.95, -0.05), sm)
+			_box(vis, Vector3(2.6, 0.14, 1.35), Vector3(0, 2.25, 0.0), mats["timber"])
+			_box(vis, Vector3(1.5, 1.4, 0.3), Vector3(0, 1.0, -0.5), sm)
+			_box(vis, Vector3(1.2, 1.4, 0.8), Vector3(0, 2.95, -0.2), sm)
+			var logs := Assets.model("nature", "bonfire")
+			logs.scale = Vector3.ONE * 2.6
+			logs.position = Vector3(0, 0.3, 0.05)
+			vis.add_child(logs)
+			if body:
+				_col_box(body, Vector3(2.4, 3.6, 1.3), Vector3(0, 1.8, 0))
+			if piece:
+				var f := Fx.fire(1.1, true, 5.0)
+				f.position = Vector3(0, 0.45, 0.05)
+				vis.add_child(f)
+				piece.fire_node = f
+				var snd := AudioStreamPlayer3D.new()
+				snd.stream = Audio.streams.get("amb_fire")
+				if snd.stream is AudioStreamOggVorbis:
+					(snd.stream as AudioStreamOggVorbis).loop = true
+				snd.unit_size = 4.0
+				snd.max_distance = 22.0
+				snd.volume_db = -6.0
+				snd.bus = "SFX"
+				vis.add_child(snd)
+				piece.sound = snd
+		_:
+			var md: Array = PIECES[id]["model"]
+			var m := Assets.model(md[0], md[1])
+			m.scale = Vector3.ONE * FURN_SCALE
+			vis.add_child(m)
+			var ab := Assets.aabb_of(Assets.model_path(md[0], md[1]))
+			var sz := ab.size * FURN_SCALE
+			var ctr := (ab.position + ab.size * 0.5) * FURN_SCALE
+			if body and not PIECES[id].get("flat", false):
+				_col_box(body, Vector3(max(sz.x, 0.3), max(sz.y, 0.2), max(sz.z, 0.3)), ctr)
+			elif body:
+				_col_box(body, Vector3(sz.x, 0.04, sz.z), Vector3(ctr.x, 0.02, ctr.z))
+			if id == "lamp" and piece:
+				var l := OmniLight3D.new()
+				l.light_color = Color(1.0, 0.75, 0.45)
+				l.light_energy = 3.0
+				l.omni_range = 10.0
+				l.shadow_enabled = true
+				l.position.y = sz.y * 0.85
+				vis.add_child(l)
+				piece.lamp_light = l
+
+func footprint(id: String) -> Vector3:
+	if id == "fireplace":
+		return PIECES[id]["size"]
+	var md: Array = PIECES[id]["model"]
+	return Assets.aabb_of(Assets.model_path(md[0], md[1])).size * FURN_SCALE
+
+# ------------------------------------------------------------------ placement
+func get_piece(lot: BuildLot, key: String) -> BuildPiece:
+	return lot.pieces.get(key)
+
+func has_kind_at(lot: BuildLot, prefix: String, i: int, j: int, level: int) -> bool:
+	return lot.pieces.has("%s:%d:%d:%d" % [prefix, i, j, level])
+
+func has_floor(lot: BuildLot, i: int, j: int, level: int) -> bool:
+	return lot.pieces.has("G:%d:%d:%d" % [i, j, level])
+
+func wall_at(lot: BuildLot, i: int, j: int, side: int, level: int) -> BuildPiece:
+	return lot.pieces.get("E:%d:%d:%d:%d" % [i, j, side, level])
+
+func cell_has_wall(lot: BuildLot, i: int, j: int, level: int) -> bool:
+	return wall_at(lot, i, j, 0, level) != null or wall_at(lot, i, j + 1, 0, level) != null or wall_at(lot, i, j, 1, level) != null or wall_at(lot, i + 1, j, 1, level) != null
+
+## Edge (i,j,side) touches cells: side 0 -> (i,j-1) and (i,j); side 1 -> (i-1,j) and (i,j).
+func edge_cells(i: int, j: int, side: int) -> Array:
+	return [Vector2i(i, j - 1), Vector2i(i, j)] if side == 0 else [Vector2i(i - 1, j), Vector2i(i, j)]
+
+## Returns "" if the piece in slot s would be supported, else a reason.
+func support_reason(lot: BuildLot, id: String, s: Dictionary, ignore_key: String = "") -> String:
+	norm(s)
+	var k := kind_of(id)
+	var saved = null
+	if ignore_key != "" and lot.pieces.has(ignore_key):
+		saved = lot.pieces[ignore_key]
+		lot.pieces.erase(ignore_key)
+	var why := ""
+	match k:
+		"found":
+			if s.level != 0:
+				why = "Foundations go on the ground"
+		"floor":
+			if s.level < 1:
+				why = "Upper floors need level 1+ (PgUp)"
+			elif not (cell_has_wall(lot, s.i, s.j, s.level - 1) or has_floor(lot, s.i - 1, s.j, s.level) or has_floor(lot, s.i + 1, s.j, s.level) or has_floor(lot, s.i, s.j - 1, s.level) or has_floor(lot, s.i, s.j + 1, s.level)):
+				why = "Needs walls below or a neighbouring floor"
+		"wall":
+			var ok := false
+			for c in edge_cells(s.i, s.j, s.side):
+				if has_floor(lot, c.x, c.y, s.level):
+					ok = true
+			if not ok:
+				why = "Walls need a foundation or floor beside them"
+		"door":
+			var wp := wall_at(lot, s.i, s.j, s.side, s.level)
+			if wp == null or wp.def_id != "door_wall":
+				why = "Doors hang in a Doorway wall"
+		"gable":
+			if wall_at(lot, s.i, s.j, s.side, s.level) == null:
+				why = "Gables sit on top of a wall"
+		"roof":
+			if not (cell_has_wall(lot, s.i, s.j, s.level) or has_kind_at(lot, "R", s.i - 1, s.j, s.level) or has_kind_at(lot, "R", s.i + 1, s.j, s.level) or has_kind_at(lot, "R", s.i, s.j - 1, s.level) or has_kind_at(lot, "R", s.i, s.j + 1, s.level)):
+				why = "Roofs need walls below or a neighbouring roof"
+		"stairs":
+			if not has_floor(lot, s.i, s.j, s.level):
+				why = "Stairs need a floor under them"
+		"free":
+			why = ""
+	if saved != null:
+		lot.pieces[ignore_key] = saved
+	return why
+
+func in_lot(lot: BuildLot, id: String, s: Dictionary) -> bool:
+	match kind_of(id):
+		"found", "floor", "roof", "stairs":
+			return s.i >= 0 and s.j >= 0 and s.i < lot.w and s.j < lot.d
+		"wall", "door", "gable":
+			if s.side == 0:
+				return s.i >= 0 and s.i < lot.w and s.j >= 0 and s.j <= lot.d
+			return s.j >= 0 and s.j < lot.d and s.i >= 0 and s.i <= lot.w
+	return lot.contains_xz(s.pos)
+
+## Full validity check for placing `id` at slot `s`. Returns [ok, reason].
+func check(lot: BuildLot, id: String, s: Dictionary) -> Array:
+	norm(s)
+	if s.is_empty():
+		return [false, "Point at your plot"]
+	if not in_lot(lot, id, s):
+		return [false, "Outside your plot"]
+	if s.level > 2:
+		return [false, "Too high"]
+	var key := slot_key(id, s)
+	if kind_of(id) != "free" and lot.pieces.has(key):
+		return [false, "Something is already there"]
+	if kind_of(id) == "stairs" and has_kind_at(lot, "S", s.i, s.j, s.level):
+		return [false, "Something is already there"]
+	var why := support_reason(lot, id, s)
+	if why != "":
+		return [false, why]
+	if kind_of(id) == "free":
+		var r := _free_check(lot, id, s)
+		if r != "":
+			return [false, r]
+	elif kind_of(id) in ["found", "wall", "stairs"] and _actor_blocking(lot, id, s):
+		return [false, "Someone is standing there"]
+	if not Game.can_afford(PIECES[id]["cost"]):
+		return [false, "Not enough materials"]
+	return [true, ""]
+
+func _actor_blocking(lot: BuildLot, id: String, s: Dictionary) -> bool:
+	var t := slot_transform(lot, id, s)
+	for o in get_tree().get_nodes_in_group("actors"):
+		var a := o as Actor
+		if a.dead:
+			continue
+		var lp := t.affine_inverse() * a.global_position
+		if kind_of(id) == "wall":
+			if abs(lp.x) < 2.0 and abs(lp.z) < 0.6 and lp.y > -1.0 and lp.y < WALL_H:
+				return true
+		elif abs(lp.x) < 2.2 and abs(lp.z) < 2.2 and lp.y > -0.6 and lp.y < 1.0:
+			return kind_of(id) == "found" and lp.y < 0.2
+	return false
+
+func _free_check(lot: BuildLot, id: String, s: Dictionary) -> String:
+	var space := get_world_3d().direct_space_state
+	# must stand on a floor of this lot
+	var q := PhysicsRayQueryParameters3D.create(s.pos + Vector3.UP * 0.6, s.pos + Vector3.DOWN * 0.6, 16)
+	var hit := space.intersect_ray(q)
+	if hit.is_empty():
+		return "Furniture must stand on a floor"
+	var under = hit.collider
+	if not (under is BuildPiece) or not (kind_of(under.def_id) in ["found", "floor"]) or under.lot != lot:
+		return "Furniture must stand on a floor"
+	var fp := footprint(id)
+	var shape := BoxShape3D.new()
+	var flat_: bool = PIECES[id].get("flat", false)
+	shape.size = Vector3(max(fp.x - 0.15, 0.2), (0.05 if flat_ else max(fp.y - 0.2, 0.2)), max(fp.z - 0.15, 0.2))
+	var sq := PhysicsShapeQueryParameters3D.new()
+	sq.shape = shape
+	sq.collision_mask = 16
+	sq.transform = Transform3D(Basis(Vector3.UP, s.yaw), s.pos + Vector3.UP * (shape.size.y * 0.5 + 0.08))
+	for r in space.intersect_shape(sq, 16):
+		var c = r.collider
+		if c is BuildPiece and kind_of(c.def_id) in ["found", "floor"]:
+			continue
+		if c is BuildPiece and flat_ and PIECES[c.def_id].get("flat", false) == false and kind_of(c.def_id) == "free":
+			continue
+		if flat_ and c is BuildPiece and kind_of(c.def_id) == "free":
+			if PIECES[c.def_id].get("flat", false):
+				return "Overlaps another rug"
+			continue
+		return "Blocked by something"
+	# must stay inside the house footprint (on the floor) - check the four corners
+	var b := Basis(Vector3.UP, s.yaw)
+	for cx in [-0.5, 0.5]:
+		for cz in [-0.5, 0.5]:
+			var corner: Vector3 = s.pos + b * Vector3(fp.x * cx * 0.8, 0, fp.z * cz * 0.8)
+			var q2 := PhysicsRayQueryParameters3D.create(corner + Vector3.UP * 0.5, corner + Vector3.DOWN * 0.5, 16)
+			var h2 := space.intersect_ray(q2)
+			if h2.is_empty() or not (h2.collider is BuildPiece) or not (kind_of(h2.collider.def_id) in ["found", "floor"]):
+				return "Not enough floor here"
+	return ""
+
+## Creates the piece without any cost/validity checks (used by placement, saves and villages).
+func spawn(lot: BuildLot, id: String, s: Dictionary, data: Dictionary = {}) -> BuildPiece:
+	norm(s)
+	var p := BuildPiece.new()
+	p.def_id = id
+	p.lot = lot
+	p.i = s.get("i", 0)
+	p.j = s.get("j", 0)
+	p.side = s.get("side", 0)
+	p.level = s.get("level", 0)
+	p.rot = s.get("rot", 0)
+	p.free_pos = s.get("pos", Vector3.ZERO)
+	p.free_yaw = s.get("yaw", 0.0)
+	p.data = data.duplicate(true)
+	p.collision_layer = 16
+	p.collision_mask = 0
+	if kind_of(id) == "free":
+		lot.next_free = max(lot.next_free, int(s.get("fid", lot.next_free))) + 1
+		s["fid"] = lot.next_free
+	p.key = slot_key(id, s)
+	p.transform = slot_transform(lot, id, s)
+	lot.root.add_child(p)
+	build_visual(id, p, p, p)
+	if id == "chest" and not p.data.has("items"):
+		var items := []
+		items.resize(Game.CHEST_SIZE)
+		p.data["items"] = items
+	if id == "fireplace":
+		p.set_lit(p.data.get("lit", true))
+	lot.pieces[p.key] = p
+	if p.is_interactive():
+		p.add_to_group("interactable")
+	return p
+
+func place(id: String, s: Dictionary) -> BuildPiece:
+	var r := check(player_lot, id, s)
+	if not r[0]:
+		return null
+	Game.pay(PIECES[id]["cost"])
+	var p := spawn(player_lot, id, s)
+	var snd := "build_wood"
+	if id in ["foundation", "timber_floor", "stone_wall", "fireplace"]:
+		snd = "mine"
+	Audio.play_at(snd, p.global_position, 0.0)
+	Fx.dust(p.global_position + Vector3.UP * 0.2, 10)
+	var tw := p.create_tween()
+	var final_y := p.position.y
+	p.position.y += 0.35
+	tw.tween_property(p, "position:y", final_y, 0.22).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	_after_change()
+	return p
+
+## Removes a player piece with a full refund. Returns "" or a reason it can't be removed.
+func remove(p: BuildPiece) -> String:
+	if p == null or p.lot != player_lot:
+		return "That isn't yours to remove"
+	var lot := player_lot
+	# would anything else lose its support?
+	for other in lot.pieces.values():
+		if other == p:
+			continue
+		var s := piece_slot(other)
+		if support_reason(lot, other.def_id, s, p.key) != "":
+			return "Something rests on it - remove that first"
+		if kind_of(other.def_id) == "free" and kind_of(p.def_id) in ["found", "floor"]:
+			var fp := footprint(other.def_id)
+			if Rect2(Vector2(p.global_position.x - 2.0, p.global_position.z - 2.0), Vector2(4, 4)).grow(fp.x * 0.3).has_point(Vector2(other.global_position.x, other.global_position.z)) and abs(other.global_position.y - p.global_position.y) < 0.5:
+				return "Move the furniture off it first"
+	if p.def_id == "chest":
+		for it in p.data.get("items", []):
+			if it != null:
+				return "Empty the chest first"
+	lot.pieces.erase(p.key)
+	Game.pay(PIECES[p.def_id]["cost"], -1)
+	Audio.play_at("wood_03", p.global_position, 0.0)
+	Fx.chips(p.global_position + Vector3.UP, true)
+	p.queue_free()
+	_after_change()
+	return ""
+
+func piece_slot(p: BuildPiece) -> Dictionary:
+	return {"i": p.i, "j": p.j, "side": p.side, "level": p.level, "rot": p.rot, "pos": p.free_pos, "yaw": p.free_yaw, "fid": int(p.key.substr(2)) if p.key.begins_with("F:") else 0}
+
+func _after_change() -> void:
+	update_quest()
+	if Game.world:
+		Game.world.request_nav_rebake()
+
+func count(lot: BuildLot, ids: Array) -> int:
+	var n := 0
+	for p in lot.pieces.values():
+		if (p as BuildPiece).def_id in ids:
+			n += 1
+	return n
+
+func update_quest() -> void:
+	if player_lot == null:
+		return
+	Game.set_progress("hearth", "walls", count(player_lot, ["wall", "stone_wall", "window_wall", "door_wall"]))
+	Game.set_progress("hearth", "door", count(player_lot, ["door"]))
+	Game.set_progress("hearth", "roof", count(player_lot, ["roof"]))
+	Game.set_progress("hearth", "bed", count(player_lot, ["bed"]))
+	Game.set_progress("hearth", "fireplace", count(player_lot, ["fireplace"]))
+
+# ------------------------------------------------------------------ build mode (ghost)
+func enter() -> void:
+	active = true
+	_make_ghost()
+
+func exit() -> void:
+	active = false
+	if ghost:
+		ghost.queue_free()
+		ghost = null
+	_set_hover(null)
+
+func select(id: String) -> void:
+	current = id
+	rot = 0
+	if active:
+		_make_ghost()
+
+func _make_ghost() -> void:
+	if ghost:
+		ghost.queue_free()
+	ghost = Node3D.new()
+	add_child(ghost)
+	build_visual(current, ghost, null, null)
+	for gi in ghost.find_children("*", "GeometryInstance3D", true, false):
+		(gi as GeometryInstance3D).material_override = ghost_mat
+		(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for l in ghost.find_children("*", "Light3D", true, false):
+		l.queue_free()
+	ghost.visible = false
+
+## Computes the slot under a world hit point for the current piece.
+func slot_from_hit(pos: Vector3, normal: Vector3, collider: Object) -> Dictionary:
+	var lot := player_lot
+	var local := pos - lot.origin
+	var k := kind_of(current)
+	var lvl := build_level
+	if collider is BuildPiece and normal.y > 0.7:
+		var cp := collider as BuildPiece
+		if kind_of(cp.def_id) in ["found", "floor"]:
+			lvl = cp.level
+	if k == "free":
+		var p := Vector3(snappedf(pos.x, 0.25), pos.y, snappedf(pos.z, 0.25))
+		return {"pos": p, "yaw": rot * PI * 0.25, "level": 0}
+	var fi := local.x / CELL
+	var fj := local.z / CELL
+	var i := int(floor(fi))
+	var j := int(floor(fj))
+	var s := {"i": i, "j": j, "side": 0, "level": lvl, "rot": rot}
+	if k in ["roof"]:
+		s.level = build_level if not (collider is BuildPiece) else max(build_level, (collider as BuildPiece).level)
+	if k in ["wall", "door", "gable"]:
+		var fx := fi - i
+		var fz := fj - j
+		var dmin: float = min(min(fz, 1.0 - fz), min(fx, 1.0 - fx))
+		if dmin == fz:
+			s.side = 0
+		elif dmin == 1.0 - fz:
+			s.side = 0
+			s.j = j + 1
+		elif dmin == fx:
+			s.side = 1
+		else:
+			s.side = 1
+			s.i = i + 1
+		if collider is BuildPiece and kind_of((collider as BuildPiece).def_id) in ["wall", "door"]:
+			var cw := collider as BuildPiece
+			s.i = cw.i
+			s.j = cw.j
+			s.side = cw.side
+			s.level = cw.level
+	if k == "found":
+		s.level = 0
+	return s
+
+func update_ghost(pos: Vector3, normal: Vector3, collider: Object, valid_hit: bool) -> void:
+	if not active or ghost == null:
+		return
+	if not valid_hit:
+		ghost.visible = false
+		ghost_slot = {}
+		ghost_ok = false
+		ghost_reason = "Point at your plot"
+		return
+	ghost_slot = slot_from_hit(pos, normal, collider)
+	var r := check(player_lot, current, ghost_slot)
+	ghost_ok = r[0]
+	ghost_reason = r[1]
+	ghost.transform = slot_transform(player_lot, current, ghost_slot)
+	ghost.visible = true
+	ghost_mat.set_shader_parameter("color", Color(0.25, 1.0, 0.45) if ghost_ok else Color(1.0, 0.25, 0.2))
+
+func try_place() -> BuildPiece:
+	if not ghost_ok or ghost_slot.is_empty():
+		Audio.play("ui_error_004", -6.0, 0.0)
+		if ghost_reason != "":
+			Game.notify.emit(ghost_reason, Color(1, 0.5, 0.4))
+		return null
+	return place(current, ghost_slot.duplicate())
+
+func _set_hover(p: BuildPiece) -> void:
+	if hover_piece == p:
+		return
+	if hover_piece and is_instance_valid(hover_piece):
+		for gi in hover_piece.find_children("*", "GeometryInstance3D", true, false):
+			(gi as GeometryInstance3D).material_overlay = null
+	hover_piece = p
+	if p:
+		var m := ghost_mat.duplicate() as ShaderMaterial
+		m.set_shader_parameter("color", Color(1.0, 0.55, 0.15))
+		for gi in p.find_children("*", "GeometryInstance3D", true, false):
+			(gi as GeometryInstance3D).material_overlay = m
+
+func set_hover_from(collider: Object) -> void:
+	var p: BuildPiece = null
+	if collider is BuildPiece:
+		p = collider
+	elif collider is Node and (collider as Node).has_meta("piece"):
+		p = (collider as Node).get_meta("piece")
+	if p and p.lot != player_lot:
+		p = null
+	_set_hover(p)
+
+# ------------------------------------------------------------------ roof cut-away
+func update_cutaway(player_pos: Vector3) -> void:
+	for lot in lots:
+		var inside: bool = lot.contains_xz(player_pos, -0.2)
+		var want := false
+		if inside:
+			var i := int(floor((player_pos.x - lot.origin.x) / CELL))
+			var j := int(floor((player_pos.z - lot.origin.z) / CELL))
+			var lvl := int(round((player_pos.y - lot.origin.y) / WALL_H))
+			for L in range(0, 3):
+				if lot.pieces.has("R:%d:%d:%d" % [i, j, L]) or lot.pieces.has("G:%d:%d:%d" % [i, j, L + 1]):
+					want = true
+			want = want and player_pos.y < lot.origin.y + WALL_H * (lvl + 1)
+		if want != lot.cutaway:
+			lot.cutaway = want
+			var lvl2 := int(round((player_pos.y - lot.origin.y) / WALL_H))
+			for p in lot.pieces.values():
+				var bp := p as BuildPiece
+				var k := kind_of(bp.def_id)
+				var hide: bool = want and (k in ["roof", "gable"] or (bp.level > lvl2 and k != "free") or (k == "free" and bp.free_pos.y > lot.origin.y + (lvl2 + 0.8) * WALL_H))
+				for gi in bp.find_children("*", "GeometryInstance3D", true, false):
+					(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if hide else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+# ------------------------------------------------------------------ save / load
+func serialize() -> Array:
+	var out := []
+	for p in player_lot.pieces.values():
+		var bp := p as BuildPiece
+		var d := {"id": bp.def_id, "i": bp.i, "j": bp.j, "side": bp.side, "level": bp.level, "rot": bp.rot,
+			"pos": [bp.free_pos.x, bp.free_pos.y, bp.free_pos.z], "yaw": bp.free_yaw, "data": bp.data.duplicate(true)}
+		if bp.def_id == "door":
+			d["data"]["open"] = bp.door_open
+		out.append(d)
+	# foundations first so supports exist when loading
+	var order := {"found": 0, "floor": 1, "wall": 2, "stairs": 3, "door": 4, "gable": 5, "roof": 6, "free": 7}
+	out.sort_custom(func(a, b): return order[kind_of(a["id"])] * 10 + int(a["level"]) < order[kind_of(b["id"])] * 10 + int(b["level"]))
+	return out
+
+func clear_player_lot() -> void:
+	for p in player_lot.pieces.values():
+		(p as Node).queue_free()
+	player_lot.pieces.clear()
+	player_lot.next_free = 0
+
+func deserialize(arr: Array) -> void:
+	clear_player_lot()
+	for d in arr:
+		var pos: Array = d["pos"]
+		var s := {"i": int(d["i"]), "j": int(d["j"]), "side": int(d["side"]), "level": int(d["level"]), "rot": int(d["rot"]),
+			"pos": Vector3(pos[0], pos[1], pos[2]), "yaw": float(d["yaw"])}
+		var data: Dictionary = d.get("data", {})
+		if data.has("items"):
+			data["items"] = Game._fix_items(data["items"])
+			(data["items"] as Array).resize(Game.CHEST_SIZE)
+		var p := spawn(player_lot, d["id"], s, data)
+		if p.def_id == "door" and data.get("open", false):
+			p.door_open = true
+			p.door_hinge.rotation.y = deg_to_rad(-100.0)
+	update_quest()
+
+# ------------------------------------------------------------------ village houses
+## Builds a furnished house on a non-editable lot. w,d in cells (d = 1 or 2). Door on the south side.
+func build_house(name_: String, corner: Vector3, w: int, d: int, roof_mat: String = "roof", stone: bool = false, furnish: Array = []) -> BuildLot:
+	var lot := add_lot(name_, corner, w, d, false)
+	var door_i := w / 2
+	for i in w:
+		for j in d:
+			spawn(lot, "timber_floor", {"i": i, "j": j, "level": 0})
+	for i in w:
+		spawn(lot, "stone_wall" if stone else ("window_wall" if i % 2 == 1 else "wall"), {"i": i, "j": 0, "side": 0, "level": 0})
+		var south := "door_wall" if i == door_i else ("window_wall" if (i % 2 == 0 and not stone) else ("stone_wall" if stone else "wall"))
+		spawn(lot, south, {"i": i, "j": d, "side": 0, "level": 0})
+	for j in d:
+		spawn(lot, "stone_wall" if stone else "window_wall", {"i": 0, "j": j, "side": 1, "level": 0})
+		spawn(lot, "stone_wall" if stone else "wall", {"i": w, "j": j, "side": 1, "level": 0})
+	spawn(lot, "door", {"i": door_i, "j": d, "side": 0, "level": 0})
+	for i in w:
+		if d == 2:
+			spawn(lot, "roof", {"i": i, "j": 0, "level": 0, "rot": 2})
+			spawn(lot, "roof", {"i": i, "j": 1, "level": 0, "rot": 0})
+		else:
+			spawn(lot, "roof", {"i": i, "j": 0, "level": 0, "rot": 0})
+	for j in d:
+		var r := (1 if j == 0 else 0) if d == 2 else 0
+		spawn(lot, "gable", {"i": 0, "j": j, "side": 1, "level": 0, "rot": r})
+		spawn(lot, "gable", {"i": w, "j": j, "side": 1, "level": 0, "rot": r})
+	if roof_mat == "thatch":
+		for p in lot.pieces.values():
+			if (p as BuildPiece).def_id == "roof":
+				for mi in (p as Node).find_children("*", "MeshInstance3D", true, false):
+					if (mi as MeshInstance3D).mesh is PlaneMesh:
+						(mi as MeshInstance3D).material_override = mats["thatch"]
+	for f in furnish:
+		spawn(lot, f[0], {"pos": corner + f[1], "yaw": f[2]})
+	return lot

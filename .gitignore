@@ -1,0 +1,29 @@
+# Godot
+game/.godot/
+game/.import/
+*.translation
+.mono/
+# Local builds & packaging (rebuildable)
+export-win/
+split-zip/
+package-stage/
+build/
+dist/
+*.zip
+*.z[0-9][0-9]
+*.exe
+*.pck
+# Engine binaries & tools (download Godot separately)
+tools/
+Godot_v*
+# Temp / logs / screenshots rendered by the test tour
+*.log
+screens/
+screenshots/
+# Raw source assets (game/assets already holds everything the game needs)
+assets-src/
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

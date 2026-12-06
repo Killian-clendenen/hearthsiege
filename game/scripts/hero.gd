@@ -1,0 +1,259 @@
+class_name Hero
+extends Actor
+## The player character: stats and gear come from Game, skills grow by use, and the hotbar
+## abilities (Power Strike, Volley, Fireball, Heal, potions) live here.
+
+const ABILITIES := {
+	"power_strike": {"name": "Power Strike", "mana": 12, "cd": 6.0, "skill": "melee", "key": 1,
+		"desc": "Your next melee blow hits for 250% damage and cleaves nearby foes."},
+	"volley": {"name": "Volley", "mana": 14, "cd": 7.0, "skill": "ranged", "key": 2,
+		"desc": "Loose five bolts in a fan. Needs a crossbow."},
+	"fireball": {"name": "Fireball", "mana": 15, "cd": 1.4, "skill": "combat_magic", "key": 3,
+		"desc": "Hurl a ball of fire that bursts on impact, burning everything nearby."},
+	"heal": {"name": "Healing Light", "mana": 18, "cd": 3.0, "skill": "nature_magic", "key": 4,
+		"desc": "Mend the most wounded member of your party (or yourself)."},
+}
+
+var power_ready := false
+var regen_acc := 0.0
+
+func _init() -> void:
+	kind = "player"
+	team = Team.PARTY
+	display_name = "You"
+	height = 2.3
+	radius = 0.5
+	walk_speed = 3.2
+	run_speed = 6.4
+
+func setup() -> void:
+	setup_model("res://assets/chars/Knight.glb", 0.8, ["1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "1H_Sword", "2H_Sword"])
+	refresh_stats(true)
+	refresh_gear()
+	Game.equipment_changed.connect(refresh_gear)
+	Game.stats_changed.connect(func(): refresh_stats(false))
+	Game.skill_level_up.connect(_on_level_up)
+
+func refresh_stats(fill: bool) -> void:
+	var hp_frac := 1.0 if fill or max_hp <= 0 else hp / max_hp
+	var mp_frac := 1.0 if fill or max_mana <= 0 else mana / max_mana
+	max_hp = Game.max_hp()
+	max_mana = Game.max_mana()
+	hp = max_hp * hp_frac
+	mana = max_mana * mp_frac
+	mana_regen = 1.2 + Game.intelligence() * 0.06
+	hp_regen = Game.hp_regen()
+	attack_kind = Game.weapon_kind()
+	attack_range = {"melee": 2.0, "ranged": 18.0, "magic": 15.0}[attack_kind]
+	projectile = "bolt" if attack_kind == "ranged" else "spark"
+
+func refresh_gear() -> void:
+	var w = Game.equipment["weapon"]
+	set_weapon_model(Assets.model_path("weapons", Game.base_of(w)["model"]) if w != null else "")
+	var s = Game.equipment["shield"]
+	if s != null:
+		set_offhand_model(Assets.model_path("weapons", Game.base_of(s)["model"]))
+	elif w != null and Game.base_of(w)["kind"] == "ranged" and not Game.base_of(w).get("two_handed", false):
+		set_offhand_model("")
+	else:
+		set_offhand_model("")
+	var h = Game.equipment["helmet"]
+	set_mesh_visible("Knight_Helmet", h != null)
+	var a = Game.equipment["armor"]
+	set_mesh_visible("Knight_Cape", a != null and Game.base_of(a).get("visual", "") == "cape")
+	refresh_stats(false)
+
+func attack_anim() -> String:
+	var w = Game.equipment["weapon"]
+	if w == null:
+		return "attack1"
+	var b := Game.base_of(w)
+	match b["kind"]:
+		"ranged":
+			return "shoot2h" if b.get("two_handed", false) else "shoot"
+		"magic":
+			return "cast"
+	if b.get("two_handed", false):
+		return ["attack2h", "attack2h_b"][randi() % 2]
+	if w["base"] == "dagger":
+		return "stab"
+	return ["attack1", "attack2", "attack3"][randi() % 3]
+
+func start_attack(t: Actor) -> void:
+	if power_ready and attack_kind == "melee":
+		power_ready = false
+		hit_mult = 2.5
+		hit_cleave = true
+		Fx.burst(center(), Color(1.0, 0.8, 0.3), 20, 3.0, 0.2, 0.4, 0.0, true)
+	super.start_attack(t)
+
+func on_dealt_damage(amount: float, dkind: String, victim: Actor) -> void:
+	var skill := "melee"
+	if dkind == "ranged":
+		skill = "ranged"
+	elif dkind == "magic" or dkind == "fire":
+		skill = "combat_magic"
+	var xp := amount * 0.55
+	if victim and victim.level > 1:
+		xp *= 1.0 + 0.15 * (victim.level - 1)
+	Game.add_skill_xp(skill, xp)
+
+func _on_level_up(skill: String, lvl: int) -> void:
+	Fx.level_up(self)
+	Audio.play("levelup_spell", -2.0, 0.0)
+	Audio.play("ui_confirmation_002", -4.0, 0.0)
+	Game.notify.emit("%s skill increased to %d!" % [Game.SKILL_NAMES[skill], lvl], Color(1.0, 0.85, 0.35))
+
+func _physics_process(delta: float) -> void:
+	super._physics_process(delta)
+
+# ------------------------------------------------------------------ abilities
+func can_use(id: String) -> String:
+	var a: Dictionary = ABILITIES[id]
+	if dead:
+		return "dead"
+	if float(spell_cd.get(id, 0.0)) > 0.0:
+		return "Not ready yet"
+	if mana < float(a["mana"]):
+		return "Not enough mana"
+	if id == "volley" and Game.weapon_kind() != "ranged":
+		return "Volley needs a crossbow equipped"
+	if id == "power_strike" and Game.weapon_kind() != "melee":
+		return "Power Strike needs a melee weapon"
+	return ""
+
+## target_actor may be null; ground is the point under the mouse.
+func use_ability(id: String, target_actor: Actor, ground: Vector3) -> bool:
+	var why := can_use(id)
+	if why != "":
+		Game.notify.emit(why, Color(1, 0.5, 0.4))
+		Audio.play("ui_error_004", -8.0, 0.0)
+		return false
+	var a: Dictionary = ABILITIES[id]
+	mana -= float(a["mana"])
+	spell_cd[id] = float(a["cd"])
+	match id:
+		"power_strike":
+			power_ready = true
+			Audio.play_at("drawKnife1", global_position, -4.0)
+			Fx.burst(center(), Color(1, 0.85, 0.4), 16, 2.0, 0.18, 0.5, 1.0, true)
+			if target_actor and hostile_to(target_actor):
+				order_attack(target_actor)
+				attack_cd = 0.0
+		"volley":
+			var aim := ground if target_actor == null else target_actor.global_position
+			face_towards(aim, true)
+			var l := play("shoot2h", 0.05, 1.4, true)
+			anim_lock = l * 0.6
+			var base_dir := (aim - global_position)
+			base_dir.y = 0
+			base_dir = base_dir.normalized()
+			var dmg := Game.roll_weapon_damage() * 0.9
+			get_tree().create_timer(l * 0.3).timeout.connect(func():
+				for i in 5:
+					var dir := base_dir.rotated(Vector3.UP, deg_to_rad(-20 + i * 10))
+					world().spawn_projectile_dir(self, dir, "bolt", dmg, "ranged")
+				Audio.play_at("metalLatch", global_position, -2.0))
+		"fireball":
+			var aim := ground if target_actor == null else target_actor.global_position
+			face_towards(aim, true)
+			var l := play("cast", 0.05, 1.5, true)
+			anim_lock = l * 0.5
+			var dmg := randf_range(18, 26) * Game.spell_power("combat_magic")
+			get_tree().create_timer(l * 0.3).timeout.connect(func():
+				if not dead:
+					world().spawn_fireball(self, aim, dmg))
+		"heal":
+			var worst: Actor = self
+			var wf := hp / max_hp
+			for o in get_tree().get_nodes_in_group("party"):
+				var p := o as Actor
+				if p.dead or dist_to(p) > 16:
+					continue
+				var f := p.hp / p.max_hp
+				if f < wf:
+					wf = f
+					worst = p
+			var l := play("cast_raise", 0.05, 1.4, true)
+			anim_lock = l * 0.5
+			var amount := 40.0 * Game.spell_power("nature_magic")
+			var t := worst
+			get_tree().create_timer(l * 0.35).timeout.connect(func():
+				if is_instance_valid(t) and not t.dead:
+					var before := t.hp
+					t.heal_amount(amount)
+					Fx.heal(t)
+					Audio.play_at("heal", t.global_position, -2.0)
+					Game.add_skill_xp("nature_magic", max(t.hp - before, 6.0) * 0.6 + 4.0))
+	return true
+
+func drink(base_id: String) -> bool:
+	if dead:
+		return false
+	if Game.count_item(base_id) <= 0:
+		Game.notify.emit("No %ss left" % Game.BASES[base_id]["name"].to_lower(), Color(1, 0.5, 0.4))
+		return false
+	if float(spell_cd.get("potion", 0.0)) > 0.0:
+		return false
+	Game.remove_one(base_id)
+	spell_cd["potion"] = 1.0
+	var b: Dictionary = Game.BASES[base_id]
+	if b.has("heal"):
+		heal_amount(float(b["heal"]))
+		Fx.heal(self)
+	if b.has("mana"):
+		mana = min(max_mana, mana + float(b["mana"]))
+		Fx.burst(center(), Color(0.4, 0.6, 1.0), 20, 1.5, 0.2, 0.8, 2.0, true)
+	Audio.play_at("item_misc_03", global_position, -4.0)
+	return true
+
+func die(killer: Actor) -> void:
+	super.die(killer)
+	if world():
+		world().on_player_died()
+
+# ------------------------------------------------------------------ harvesting
+var harvest: ResourceNode = null
+
+func start_harvest(r: ResourceNode) -> void:
+	harvest = r
+	target = null
+	has_move = false
+
+func order_move(p: Vector3, keep_target: bool = false) -> void:
+	harvest = null
+	super.order_move(p, keep_target)
+
+func order_attack(a: Actor) -> void:
+	harvest = null
+	super.order_attack(a)
+
+func order_interact(n: Node) -> void:
+	if not (n is ResourceNode):
+		harvest = null
+	super.order_interact(n)
+
+func _combat_tick() -> void:
+	if harvest != null:
+		if not is_instance_valid(harvest) or harvest.hp <= 0:
+			harvest = null
+			return
+		var p := harvest.global_position
+		if flat_dist(p) <= harvest.interact_reach():
+			has_move = false
+			face_towards(p, true)
+			if attack_cd <= 0.0 and anim_lock <= 0.0:
+				attack_cd = 1.05
+				var l := play("attack1" if harvest.kind == "tree" else "attack2h", 0.1, 1.2, true)
+				anim_lock = l * 0.7
+				var h := harvest
+				get_tree().create_timer(l * 0.42).timeout.connect(func():
+					if is_instance_valid(h) and h.hp > 0 and not dead:
+						h.hit(self))
+		else:
+			move_target = p
+			has_move = true
+			if nav and world() and world().nav_ready and nav.target_position.distance_to(p) > 0.5:
+				nav.target_position = p
+		return
+	super._combat_tick()

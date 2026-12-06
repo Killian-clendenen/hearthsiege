@@ -1,0 +1,1552 @@
+class_name GameUI
+extends CanvasLayer
+## HUD and every window: party frames, orbs, hotbar, minimap, quest tracker, boss bar,
+## inventory, character, quests, chest, shop, crafting, dialogue, build palette,
+## pause/settings, death and title screens.
+
+signal title_action(what: String)
+
+var world: World
+var ctrl: PlayerController
+var icons: Icons
+var root: Control
+var hud: Control
+var tip_panel: PanelContainer
+var tip_label: RichTextLabel
+var windows := {}
+var notif_box: VBoxContainer
+var zone_label: Label
+var zone_t := 0.0
+var prompt_label: Label
+var fade: ColorRect
+var orb_hp: UIW.Orb
+var orb_mp: UIW.Orb
+var hot_slots: Array = []
+var hotbar_panel: Control
+var party_frames: Array = []
+var stance_label: Label
+var minimap: UIW.MapView
+var bigmap: UIW.MapView
+var clock_label: Label
+var res_label: RichTextLabel
+var quest_tracker: RichTextLabel
+var target_frame: PanelContainer
+var target_name: Label
+var target_bar: ProgressBar
+var boss_frame: Control
+var boss_bar: ProgressBar
+var boss_name: Label
+var boss_ref: Actor
+var build_panel: PanelContainer
+var build_info: RichTextLabel
+var build_buttons := {}
+var build_cat := "Structure"
+var inv_slots: Array = []
+var eq_slots := {}
+var inv_gold: Label
+var inv_stats: RichTextLabel
+var char_text: RichTextLabel
+var skill_rows := {}
+var quest_list: VBoxContainer
+var quest_detail: RichTextLabel
+var quest_sel := ""
+var chest_piece: BuildPiece
+var chest_slots: Array = []
+var chest_inv_slots: Array = []
+var shop_slots: Array = []
+var shop_inv_slots: Array = []
+var shop_stock: Array = []
+var craft_list: VBoxContainer
+var dialog_panel: PanelContainer
+var dialog_name: Label
+var dialog_text: RichTextLabel
+var dialog_opts: HBoxContainer
+var title_root: Control
+var death_root: Control
+var pause_root: Control
+var settings_root: Control
+var help_root: Control
+var map_root: Control
+var level_flash := 0.0
+var map_tex: Texture2D
+
+const EQ_SLOTS := ["helmet", "amulet", "weapon", "armor", "shield", "ring"]
+const EQ_LABELS := {"helmet": "Helm", "amulet": "Amulet", "weapon": "Weapon", "armor": "Armor", "shield": "Shield", "ring": "Ring"}
+
+func _ready() -> void:
+	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = Game.make_theme()
+	add_child(root)
+	icons = Icons.new()
+	add_child(icons)
+	icons.ready_all.connect(_refresh_all)
+	_build_hud()
+	_build_windows()
+	_build_tooltip()
+	fade = ColorRect.new()
+	fade.color = Color(0, 0, 0, 0)
+	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(fade)
+	Game.notify.connect(notify)
+	Game.inventory_changed.connect(_refresh_inventory)
+	Game.equipment_changed.connect(_refresh_inventory)
+	Game.stats_changed.connect(_refresh_character)
+	Game.quest_changed.connect(_refresh_quests)
+	Game.resources_changed.connect(_refresh_resources)
+	Game.skill_level_up.connect(func(_s, _l): level_flash = 1.0)
+
+func attach_world(w: World, c: PlayerController) -> void:
+	world = w
+	ctrl = c
+	w.ui = self
+	hud.visible = true
+	minimap.world_ref = w
+	bigmap.world_ref = w
+	map_tex = UIW.bake_map(w)
+	minimap.map_tex = map_tex
+	bigmap.map_tex = map_tex
+	for i in party_frames.size():
+		party_frames[i]["actor"] = w.player if i == 0 else w.companions[i - 1]
+		party_frames[i]["name"].text = "You" if i == 0 else w.companions[i - 1].display_name
+	w.party_changed.connect(_refresh_stance)
+	_refresh_stance()
+	_refresh_all()
+	if icons.tex.is_empty():
+		icons.queue_all(w.build)
+
+func detach_world() -> void:
+	world = null
+	ctrl = null
+	hud.visible = false
+	for k in windows:
+		windows[k].visible = false
+	dialog_panel.visible = false
+	build_panel.visible = false
+
+func _refresh_all() -> void:
+	_refresh_inventory()
+	_refresh_character()
+	_refresh_quests()
+	_refresh_resources()
+	_refresh_hotbar_icons()
+	_refresh_build_palette()
+
+# ================================================================== helpers
+func _label(text: String, size: int = 19, font: String = "body", color: Color = Color(0.93, 0.88, 0.78)) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", Game.font(font))
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+func _outlined(l: Label, w: int = 5) -> Label:
+	l.add_theme_constant_override("outline_size", w)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	return l
+
+func _rich(fit: bool = true) -> RichTextLabel:
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.fit_content = fit
+	r.scroll_active = not fit
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+func _bar(col: Color, h: float = 12.0) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.show_percentage = false
+	b.custom_minimum_size = Vector2(0, h)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = col
+	fill.set_corner_radius_all(3)
+	fill.border_color = col.lightened(0.3)
+	fill.border_width_top = 1
+	b.add_theme_stylebox_override("fill", fill)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return b
+
+func _button(text: String, cb: Callable, min_w: float = 0.0) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(min_w, 0)
+	b.pressed.connect(func():
+		Audio.play("ui_click_002", -6.0, 0.0)
+		cb.call())
+	b.mouse_entered.connect(func(): Audio.play("ui_select_003", -16.0, 0.0))
+	return b
+
+func _title(text: String, size: int = 30) -> Label:
+	var l := _label(text, size, "title", Color(0.95, 0.8, 0.5))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
+
+func _divider() -> Control:
+	var c := ColorRect.new()
+	c.color = Color(0.6, 0.45, 0.25, 0.6)
+	c.custom_minimum_size = Vector2(0, 2)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
+
+## A movable-looking framed window with a title and close button.
+func _window(id: String, title: String, sz: Vector2, pos: Vector2 = Vector2(-1, -1)) -> VBoxContainer:
+	var p := PanelContainer.new()
+	var sb := Game.panel_style(0.95)
+	sb.set_content_margin_all(16)
+	sb.border_color = UIW.GOLD
+	sb.set_border_width_all(3)
+	p.add_theme_stylebox_override("panel", sb)
+	p.custom_minimum_size = sz
+	p.size = sz
+	p.position = pos if pos.x >= 0 else (Vector2(1600, 900) - sz) * 0.5
+	p.visible = false
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	p.add_child(v)
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var t := _title(title, 26)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	var x := _button("X", func(): close_window(id))
+	x.custom_minimum_size = Vector2(36, 36)
+	head.add_child(x)
+	v.add_child(_divider())
+	windows[id] = p
+	return v
+
+func open_window(id: String) -> void:
+	if not windows.has(id):
+		return
+	var w: Control = windows[id]
+	if w.visible:
+		return
+	w.visible = true
+	w.move_to_front()
+	w.modulate.a = 0.0
+	w.scale = Vector2(0.96, 0.96)
+	w.pivot_offset = w.size * 0.5
+	var tw := w.create_tween().set_parallel()
+	tw.tween_property(w, "modulate:a", 1.0, 0.12)
+	tw.tween_property(w, "scale", Vector2.ONE, 0.12)
+	Audio.play("ui_open_002", -6.0, 0.0)
+	match id:
+		"inventory":
+			_refresh_inventory()
+		"character":
+			_refresh_character()
+		"quests":
+			_refresh_quests()
+
+func close_window(id: String) -> void:
+	if windows.has(id) and windows[id].visible:
+		windows[id].visible = false
+		Audio.play("ui_close_002", -6.0, 0.0)
+		hide_tip()
+		if id == "chest":
+			chest_piece = null
+			if windows["inventory"].visible:
+				pass
+
+func toggle_window(id: String) -> void:
+	if windows[id].visible:
+		close_window(id)
+	else:
+		open_window(id)
+
+func is_blocking() -> bool:
+	return (title_root and title_root.visible) or (pause_root and pause_root.visible) or (death_root and death_root.visible) \
+		or (settings_root and settings_root.visible) or dialog_panel.visible or (map_root and map_root.visible) or (help_root and help_root.visible)
+
+func mouse_over_ui() -> bool:
+	var c := root.get_viewport().gui_get_hovered_control()
+	return c != null and c != root
+
+func text_focus() -> bool:
+	return false
+
+# ================================================================== tooltip
+func _build_tooltip() -> void:
+	tip_panel = PanelContainer.new()
+	var sb := Game.panel_style(0.97)
+	sb.set_content_margin_all(10)
+	tip_panel.add_theme_stylebox_override("panel", sb)
+	tip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_panel.visible = false
+	tip_label = _rich(true)
+	tip_label.custom_minimum_size = Vector2(280, 0)
+	tip_label.add_theme_font_size_override("normal_font_size", 17)
+	tip_panel.add_child(tip_label)
+	root.add_child(tip_panel)
+
+func show_tip(bb: String) -> void:
+	tip_label.text = bb
+	tip_panel.visible = true
+	tip_panel.reset_size()
+	tip_panel.move_to_front()
+
+func hide_tip() -> void:
+	tip_panel.visible = false
+
+# ================================================================== HUD
+func _build_hud() -> void:
+	hud = Control.new()
+	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.visible = false
+	root.add_child(hud)
+	# --- party frames (top-left)
+	var pv := VBoxContainer.new()
+	pv.position = Vector2(16, 16)
+	pv.add_theme_constant_override("separation", 6)
+	hud.add_child(pv)
+	for i in 3:
+		var p := PanelContainer.new()
+		var sb := Game.panel_style(0.82)
+		sb.set_content_margin_all(8)
+		p.add_theme_stylebox_override("panel", sb)
+		p.custom_minimum_size = Vector2(250 if i == 0 else 210, 0)
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 3)
+		p.add_child(v)
+		var top := HBoxContainer.new()
+		v.add_child(top)
+		var nm := _label("", 20 if i == 0 else 17, "title", Color(0.98, 0.86, 0.6))
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(nm)
+		var lv := _label("", 15, "bold", Color(0.8, 0.75, 0.65))
+		top.add_child(lv)
+		var hb := _bar(Color(0.72, 0.12, 0.1), 13 if i == 0 else 10)
+		v.add_child(hb)
+		var mb := _bar(Color(0.18, 0.38, 0.85), 8)
+		v.add_child(mb)
+		pv.add_child(p)
+		party_frames.append({"panel": p, "name": nm, "lvl": lv, "hp": hb, "mp": mb, "actor": null})
+	stance_label = _outlined(_label("", 16, "bold", Color(0.85, 0.9, 1.0)))
+	pv.add_child(stance_label)
+	# --- minimap (top-right)
+	minimap = UIW.MapView.new()
+	minimap.position = Vector2(1600 - 246, 16)
+	minimap.size = Vector2(230, 230)
+	hud.add_child(minimap)
+	clock_label = _outlined(_label("", 17, "bold", Color(1, 0.92, 0.75)))
+	clock_label.position = Vector2(1600 - 246, 250)
+	clock_label.size = Vector2(230, 24)
+	clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud.add_child(clock_label)
+	res_label = _rich(true)
+	res_label.position = Vector2(1600 - 262, 276)
+	res_label.size = Vector2(246, 30)
+	res_label.custom_minimum_size = Vector2(246, 0)
+	res_label.add_theme_font_override("normal_font", Game.font("bold"))
+	res_label.add_theme_font_size_override("normal_font_size", 18)
+	res_label.add_theme_constant_override("outline_size", 5)
+	res_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	hud.add_child(res_label)
+	# --- quest tracker
+	quest_tracker = _rich(true)
+	quest_tracker.position = Vector2(1600 - 330, 316)
+	quest_tracker.custom_minimum_size = Vector2(314, 0)
+	quest_tracker.size = Vector2(314, 10)
+	quest_tracker.add_theme_constant_override("outline_size", 5)
+	quest_tracker.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	quest_tracker.add_theme_font_size_override("normal_font_size", 17)
+	quest_tracker.add_theme_font_size_override("bold_font_size", 19)
+	hud.add_child(quest_tracker)
+	# --- orbs + hotbar (bottom)
+	hotbar_panel = Control.new()
+	hotbar_panel.position = Vector2(800 - 390, 900 - 130)
+	hotbar_panel.size = Vector2(780, 124)
+	hotbar_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(hotbar_panel)
+	var plate := PanelContainer.new()
+	var psb := Game.panel_style(0.88)
+	psb.set_corner_radius_all(14)
+	plate.add_theme_stylebox_override("panel", psb)
+	plate.position = Vector2(96, 36)
+	plate.size = Vector2(588, 84)
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hotbar_panel.add_child(plate)
+	var hb2 := HBoxContainer.new()
+	hb2.add_theme_constant_override("separation", 6)
+	hb2.alignment = BoxContainer.ALIGNMENT_CENTER
+	plate.add_child(hb2)
+	for i in 8:
+		var s := UIW.HotSlot.new()
+		s.key = str(i + 1)
+		s.tip_owner = self
+		s.clip_contents = true
+		var idx := i
+		s.on_click = func():
+			if ctrl:
+				ctrl.use_slot(PlayerController.HOTBAR[idx])
+		hb2.add_child(s)
+		hot_slots.append(s)
+	orb_hp = UIW.Orb.new(Color(0.78, 0.1, 0.08))
+	orb_hp.position = Vector2(0, 4)
+	hotbar_panel.add_child(orb_hp)
+	orb_mp = UIW.Orb.new(Color(0.15, 0.35, 0.95))
+	orb_mp.position = Vector2(780 - 118, 4)
+	hotbar_panel.add_child(orb_mp)
+	prompt_label = _outlined(_label("", 20, "bold", Color(1, 0.93, 0.75)), 6)
+	prompt_label.position = Vector2(400, 900 - 172)
+	prompt_label.size = Vector2(800, 30)
+	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud.add_child(prompt_label)
+	# --- target + boss frames (top-centre)
+	target_frame = PanelContainer.new()
+	var tsb := Game.panel_style(0.85)
+	tsb.set_content_margin_all(6)
+	target_frame.add_theme_stylebox_override("panel", tsb)
+	target_frame.position = Vector2(800 - 150, 16)
+	target_frame.custom_minimum_size = Vector2(300, 0)
+	target_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tv := VBoxContainer.new()
+	target_frame.add_child(tv)
+	target_name = _label("", 18, "title", Color(1, 0.85, 0.75))
+	target_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tv.add_child(target_name)
+	target_bar = _bar(Color(0.75, 0.15, 0.1), 10)
+	tv.add_child(target_bar)
+	target_frame.visible = false
+	hud.add_child(target_frame)
+	boss_frame = VBoxContainer.new()
+	boss_frame.position = Vector2(800 - 330, 20)
+	boss_frame.size = Vector2(660, 60)
+	boss_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_name = _outlined(_label("", 28, "title", Color(0.75, 1.0, 0.7)), 7)
+	boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_frame.add_child(boss_name)
+	boss_bar = _bar(Color(0.55, 0.05, 0.08), 20)
+	var bbg := StyleBoxFlat.new()
+	bbg.bg_color = Color(0.03, 0.02, 0.02, 0.92)
+	bbg.border_color = UIW.GOLD
+	bbg.set_border_width_all(2)
+	bbg.set_corner_radius_all(4)
+	boss_bar.add_theme_stylebox_override("background", bbg)
+	boss_frame.add_child(boss_bar)
+	boss_frame.visible = false
+	hud.add_child(boss_frame)
+	# --- notifications + zone title
+	notif_box = VBoxContainer.new()
+	notif_box.position = Vector2(20, 520)
+	notif_box.size = Vector2(560, 200)
+	notif_box.alignment = BoxContainer.ALIGNMENT_END
+	notif_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(notif_box)
+	zone_label = _outlined(_label("", 54, "title", Color(1, 0.9, 0.65)), 10)
+	zone_label.position = Vector2(0, 180)
+	zone_label.size = Vector2(1600, 80)
+	zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	zone_label.modulate.a = 0.0
+	hud.add_child(zone_label)
+	# --- build palette
+	_build_build_panel()
+
+func _refresh_stance() -> void:
+	if world:
+		stance_label.text = "Formation: %s [G]   Stance: %s [T]" % [world.formation.capitalize(), world.party_behavior.capitalize()]
+
+func _refresh_hotbar_icons() -> void:
+	for i in 8:
+		var id: String = PlayerController.HOTBAR[i]
+		var s: UIW.HotSlot = hot_slots[i]
+		s.ability = id
+		if id.begins_with("potion"):
+			s.icon = icons.get_icon(id)
+			s.title = "Potion"
+			s.tip = "[b]%s[/b]\n%s" % [Game.BASES[id]["name"], "Restores %d health." % Game.BASES[id]["heal"] if id == "potion_health" else "Restores %d mana." % Game.BASES[id]["mana"]]
+		elif id != "":
+			s.icon = icons.get_icon("ab:" + id)
+			var a: Dictionary = Hero.ABILITIES[id]
+			s.title = a["name"]
+			s.tip = "[b][color=#f0c870]%s[/color][/b]  [color=#8fb0ff](%d mana)[/color]\n%s\n[color=#a09080]Skill: %s · Cooldown %.1fs · Right-click casts the last spell used[/color]" % [a["name"], a["mana"], a["desc"], Game.SKILL_NAMES[a["skill"]], a["cd"]]
+		else:
+			s.icon = null
+			s.title = ""
+			s.tip = ""
+
+func notify(text: String, color: Color = Color(0.95, 0.9, 0.8)) -> void:
+	if notif_box == null:
+		return
+	var l := _outlined(_label(text, 20, "bold", color), 6)
+	notif_box.add_child(l)
+	while notif_box.get_child_count() > 6:
+		notif_box.get_child(0).free()
+	var tw := l.create_tween()
+	tw.tween_interval(4.0)
+	tw.tween_property(l, "modulate:a", 0.0, 1.0)
+	tw.tween_callback(l.queue_free)
+
+func show_zone(name_: String) -> void:
+	zone_label.text = name_
+	zone_t = 3.5
+	Audio.play("ui_maximize_003", -12.0, 0.0)
+
+func show_boss(b: Actor) -> void:
+	boss_ref = b
+	boss_name.text = b.display_name
+	boss_frame.visible = true
+	boss_frame.modulate.a = 0.0
+	boss_frame.create_tween().tween_property(boss_frame, "modulate:a", 1.0, 0.8)
+	show_zone("The Bone Warden Awakens")
+
+func hide_boss() -> void:
+	boss_frame.visible = false
+	boss_ref = null
+
+func fade_sleep(night: bool) -> void:
+	var tw := fade.create_tween()
+	tw.tween_property(fade, "color:a", 1.0, 1.0)
+	tw.tween_interval(0.6)
+	tw.tween_property(fade, "color:a", 0.0, 1.4)
+
+func _process(delta: float) -> void:
+	if tip_panel.visible:
+		var mp := root.get_global_mouse_position()
+		var p := mp + Vector2(18, 18)
+		if p.x + tip_panel.size.x > 1590:
+			p.x = mp.x - tip_panel.size.x - 12
+		if p.y + tip_panel.size.y > 890:
+			p.y = 890 - tip_panel.size.y
+		tip_panel.position = p
+	if world == null or world.player == null:
+		return
+	var pl := world.player
+	orb_hp.frac = pl.hp / max(pl.max_hp, 1.0)
+	orb_hp.label = "%d" % ceil(pl.hp)
+	orb_mp.frac = pl.mana / max(pl.max_mana, 1.0)
+	orb_mp.label = "%d" % floor(pl.mana)
+	for f in party_frames:
+		var a: Actor = f["actor"]
+		if a == null:
+			continue
+		f["hp"].max_value = a.max_hp
+		f["hp"].value = a.hp
+		f["mp"].max_value = max(a.max_mana, 1.0)
+		f["mp"].value = a.mana
+		f["mp"].visible = a.max_mana > 0
+		f["lvl"].text = ("Lv %d" % Game.hero_level()) if a == pl else ("Lv %d" % a.level)
+		f["panel"].modulate = Color(1, 1, 1, 0.5) if a.dead else Color(1, 1, 1, 1)
+	# hotbar
+	for i in 8:
+		var s: UIW.HotSlot = hot_slots[i]
+		var id := s.ability
+		if id == "":
+			continue
+		if id.begins_with("potion"):
+			s.count = Game.count_item(id)
+			s.cd = float(pl.spell_cd.get("potion", 0.0))
+			s.cd_max = 1.0
+			s.usable = s.count > 0
+		else:
+			s.cd = float(pl.spell_cd.get(id, 0.0))
+			s.cd_max = float(Hero.ABILITIES[id]["cd"])
+			var why := pl.can_use(id)
+			s.usable = why == "" or why == "Not ready yet"
+			s.selected = ctrl != null and ctrl.spell_slot == id
+	# clock
+	var t := Game.time_of_day
+	var hh := int(t)
+	var mm := int((t - hh) * 60.0)
+	var period := "Dawn" if t >= 5 and t < 8 else ("Day" if t >= 8 and t < 17.5 else ("Dusk" if t >= 17.5 and t < 20 else "Night"))
+	clock_label.text = "Day %d  ·  %02d:%02d  ·  %s" % [Game.day, hh, mm, period]
+	# target frame
+	var tgt: Actor = null
+	if ctrl and ctrl.hover is Actor and (ctrl.hover as Actor).team == Actor.Team.ENEMY:
+		tgt = ctrl.hover
+	elif pl.target and is_instance_valid(pl.target) and not pl.target.dead:
+		tgt = pl.target
+	if tgt and not tgt.is_boss:
+		target_frame.visible = true
+		target_name.text = "%s  (Lv %d)" % [tgt.display_name, tgt.level]
+		target_bar.max_value = tgt.max_hp
+		target_bar.value = tgt.hp
+	elif ctrl and ctrl.hover and not (ctrl.hover is Actor) and ctrl.hover.has_method("interact_name"):
+		target_frame.visible = false
+	else:
+		target_frame.visible = false
+	if boss_ref and is_instance_valid(boss_ref):
+		boss_bar.max_value = boss_ref.max_hp
+		boss_bar.value = boss_ref.hp
+		if boss_ref.dead or not world.boss_active:
+			if boss_frame.visible and boss_ref.dead:
+				boss_frame.create_tween().tween_property(boss_frame, "modulate:a", 0.0, 2.0)
+				boss_ref = null
+	elif boss_frame.visible and boss_frame.modulate.a <= 0.01:
+		boss_frame.visible = false
+	# zone title
+	if zone_t > 0.0:
+		zone_t -= delta
+		zone_label.modulate.a = clampf(min(zone_t, 3.5 - zone_t) * 1.5, 0.0, 1.0)
+	# interaction prompt
+	var pt: Node = ctrl.prompt_target() if ctrl and not world.build.active else null
+	if world.build.active:
+		prompt_label.text = ""
+	elif pt and pt.has_method("interact_name"):
+		var verb := "Talk to " if pt is Actor else ""
+		prompt_label.text = "[F]  %s%s" % [verb, pt.interact_name()]
+	elif ctrl and ctrl.hover and ctrl.hover.has_method("interact_name") and not (ctrl.hover is Actor and (ctrl.hover as Actor).team == Actor.Team.ENEMY):
+		prompt_label.text = ctrl.hover.interact_name()
+	else:
+		prompt_label.text = ""
+	if build_panel.visible:
+		_update_build_info()
+
+# ================================================================== resources / quests on HUD
+func _refresh_resources() -> void:
+	if res_label == null:
+		return
+	res_label.text = "[right][color=#f2c84b]%d gold[/color]   [color=#d39a62]%d wood[/color]   [color=#b9c0c8]%d stone[/color][/right]" % [Game.gold, Game.wood, Game.stone]
+	if inv_gold:
+		inv_gold.text = "Gold: %d     Wood: %d     Stone: %d" % [Game.gold, Game.wood, Game.stone]
+	if build_panel and build_panel.visible:
+		_refresh_build_palette()
+
+func _quest_bb(q: String, detail: bool) -> String:
+	var d: Dictionary = Game.QUEST_DEFS[q]
+	var s := ""
+	for o in d["objectives"]:
+		var have := Game.quest_progress(q, o[0])
+		var need := int(o[2])
+		var done := have >= need
+		var col := "#8fd18a" if done else "#e8dcc4"
+		s += "\n[color=%s]%s %s%s[/color]" % [col, "✓" if done else "•", o[1], (" (%d/%d)" % [min(have, need), need]) if need > 1 else ""]
+	return s
+
+func _refresh_quests() -> void:
+	if quest_tracker == null:
+		return
+	var s := ""
+	for q in Game.QUEST_DEFS:
+		if Game.quest_state(q) == "active":
+			s += "[right][b][color=#f0c870]%s[/color][/b]%s[/right]\n" % [Game.QUEST_DEFS[q]["title"], _quest_bb(q, false).replace("\n", "\n")]
+	if s == "" and Game.quest_state("goblins") == "inactive":
+		s = "[right][b][color=#f0c870]Hearthvale[/color][/b]\n• Speak with Elder Maren (!)[/right]"
+	quest_tracker.text = s
+	if quest_list:
+		for c in quest_list.get_children():
+			c.queue_free()
+		for q in Game.QUEST_DEFS:
+			var st := Game.quest_state(q)
+			if st == "inactive":
+				continue
+			var qq: String = q
+			var b := _button(("✓ " if st == "done" else "") + Game.QUEST_DEFS[q]["title"], func():
+				quest_sel = qq
+				_refresh_quest_detail())
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			if st == "done":
+				b.modulate = Color(0.7, 0.9, 0.7)
+			quest_list.add_child(b)
+			if quest_sel == "":
+				quest_sel = q
+		_refresh_quest_detail()
+
+func _refresh_quest_detail() -> void:
+	if quest_detail == null:
+		return
+	if quest_sel == "" or Game.quest_state(quest_sel) == "inactive":
+		quest_detail.text = "[i]No quests yet. Speak with Elder Maren in Hearthvale.[/i]"
+		return
+	var d: Dictionary = Game.QUEST_DEFS[quest_sel]
+	var rw: Dictionary = d["reward"]
+	var rws := "%d gold" % int(rw.get("gold", 0))
+	if rw.has("wood"):
+		rws += ", %d wood, %d stone" % [rw["wood"], rw["stone"]]
+	if rw.has("item"):
+		rws += ", a %s item" % rw["item"]
+	quest_detail.text = "[font_size=26][color=#f0c870]%s[/color][/font_size]\n[color=#a89880]Given by %s — %s[/color]\n\n%s\n\n[b]Objectives[/b]%s\n\n[b]Reward:[/b] %s" % [
+		d["title"], d["giver"], "[color=#8fd18a]Complete[/color]" if Game.quest_state(quest_sel) == "done" else "In progress", d["desc"], _quest_bb(quest_sel, true), rws]
+
+# ================================================================== windows
+func _build_windows() -> void:
+	_build_inventory()
+	_build_character()
+	_build_quest_log()
+	_build_chest()
+	_build_shop()
+	_build_crafting()
+	_build_dialog()
+	_build_map()
+	_build_pause()
+	_build_settings()
+	_build_help()
+	_build_death()
+	_build_title()
+
+# --------------------------------------------------------------- inventory
+func _build_inventory() -> void:
+	var v := _window("inventory", "Inventory", Vector2(860, 560), Vector2(1600 - 900, 120))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 18)
+	v.add_child(h)
+	# paper doll
+	var doll := VBoxContainer.new()
+	doll.custom_minimum_size = Vector2(250, 0)
+	h.add_child(doll)
+	doll.add_child(_label("Equipment", 20, "title", Color(0.9, 0.78, 0.55)))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 6)
+	doll.add_child(g)
+	for s in EQ_SLOTS:
+		var box := VBoxContainer.new()
+		var sl := UIW.ItemSlot.new(84)
+		sl.placeholder = EQ_LABELS[s]
+		sl.tip_owner = self
+		var slot_name: String = s
+		sl.on_left = func(_i): Game.unequip(slot_name)
+		sl.on_right = func(_i): Game.unequip(slot_name)
+		box.add_child(sl)
+		var lab := _label(EQ_LABELS[s], 14, "body", Color(0.7, 0.62, 0.5))
+		lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(lab)
+		g.add_child(box)
+		eq_slots[s] = sl
+	inv_stats = _rich(true)
+	inv_stats.add_theme_font_size_override("normal_font_size", 16)
+	doll.add_child(inv_stats)
+	# bag
+	var bag := VBoxContainer.new()
+	h.add_child(bag)
+	bag.add_child(_label("Pack", 20, "title", Color(0.9, 0.78, 0.55)))
+	var grid := GridContainer.new()
+	grid.columns = 8
+	grid.add_theme_constant_override("h_separation", 5)
+	grid.add_theme_constant_override("v_separation", 5)
+	bag.add_child(grid)
+	for i in Game.INV_SIZE:
+		var sl2 := UIW.ItemSlot.new(64)
+		sl2.index = i
+		sl2.tip_owner = self
+		sl2.on_left = _inv_left
+		sl2.on_right = _inv_right
+		grid.add_child(sl2)
+		inv_slots.append(sl2)
+	inv_gold = _label("", 18, "bold", Color(1, 0.85, 0.45))
+	bag.add_child(inv_gold)
+	var hint := _label("Left-click: equip / use     Right-click: drop (sell at a shop, store at a chest)", 14, "body", Color(0.65, 0.58, 0.48))
+	bag.add_child(hint)
+
+func _inv_left(i: int) -> void:
+	var it = Game.inventory[i]
+	if it == null:
+		return
+	if windows["chest"].visible and chest_piece:
+		Game.chest_store(chest_piece.data["items"], i)
+		_refresh_chest()
+		return
+	if windows["shop"].visible:
+		_sell(i)
+		return
+	var b := Game.base_of(it)
+	if b.get("consumable", false):
+		if world:
+			world.player.drink(it["base"])
+	elif b["slot"] != "":
+		if Game.equip_from_inventory(i):
+			Audio.play("drawKnife1" if b["slot"] == "weapon" else "cloth1", -4.0)
+
+func _inv_right(i: int) -> void:
+	var it = Game.inventory[i]
+	if it == null:
+		return
+	if windows["chest"].visible and chest_piece:
+		Game.chest_store(chest_piece.data["items"], i)
+		_refresh_chest()
+		return
+	if windows["shop"].visible:
+		_sell(i)
+		return
+	Game.inventory[i] = null
+	Game.inventory_changed.emit()
+	if world:
+		var p := world.player
+		world.drop_item(p.global_position + Vector3(sin(p.face_yaw), 0, cos(p.face_yaw)) * 1.5, it)
+
+func _refresh_inventory() -> void:
+	if inv_slots.is_empty():
+		return
+	for i in Game.INV_SIZE:
+		var it = Game.inventory[i]
+		inv_slots[i].set_item(it, icons.item_icon(it) if it != null else null)
+		inv_slots[i].price = Game.sell_value(it) if (it != null and windows.has("shop") and windows["shop"].visible) else -1
+	for s in EQ_SLOTS:
+		var it2 = Game.equipment[s]
+		eq_slots[s].set_item(it2, icons.item_icon(it2) if it2 != null else null)
+	inv_stats.text = "[color=#c8b898]Armor[/color] %d   [color=#c8b898]Health[/color] %d   [color=#c8b898]Mana[/color] %d\n[color=#c8b898]Weapon[/color] %s (%s)" % [Game.armor(), Game.max_hp(), Game.max_mana(), Game.weapon_kind().capitalize(), Game.SKILL_NAMES[Game.weapon_skill()]]
+	_refresh_resources()
+	if windows.has("chest") and windows["chest"].visible:
+		_refresh_chest()
+	if windows.has("shop") and windows["shop"].visible:
+		_refresh_shop()
+	if windows.has("crafting") and windows["crafting"].visible:
+		_refresh_crafting()
+
+# --------------------------------------------------------------- character
+func _build_character() -> void:
+	var v := _window("character", "Character & Skills", Vector2(560, 600), Vector2(40, 140))
+	var intro := _rich(true)
+	intro.text = "[color=#a89880]Hearthsiege has no classes: every skill grows by using it. Swing a blade to raise Melee, shoot to raise Ranged, burn foes for Combat Magic and heal for Nature Magic.[/color]"
+	intro.add_theme_font_size_override("normal_font_size", 16)
+	v.add_child(intro)
+	for s in ["melee", "ranged", "combat_magic", "nature_magic"]:
+		var row := VBoxContainer.new()
+		var top := HBoxContainer.new()
+		row.add_child(top)
+		var nm := _label(Game.SKILL_NAMES[s], 21, "title", Color(0.95, 0.82, 0.55))
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(nm)
+		var lv := _label("", 21, "bold", Color(1, 0.95, 0.85))
+		top.add_child(lv)
+		var cols := {"melee": Color(0.8, 0.3, 0.2), "ranged": Color(0.35, 0.7, 0.3), "combat_magic": Color(0.95, 0.5, 0.15), "nature_magic": Color(0.3, 0.75, 0.6)}
+		var bar := _bar(cols[s], 12)
+		row.add_child(bar)
+		var xp := _label("", 14, "body", Color(0.7, 0.62, 0.5))
+		row.add_child(xp)
+		v.add_child(row)
+		skill_rows[s] = {"lv": lv, "bar": bar, "xp": xp}
+	v.add_child(_divider())
+	char_text = _rich(true)
+	char_text.add_theme_font_size_override("normal_font_size", 17)
+	v.add_child(char_text)
+
+func _refresh_character() -> void:
+	if char_text == null:
+		return
+	for s in skill_rows:
+		var r: Dictionary = skill_rows[s]
+		var base := Game.base_skill(s)
+		var tot := Game.skill_level(s)
+		r["lv"].text = ("%d" % tot) + ((" (+%d)" % (tot - base)) if tot != base else "")
+		var need := Game.xp_to_next(base)
+		r["bar"].max_value = need
+		r["bar"].value = float(Game.skills[s]["xp"])
+		r["xp"].text = "%d / %d xp to level %d" % [int(Game.skills[s]["xp"]), int(need), base + 1]
+	var dmg := "%d-%d" % _dmg_range()
+	char_text.text = "[table=4][cell][color=#c8b898]Strength[/color]  [/cell][cell]%d   [/cell][cell][color=#c8b898]Health[/color]  [/cell][cell]%d[/cell][cell][color=#c8b898]Dexterity[/color]  [/cell][cell]%d   [/cell][cell][color=#c8b898]Mana[/color]  [/cell][cell]%d[/cell][cell][color=#c8b898]Intelligence[/color]  [/cell][cell]%d   [/cell][cell][color=#c8b898]Armor[/color]  [/cell][cell]%d[/cell][cell][color=#c8b898]Damage[/color]  [/cell][cell]%s   [/cell][cell][color=#c8b898]Attack time[/color]  [/cell][cell]%.2fs[/cell][/table]\n[color=#a89880]Hero level %d   ·   Foes slain %d   ·   Day %d[/color]" % [
+		Game.strength(), int(Game.max_hp()), Game.dexterity(), int(Game.max_mana()), Game.intelligence(), Game.armor(), dmg, Game.attack_interval(), Game.hero_level(), Game.kills, Game.day]
+
+func _dmg_range() -> Array:
+	var lo := 9999.0
+	var hi := 0.0
+	for i in 30:
+		var d := Game.roll_weapon_damage()
+		lo = min(lo, d)
+		hi = max(hi, d)
+	return [int(lo), int(hi)]
+
+# --------------------------------------------------------------- quest log
+func _build_quest_log() -> void:
+	var v := _window("quests", "Quest Log", Vector2(820, 520))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 16)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(h)
+	quest_list = VBoxContainer.new()
+	quest_list.custom_minimum_size = Vector2(250, 0)
+	h.add_child(quest_list)
+	quest_detail = _rich(false)
+	quest_detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quest_detail.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	quest_detail.mouse_filter = Control.MOUSE_FILTER_STOP
+	h.add_child(quest_detail)
+
+# --------------------------------------------------------------- chest
+func _build_chest() -> void:
+	var v := _window("chest", "Storage Chest", Vector2(560, 560), Vector2(60, 120))
+	v.add_child(_label("Click an item to move it into your pack. Click pack items (Inventory window) to store them.", 15, "body", Color(0.7, 0.62, 0.5)))
+	var grid := GridContainer.new()
+	grid.columns = 8
+	grid.add_theme_constant_override("h_separation", 5)
+	grid.add_theme_constant_override("v_separation", 5)
+	v.add_child(grid)
+	for i in Game.CHEST_SIZE:
+		var sl := UIW.ItemSlot.new(60)
+		sl.index = i
+		sl.tip_owner = self
+		sl.on_left = func(idx):
+			if chest_piece:
+				Game.chest_take(chest_piece.data["items"], idx)
+				_refresh_chest()
+		sl.on_right = sl.on_left
+		grid.add_child(sl)
+		chest_slots.append(sl)
+	var h := HBoxContainer.new()
+	v.add_child(h)
+	h.add_child(_button("Store all potions", func():
+		if chest_piece == null:
+			return
+		for i in Game.INV_SIZE:
+			var it = Game.inventory[i]
+			if it != null and Game.base_of(it).get("consumable", false):
+				Game.chest_store(chest_piece.data["items"], i)
+		_refresh_chest()))
+	h.add_child(_button("Store all unequipped gear", func():
+		if chest_piece == null:
+			return
+		for i in Game.INV_SIZE:
+			var it = Game.inventory[i]
+			if it != null and not Game.base_of(it).get("consumable", false):
+				Game.chest_store(chest_piece.data["items"], i)
+		_refresh_chest()))
+
+func open_chest(c: BuildPiece) -> void:
+	chest_piece = c
+	open_window("chest")
+	open_window("inventory")
+	_refresh_chest()
+
+func _refresh_chest() -> void:
+	if chest_piece == null or not is_instance_valid(chest_piece):
+		return
+	var items: Array = chest_piece.data["items"]
+	for i in chest_slots.size():
+		var it = items[i] if i < items.size() else null
+		chest_slots[i].set_item(it, icons.item_icon(it) if it != null else null)
+
+# --------------------------------------------------------------- shop
+func _build_shop() -> void:
+	var v := _window("shop", "Tobin's Wares", Vector2(600, 600), Vector2(60, 110))
+	v.add_child(_label("Click to buy. Click items in your pack to sell them.", 15, "body", Color(0.7, 0.62, 0.5)))
+	var grid := GridContainer.new()
+	grid.columns = 8
+	grid.add_theme_constant_override("h_separation", 5)
+	grid.add_theme_constant_override("v_separation", 5)
+	v.add_child(grid)
+	for i in 16:
+		var sl := UIW.ItemSlot.new(62)
+		sl.index = i
+		sl.tip_owner = self
+		sl.on_left = _buy
+		sl.on_right = _buy
+		grid.add_child(sl)
+		shop_slots.append(sl)
+	v.add_child(_divider())
+	v.add_child(_label("Building materials", 20, "title", Color(0.9, 0.78, 0.55)))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	v.add_child(h)
+	h.add_child(_button("10 Wood — 25g", func(): _buy_res(10, 0, 25)))
+	h.add_child(_button("10 Stone — 35g", func(): _buy_res(0, 10, 35)))
+	h.add_child(_button("Sell 10 Wood — 10g", func(): _sell_res(10, 0, 10)))
+	h.add_child(_button("Sell 10 Stone — 14g", func(): _sell_res(0, 10, 14)))
+
+func open_shop() -> void:
+	close_dialog()
+	if shop_stock.is_empty() or int(Game.flags.get("shop_day", -1)) != Game.day:
+		_restock()
+	open_window("shop")
+	open_window("inventory")
+	_refresh_shop()
+	_refresh_inventory()
+
+func _restock() -> void:
+	Game.flags["shop_day"] = Game.day
+	shop_stock = [Game.make_item("potion_health", 0, 5), Game.make_item("potion_mana", 0, 5), Game.make_item("helm", 0), Game.make_item("leather", 0),
+		Game.make_item("crossbow", 0), Game.make_item("staff", 0), Game.make_item("badge_shield", 0)]
+	var lvl := 1 + Game.hero_level() / 3
+	for i in 6:
+		shop_stock.append(Game.roll_loot(lvl + 1, 0.35))
+
+func _refresh_shop() -> void:
+	for i in shop_slots.size():
+		var it = shop_stock[i] if i < shop_stock.size() else null
+		shop_slots[i].set_item(it, icons.item_icon(it) if it != null else null)
+		shop_slots[i].price = Game.buy_value(it) if it != null else -1
+
+func _buy(i: int) -> void:
+	if i >= shop_stock.size():
+		return
+	var it: Dictionary = shop_stock[i]
+	var stack: bool = Game.base_of(it).get("stackable", false)
+	var one := it.duplicate(true)
+	if stack:
+		one["count"] = 1
+	var price := Game.buy_value(one)
+	if Game.gold < price:
+		notify("Not enough gold.", Color(1, 0.5, 0.4))
+		Audio.play("ui_error_004", -6.0, 0.0)
+		return
+	if Game.add_item(one):
+		Game.add_gold(-price)
+		Audio.play("handleCoins", -4.0)
+		if stack:
+			it["count"] = int(it["count"]) - 1
+			if int(it["count"]) <= 0:
+				shop_stock.remove_at(i)
+		else:
+			shop_stock.remove_at(i)
+	_refresh_shop()
+
+func _sell(i: int) -> void:
+	var it = Game.inventory[i]
+	if it == null:
+		return
+	var v := Game.sell_value(it)
+	Game.inventory[i] = null
+	Game.add_gold(v)
+	Audio.play("handleCoins", -4.0)
+	notify("Sold %s for %d gold" % [it["name"], v], Color(1, 0.85, 0.4))
+	Game.inventory_changed.emit()
+
+func _buy_res(w: int, s: int, g: int) -> void:
+	if Game.gold < g:
+		notify("Not enough gold.", Color(1, 0.5, 0.4))
+		return
+	Game.add_gold(-g)
+	Game.add_resources(w, s)
+	Audio.play("item_wood_01" if w > 0 else "item_stone_01", -4.0)
+
+func _sell_res(w: int, s: int, g: int) -> void:
+	if Game.wood < w or Game.stone < s:
+		notify("You don't have that much.", Color(1, 0.5, 0.4))
+		return
+	Game.add_resources(-w, -s)
+	Game.add_gold(g)
+	Audio.play("handleCoins", -4.0)
+
+# --------------------------------------------------------------- crafting
+const RECIPES := [
+	["Health Potion ×2", {"wood": 1, "gold": 10}, "potion_health"],
+	["Mana Potion ×2", {"wood": 1, "gold": 10}, "potion_mana"],
+	["Oaken Round Shield (Magic)", {"wood": 8, "stone": 2}, "round_shield"],
+	["Hunter's Crossbow (Magic)", {"wood": 10, "gold": 20}, "crossbow"],
+	["Ashwood Staff (Magic)", {"wood": 10, "gold": 25}, "staff"],
+	["Stonebound Helm (Magic)", {"stone": 10, "gold": 30}, "helm"],
+	["Tower Shield (Rare)", {"wood": 10, "stone": 12, "gold": 60}, "tower_shield"],
+]
+
+func _build_crafting() -> void:
+	var v := _window("crafting", "Crafting Bench", Vector2(560, 540), Vector2(70, 130))
+	v.add_child(_label("Turn timber, stone and coin into supplies and gear.", 15, "body", Color(0.7, 0.62, 0.5)))
+	craft_list = VBoxContainer.new()
+	craft_list.add_theme_constant_override("separation", 6)
+	v.add_child(craft_list)
+
+func open_crafting(_b: BuildPiece) -> void:
+	open_window("crafting")
+	_refresh_crafting()
+
+func _refresh_crafting() -> void:
+	for c in craft_list.get_children():
+		c.queue_free()
+	for r in RECIPES:
+		var h := HBoxContainer.new()
+		var ic := TextureRect.new()
+		ic.texture = icons.get_icon(r[2])
+		ic.custom_minimum_size = Vector2(44, 44)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		h.add_child(ic)
+		var cost: Dictionary = r[1]
+		var cs := []
+		for k in ["wood", "stone", "gold"]:
+			if cost.has(k):
+				cs.append("%d %s" % [cost[k], k])
+		var l := _label("%s\n%s" % [r[0], ", ".join(cs)], 16, "body", Color(0.93, 0.88, 0.78) if Game.can_afford(cost) else Color(0.6, 0.5, 0.45))
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(l)
+		var rr: Array = r
+		var b := _button("Craft", func(): craft(rr))
+		b.disabled = not Game.can_afford(cost)
+		h.add_child(b)
+		craft_list.add_child(h)
+
+func craft(r: Array) -> bool:
+	var cost: Dictionary = r[1]
+	if not Game.can_afford(cost):
+		return false
+	var base: String = r[2]
+	var it: Dictionary
+	if base.begins_with("potion"):
+		it = Game.make_item(base, 0, 2)
+	else:
+		it = Game.make_item(base, 2 if base == "tower_shield" else 1, 1, 2 + Game.hero_level() / 3)
+	if Game.add_item(it):
+		Game.pay(cost)
+		Audio.play("build_wood", -2.0)
+		notify("Crafted " + it["name"], Game.item_color(it))
+		_refresh_crafting()
+		return true
+	return false
+
+# --------------------------------------------------------------- dialogue
+func _build_dialog() -> void:
+	dialog_panel = PanelContainer.new()
+	var sb := Game.panel_style(0.95)
+	sb.set_content_margin_all(18)
+	sb.set_border_width_all(3)
+	dialog_panel.add_theme_stylebox_override("panel", sb)
+	dialog_panel.position = Vector2(800 - 420, 900 - 330)
+	dialog_panel.custom_minimum_size = Vector2(840, 0)
+	dialog_panel.visible = false
+	root.add_child(dialog_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	dialog_panel.add_child(v)
+	dialog_name = _label("", 26, "title", Color(0.98, 0.82, 0.5))
+	v.add_child(dialog_name)
+	dialog_text = _rich(true)
+	dialog_text.add_theme_font_size_override("normal_font_size", 20)
+	v.add_child(dialog_text)
+	dialog_opts = HBoxContainer.new()
+	dialog_opts.add_theme_constant_override("separation", 10)
+	v.add_child(dialog_opts)
+
+func open_dialog(who: String, text: String, opts: Array) -> void:
+	dialog_name.text = who
+	dialog_text.text = text
+	for c in dialog_opts.get_children():
+		c.queue_free()
+	for o in opts:
+		dialog_opts.add_child(_button(o[0], o[1]))
+	dialog_panel.visible = true
+	dialog_panel.reset_size()
+	dialog_panel.position.y = 900 - 40 - dialog_panel.size.y
+	Audio.play("bookOpen", -6.0)
+
+func close_dialog() -> void:
+	if dialog_panel.visible:
+		dialog_panel.visible = false
+
+# --------------------------------------------------------------- map
+func _build_map() -> void:
+	map_root = PanelContainer.new()
+	var sb := Game.panel_style(0.97)
+	sb.set_border_width_all(3)
+	map_root.add_theme_stylebox_override("panel", sb)
+	map_root.position = Vector2(300, 40)
+	map_root.size = Vector2(1000, 820)
+	map_root.visible = false
+	root.add_child(map_root)
+	var v := VBoxContainer.new()
+	map_root.add_child(v)
+	var t := _title("Map of the Vale  (M to close)", 24)
+	v.add_child(t)
+	bigmap = UIW.MapView.new()
+	bigmap.follow = false
+	bigmap.custom_minimum_size = Vector2(960, 750)
+	bigmap.scale_px = 1.55
+	bigmap.center = Vector2(-10, -88)
+	v.add_child(bigmap)
+
+# --------------------------------------------------------------- pause / settings / help
+func _center_box(parent: Control, w: float) -> VBoxContainer:
+	var p := PanelContainer.new()
+	var sb := Game.panel_style(0.96)
+	sb.set_content_margin_all(26)
+	sb.set_border_width_all(3)
+	p.add_theme_stylebox_override("panel", sb)
+	p.custom_minimum_size = Vector2(w, 0)
+	parent.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	p.add_child(v)
+	p.resized.connect(func(): p.position = (Vector2(1600, 900) - p.size) * 0.5)
+	return v
+
+func _dim_root() -> Control:
+	var c := ColorRect.new()
+	c.color = Color(0, 0, 0, 0.55)
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.visible = false
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(c)
+	return c
+
+func _build_pause() -> void:
+	pause_root = _dim_root()
+	var v := _center_box(pause_root, 380)
+	v.add_child(_title("Paused", 36))
+	v.add_child(_divider())
+	v.add_child(_button("Resume", func(): toggle_pause(false)))
+	v.add_child(_button("Save Game", func():
+		if Game.save_game():
+			notify("Game saved.", Color(0.7, 1, 0.7))
+		toggle_pause(false)))
+	v.add_child(_button("Load Game", func():
+		toggle_pause(false)
+		title_action.emit("load")))
+	v.add_child(_button("Settings", func(): open_settings()))
+	v.add_child(_button("Controls", func(): help_root.visible = true))
+	v.add_child(_button("Quit to Title", func():
+		toggle_pause(false)
+		title_action.emit("title")))
+	v.add_child(_button("Quit Game", func(): get_tree().quit()))
+
+func toggle_pause(on: bool) -> void:
+	pause_root.visible = on
+	get_tree().paused = on
+	Audio.play("ui_open_002" if on else "ui_close_002", -6.0, 0.0)
+
+var gfx_buttons: Array = []
+func _build_settings() -> void:
+	settings_root = _dim_root()
+	var v := _center_box(settings_root, 560)
+	v.add_child(_title("Settings", 34))
+	v.add_child(_divider())
+	v.add_child(_label("Graphics quality", 20, "title", Color(0.9, 0.78, 0.55)))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	v.add_child(h)
+	for i in 3:
+		var lvl := i
+		var b := _button(["Low", "Medium", "High"][i], func():
+			Game.set_graphics(lvl)
+			_refresh_gfx_buttons(), 150)
+		b.toggle_mode = true
+		h.add_child(b)
+		gfx_buttons.append(b)
+	var desc := _label("Low: no SSAO/glow, 2K shadows, sparse grass, 85% FSR scaling.\nMedium: SSAO, glow, 4K shadows, 2× MSAA.  High: + SSIL, volumetric fog, soft shadows, 4× MSAA, lush grass.", 14, "body", Color(0.65, 0.58, 0.48))
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD
+	v.add_child(desc)
+	for row in [["Master volume", "master_volume"], ["Music volume", "music_volume"], ["Effects volume", "sfx_volume"]]:
+		var hh := HBoxContainer.new()
+		var l := _label(row[0], 18)
+		l.custom_minimum_size = Vector2(180, 0)
+		hh.add_child(l)
+		var s := HSlider.new()
+		s.min_value = 0.0
+		s.max_value = 1.0
+		s.step = 0.05
+		s.value = Game.get(row[1])
+		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		s.custom_minimum_size = Vector2(0, 26)
+		var prop: String = row[1]
+		s.value_changed.connect(func(val):
+			Game.set(prop, val)
+			Audio.apply_volumes()
+			Game.save_settings())
+		hh.add_child(s)
+		v.add_child(hh)
+	var fs := CheckBox.new()
+	fs.text = "Fullscreen"
+	fs.button_pressed = Game.fullscreen
+	fs.toggled.connect(func(on):
+		Game.fullscreen = on
+		Game.apply_window_mode()
+		Game.save_settings())
+	v.add_child(fs)
+	var dn := CheckBox.new()
+	dn.text = "Floating damage numbers"
+	dn.button_pressed = Game.damage_numbers
+	dn.toggled.connect(func(on):
+		Game.damage_numbers = on
+		Game.save_settings())
+	v.add_child(dn)
+	v.add_child(_button("Done", func(): settings_root.visible = false))
+	_refresh_gfx_buttons()
+
+func _refresh_gfx_buttons() -> void:
+	for i in gfx_buttons.size():
+		gfx_buttons[i].button_pressed = Game.graphics == i
+
+func open_settings() -> void:
+	_refresh_gfx_buttons()
+	settings_root.visible = true
+	settings_root.move_to_front()
+
+const CONTROLS_TEXT := """[b][color=#f0c870]Movement & combat[/color][/b]
+Left-click ground: move (hold to keep walking)   ·   W A S D: move
+Left-click enemy: attack   ·   Left-click NPC / loot / chest / door: interact
+Right-click: cast the selected spell (Fireball or Heal) at the cursor
+1-4: Power Strike, Volley, Fireball, Healing Light   ·   5-6: health / mana potion
+F: interact with the nearest thing   ·   Alt: show all loot names
+[b][color=#f0c870]Camera[/color][/b]
+Q / E or middle-mouse drag: orbit   ·   Mouse wheel: zoom
+[b][color=#f0c870]Party[/color][/b]
+G: cycle formation (Wedge / Line / Column)   ·   T: cycle stance (Aggressive / Defensive / Passive)
+[b][color=#f0c870]Windows[/color][/b]
+I or Tab: inventory   ·   K: character & skills   ·   J: quest log   ·   M: map   ·   Esc: pause
+F5: quick save   ·   F9: quick load
+[b][color=#f0c870]Building (on your plot)[/color][/b]
+B: build mode   ·   Left-click: place   ·   Right-click / X: remove (full refund)
+R: rotate   ·   PgUp / PgDn: build on upper / ground floor   ·   1-8: pick from the current tab
+Click a tree to chop wood and a big rock to mine stone, or buy them from Tobin."""
+
+func _build_help() -> void:
+	help_root = _dim_root()
+	var v := _center_box(help_root, 900)
+	v.add_child(_title("Controls", 34))
+	var r := _rich(true)
+	r.text = CONTROLS_TEXT
+	r.add_theme_font_size_override("normal_font_size", 18)
+	v.add_child(r)
+	v.add_child(_button("Close", func(): help_root.visible = false))
+
+# --------------------------------------------------------------- death
+func _build_death() -> void:
+	death_root = _dim_root()
+	death_root.color = Color(0.15, 0, 0, 0.55)
+	var v := _center_box(death_root, 460)
+	v.add_child(_title("You Have Fallen", 40))
+	var l := _label("Your companions drag you back to safety.\nYou will lose 10% of your gold.", 18)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(l)
+	v.add_child(_button("Rise Again", func():
+		death_root.visible = false
+		if world:
+			world.respawn()))
+	v.add_child(_button("Load Last Save", func():
+		death_root.visible = false
+		title_action.emit("load")))
+
+func show_death() -> void:
+	death_root.visible = true
+	death_root.move_to_front()
+
+# --------------------------------------------------------------- title
+var title_buttons: VBoxContainer
+var continue_btn: Button
+func _build_title() -> void:
+	title_root = Control.new()
+	title_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_root.visible = false
+	root.add_child(title_root)
+	var grad := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	g.colors = PackedColorArray([Color(0, 0, 0, 0.75), Color(0, 0, 0, 0.15), Color(0, 0, 0, 0.0)])
+	gt.gradient = g
+	gt.fill_from = Vector2(0, 0.5)
+	gt.fill_to = Vector2(1, 0.5)
+	grad.texture = gt
+	grad.set_anchors_preset(Control.PRESET_FULL_RECT)
+	grad.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	grad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_root.add_child(grad)
+	var logo := _outlined(_label("HEARTHSIEGE", 96, "title", Color(1.0, 0.84, 0.52)), 14)
+	logo.position = Vector2(110, 170)
+	logo.add_theme_constant_override("shadow_offset_y", 6)
+	logo.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+	title_root.add_child(logo)
+	var sub := _outlined(_label("Defend the vale.  Build a home.", 30, "title", Color(0.95, 0.9, 0.8)), 8)
+	sub.position = Vector2(118, 290)
+	title_root.add_child(sub)
+	title_buttons = VBoxContainer.new()
+	title_buttons.position = Vector2(118, 400)
+	title_buttons.custom_minimum_size = Vector2(320, 0)
+	title_buttons.add_theme_constant_override("separation", 12)
+	title_root.add_child(title_buttons)
+	continue_btn = _button("Continue", func(): title_action.emit("continue"), 320)
+	title_buttons.add_child(continue_btn)
+	title_buttons.add_child(_button("New Game", func(): title_action.emit("new"), 320))
+	title_buttons.add_child(_button("Settings", func(): open_settings(), 320))
+	title_buttons.add_child(_button("Controls", func(): help_root.visible = true, 320))
+	title_buttons.add_child(_button("Quit", func(): get_tree().quit(), 320))
+	for b in title_buttons.get_children():
+		(b as Button).add_theme_font_override("font", Game.font("title"))
+		(b as Button).add_theme_font_size_override("font_size", 24)
+		(b as Button).custom_minimum_size = Vector2(320, 54)
+	var ver := _outlined(_label("A vertical slice · Godot 4 · CC0 art by Kay Lousberg, Quaternius, ambientCG & Kenney", 15, "body", Color(0.85, 0.8, 0.7)), 4)
+	ver.position = Vector2(118, 860)
+	title_root.add_child(ver)
+
+func show_title(has_save: bool) -> void:
+	title_root.visible = true
+	continue_btn.visible = has_save
+	hud.visible = false
+
+func hide_title() -> void:
+	title_root.visible = false
+
+# ================================================================== build palette
+func _build_build_panel() -> void:
+	build_panel = PanelContainer.new()
+	var sb := Game.panel_style(0.93)
+	sb.set_content_margin_all(12)
+	build_panel.add_theme_stylebox_override("panel", sb)
+	build_panel.position = Vector2(170, 900 - 246)
+	build_panel.custom_minimum_size = Vector2(1260, 0)
+	build_panel.visible = false
+	root.add_child(build_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	build_panel.add_child(v)
+	var top := HBoxContainer.new()
+	v.add_child(top)
+	var t := _label("BUILD MODE", 24, "title", Color(1, 0.82, 0.45))
+	top.add_child(t)
+	top.add_child(VSeparator.new())
+	for cat in ["Structure", "Furniture"]:
+		var c: String = cat
+		var b := _button(cat, func():
+			build_cat = c
+			_refresh_build_palette())
+		b.toggle_mode = true
+		b.name = "Cat_" + cat
+		top.add_child(b)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(sp)
+	top.add_child(_button("Exit build mode (B)", func(): toggle_build(false)))
+	var row := HBoxContainer.new()
+	row.name = "Row"
+	row.add_theme_constant_override("separation", 6)
+	v.add_child(row)
+	build_info = _rich(true)
+	build_info.add_theme_font_size_override("normal_font_size", 17)
+	v.add_child(build_info)
+
+func _refresh_build_palette() -> void:
+	if build_panel == null or world == null:
+		return
+	var row: HBoxContainer = build_panel.get_child(0).get_node("Row")
+	for c in row.get_children():
+		c.queue_free()
+	build_buttons.clear()
+	var top: HBoxContainer = build_panel.get_child(0).get_child(0)
+	for cat in ["Structure", "Furniture"]:
+		(top.get_node("Cat_" + cat) as Button).button_pressed = build_cat == cat
+	var n := 0
+	for id in BuildSystem.ORDER:
+		var d: Dictionary = BuildSystem.PIECES[id]
+		if d["cat"] != build_cat:
+			continue
+		n += 1
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(88, 96)
+		b.icon = icons.get_icon("piece:" + id)
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.text = ("%d " % n if n <= 8 else "") + d["name"].split(" ")[0] if b.icon == null else ("%d" % n if n <= 8 else "")
+		b.add_theme_font_size_override("font_size", 14)
+		b.toggle_mode = true
+		b.button_pressed = world.build.current == id
+		b.clip_text = true
+		var afford := Game.can_afford(d["cost"])
+		b.modulate = Color(1, 1, 1) if afford else Color(1, 0.6, 0.55)
+		var pid: String = id
+		b.pressed.connect(func():
+			select_piece(pid))
+		var cost_s := _cost_str(d["cost"])
+		b.mouse_entered.connect(func(): show_tip("[b][color=#f0c870]%s[/color][/b]\n%s\n[color=#e8c060]Cost: %s[/color]" % [d["name"], d["desc"], cost_s]))
+		b.mouse_exited.connect(hide_tip)
+		row.add_child(b)
+		build_buttons[id] = b
+
+func _cost_str(cost: Dictionary) -> String:
+	var parts := []
+	for k in ["wood", "stone", "gold"]:
+		if cost.has(k):
+			parts.append("%d %s" % [cost[k], k])
+	return ", ".join(parts)
+
+func select_piece(id: String) -> void:
+	world.build.select(id)
+	Audio.play("ui_click_002", -8.0, 0.0)
+	for k in build_buttons:
+		build_buttons[k].button_pressed = k == id
+
+func build_hotkey(i: int) -> void:
+	var n := 0
+	for id in BuildSystem.ORDER:
+		if BuildSystem.PIECES[id]["cat"] != build_cat:
+			continue
+		if n == i:
+			select_piece(id)
+			return
+		n += 1
+
+func _update_build_info() -> void:
+	var b := world.build
+	var d: Dictionary = BuildSystem.PIECES[b.current]
+	var status := ""
+	if b.ghost_slot.is_empty():
+		status = "[color=#d0a070]Point at your plot (the gold outline east of the village).[/color]"
+	elif b.ghost_ok:
+		status = "[color=#7fe08a]✔ Valid placement — left-click to build[/color]"
+	else:
+		status = "[color=#ff7a6a]✘ %s[/color]" % b.ghost_reason
+	var hov := ""
+	if b.hover_piece:
+		hov = "   ·   [color=#ffb070]Right-click / X removes %s (refund %s)[/color]" % [BuildSystem.PIECES[b.hover_piece.def_id]["name"], _cost_str(BuildSystem.PIECES[b.hover_piece.def_id]["cost"])]
+	build_info.text = "[b][color=#f0c870]%s[/color][/b] — %s   [color=#e8c060]Cost: %s[/color]   [color=#a89880](you have %d wood, %d stone, %d gold)[/color]\n%s%s\n[color=#a89880]R rotate · PgUp/PgDn floor %d · 1-8 pick · Q/E orbit camera · B / Esc exit[/color]" % [
+		d["name"], d["desc"], _cost_str(d["cost"]), Game.wood, Game.stone, Game.gold, status, hov, b.build_level + 1]
+
+func toggle_build(on: bool) -> void:
+	if world == null:
+		return
+	var b := world.build
+	if on == b.active:
+		return
+	if on:
+		if world.player.global_position.distance_to(Layout.PLOT_CENTER) > 60.0:
+			notify("You can only build on your plot east of the village.", Color(1, 0.6, 0.45))
+			Audio.play("ui_error_004", -6.0, 0.0)
+			return
+		b.enter()
+		build_panel.visible = true
+		hotbar_panel.visible = false
+		_refresh_build_palette()
+		Audio.play("ui_open_002", -4.0, 0.0)
+		if Game.quest_state("hearth") == "inactive":
+			notify("Tip: Elder Maren has a quest about this plot.", Color(0.9, 0.85, 0.6))
+	else:
+		b.exit()
+		build_panel.visible = false
+		hotbar_panel.visible = true
+		hide_tip()
+		Audio.play("ui_close_002", -4.0, 0.0)
+
+# ================================================================== global keys
+func _unhandled_input(e: InputEvent) -> void:
+	if not (e is InputEventKey) or not e.pressed or e.echo:
+		return
+	if title_root.visible:
+		return
+	if e.is_action("pause"):
+		if help_root.visible:
+			help_root.visible = false
+		elif settings_root.visible:
+			settings_root.visible = false
+		elif dialog_panel.visible:
+			close_dialog()
+		elif map_root.visible:
+			map_root.visible = false
+		elif world and world.build.active:
+			toggle_build(false)
+		else:
+			var any := false
+			for k in windows:
+				if windows[k].visible:
+					close_window(k)
+					any = true
+			if not any and not death_root.visible:
+				toggle_pause(not pause_root.visible)
+		get_viewport().set_input_as_handled()
+		return
+	if pause_root.visible or death_root.visible or world == null:
+		return
+	if e.is_action("inventory"):
+		toggle_window("inventory")
+	elif e.is_action("character"):
+		toggle_window("character")
+	elif e.is_action("quests"):
+		toggle_window("quests")
+	elif e.is_action("map"):
+		map_root.visible = not map_root.visible
+		Audio.play("bookOpen" if map_root.visible else "bookClose", -6.0)
+	elif e.is_action("build"):
+		toggle_build(not world.build.active)
+	elif e.is_action("quicksave"):
+		if Game.save_game():
+			notify("Quick saved.", Color(0.7, 1, 0.7))
+	elif e.is_action("quickload"):
+		title_action.emit("load")
+	else:
+		return
+	get_viewport().set_input_as_handled()

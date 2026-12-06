@@ -1,0 +1,828 @@
+extends Node
+## Global game state: settings, the player's items/skills/resources, quests, item generation and
+## save/load. The 3D world registers itself here as `world` while a game is running.
+
+signal inventory_changed
+signal equipment_changed
+signal stats_changed
+signal resources_changed
+signal quest_changed
+signal notify(text: String, color: Color)
+signal skill_level_up(skill: String, level: int)
+signal graphics_changed
+
+const SAVE_PATH := "user://hearthsiege_save.json"
+const SETTINGS_PATH := "user://settings.cfg"
+const INV_SIZE := 40
+const CHEST_SIZE := 24
+
+var test_mode := false
+var shot_mode := false
+var shot_dir := ""
+var save_path := SAVE_PATH
+var settings_path := SETTINGS_PATH
+
+# ---------------------------------------------------------------- settings
+var graphics := 1            # 0 Low, 1 Medium, 2 High
+var master_volume := 0.8
+var music_volume := 0.55
+var sfx_volume := 0.9
+var fullscreen := false
+var damage_numbers := true
+var edge_scroll := false
+
+# ---------------------------------------------------------------- run state
+var world: Node = null
+var gold := 60
+var wood := 12
+var stone := 6
+var inventory: Array = []
+var equipment := {"weapon": null, "shield": null, "helmet": null, "armor": null, "amulet": null, "ring": null}
+var skills := {
+	"melee": {"lvl": 1, "xp": 0.0},
+	"ranged": {"lvl": 1, "xp": 0.0},
+	"combat_magic": {"lvl": 1, "xp": 0.0},
+	"nature_magic": {"lvl": 1, "xp": 0.0},
+}
+var quests := {}
+var flags := {}
+var time_of_day := 8.0
+var day := 1
+var respawn_point := Vector3.ZERO
+var has_bed_respawn := false
+var kills := 0
+var rng := RandomNumberGenerator.new()
+
+const SKILL_NAMES := {"melee": "Melee", "ranged": "Ranged", "combat_magic": "Combat Magic", "nature_magic": "Nature Magic"}
+const RARITY_NAMES := ["Common", "Magic", "Rare", "Legendary"]
+const RARITY_COLORS := [Color(0.92, 0.9, 0.86), Color(0.45, 0.65, 1.0), Color(1.0, 0.84, 0.3), Color(1.0, 0.52, 0.12)]
+
+## Base item types. kind: melee / ranged / magic for weapons.
+const BASES := {
+	"sword": {"name": "Sword", "slot": "weapon", "kind": "melee", "model": "sword_1handed", "dmg": [6, 10], "speed": 1.0, "value": 24},
+	"axe": {"name": "Hand Axe", "slot": "weapon", "kind": "melee", "model": "axe_1handed", "dmg": [7, 12], "speed": 0.9, "value": 26},
+	"dagger": {"name": "Dagger", "slot": "weapon", "kind": "melee", "model": "dagger", "dmg": [4, 7], "speed": 1.45, "value": 18},
+	"greatsword": {"name": "Greatsword", "slot": "weapon", "kind": "melee", "model": "sword_2handed", "dmg": [13, 21], "speed": 0.72, "two_handed": true, "value": 60, "req": {"melee": 3}},
+	"greataxe": {"name": "Great Axe", "slot": "weapon", "kind": "melee", "model": "axe_2handed", "dmg": [15, 24], "speed": 0.66, "two_handed": true, "value": 70, "req": {"melee": 4}},
+	"crossbow": {"name": "Crossbow", "slot": "weapon", "kind": "ranged", "model": "crossbow_1handed", "dmg": [6, 10], "speed": 0.95, "value": 30},
+	"heavy_crossbow": {"name": "Heavy Crossbow", "slot": "weapon", "kind": "ranged", "model": "crossbow_2handed", "dmg": [11, 18], "speed": 0.62, "two_handed": true, "value": 64, "req": {"ranged": 3}},
+	"staff": {"name": "Staff", "slot": "weapon", "kind": "magic", "model": "staff", "dmg": [6, 10], "speed": 0.85, "two_handed": true, "value": 40, "mods": {"mana": 15}},
+	"wand": {"name": "Wand", "slot": "weapon", "kind": "magic", "model": "wand", "dmg": [4, 7], "speed": 1.2, "value": 32},
+	"round_shield": {"name": "Round Shield", "slot": "shield", "model": "shield_round", "armor": 4, "value": 18},
+	"badge_shield": {"name": "Heater Shield", "slot": "shield", "model": "shield_badge", "armor": 6, "value": 30},
+	"tower_shield": {"name": "Tower Shield", "slot": "shield", "model": "shield_square", "armor": 9, "value": 46, "req": {"melee": 3}},
+	"spike_shield": {"name": "Spiked Shield", "slot": "shield", "model": "shield_spikes", "armor": 11, "value": 58, "req": {"melee": 4}},
+	"helm": {"name": "Iron Helm", "slot": "helmet", "armor": 4, "value": 22, "visual": "helmet"},
+	"leather": {"name": "Leather Jerkin", "slot": "armor", "armor": 5, "value": 22},
+	"mail": {"name": "Knight's Mail & Cloak", "slot": "armor", "armor": 10, "value": 48, "visual": "cape", "req": {"melee": 2}},
+	"amulet": {"name": "Amulet", "slot": "amulet", "value": 35},
+	"ring": {"name": "Ring", "slot": "ring", "value": 30},
+	"potion_health": {"name": "Health Potion", "slot": "", "consumable": true, "stackable": true, "heal": 70, "value": 12},
+	"potion_mana": {"name": "Mana Potion", "slot": "", "consumable": true, "stackable": true, "mana": 60, "value": 12},
+}
+
+const PREFIXES := [
+	{"name": "Keen", "mod": "dmg_pct", "v": [10, 25], "slots": ["weapon"]},
+	{"name": "Brutal", "mod": "dmg_pct", "v": [25, 45], "slots": ["weapon"], "min_rarity": 2},
+	{"name": "Swift", "mod": "speed_pct", "v": [8, 18], "slots": ["weapon"]},
+	{"name": "Sturdy", "mod": "armor", "v": [2, 6], "slots": ["shield", "helmet", "armor"]},
+	{"name": "Gleaming", "mod": "mana", "v": [10, 30], "slots": ["amulet", "ring", "helmet"]},
+	{"name": "Hale", "mod": "hp", "v": [15, 40], "slots": ["armor", "amulet", "ring", "shield"]},
+]
+const SUFFIXES := [
+	{"name": "of the Bear", "mod": "hp", "v": [10, 35], "slots": ["weapon", "shield", "helmet", "armor", "amulet", "ring"]},
+	{"name": "of Wisdom", "mod": "mana", "v": [10, 30], "slots": ["weapon", "helmet", "amulet", "ring"]},
+	{"name": "of Valor", "mod": "skill_melee", "v": [1, 2], "slots": ["weapon", "helmet", "amulet", "ring"]},
+	{"name": "of the Fox", "mod": "skill_ranged", "v": [1, 2], "slots": ["weapon", "helmet", "amulet", "ring"]},
+	{"name": "of Embers", "mod": "skill_combat_magic", "v": [1, 2], "slots": ["weapon", "amulet", "ring"]},
+	{"name": "of the Grove", "mod": "skill_nature_magic", "v": [1, 2], "slots": ["weapon", "amulet", "ring", "armor"]},
+	{"name": "of Warding", "mod": "armor", "v": [2, 5], "slots": ["amulet", "ring", "armor", "shield"]},
+	{"name": "of Mending", "mod": "regen", "v": [1, 3], "slots": ["amulet", "ring", "armor"]},
+]
+const MOD_LABELS := {
+	"dmg_pct": "+%d%% damage", "speed_pct": "+%d%% attack speed", "armor": "+%d armor", "hp": "+%d health",
+	"mana": "+%d mana", "skill_melee": "+%d Melee", "skill_ranged": "+%d Ranged",
+	"skill_combat_magic": "+%d Combat Magic", "skill_nature_magic": "+%d Nature Magic", "regen": "+%d health regen/s",
+}
+
+## Quest definitions. Progress counters live in quests[id]["progress"].
+const QUEST_DEFS := {
+	"goblins": {"title": "Goblin Trouble", "giver": "Elder Maren",
+		"desc": "Goblins have made camp in the woods west of the north road and keep raiding travellers. Clear their camp and bring down their chieftain, Grub.",
+		"objectives": [["camp_goblins", "Slay the camp goblins", 6], ["chieftain", "Defeat Chieftain Grub", 1]],
+		"reward": {"gold": 150, "item": "rare", "xp": 120}},
+	"hearth": {"title": "A Hearth of Your Own", "giver": "Elder Maren",
+		"desc": "The village has granted you the empty plot east of the square. Gather wood and stone (or buy them from Tobin) and build a home: walls, a door, a roof, a bed and a fireplace. Then sleep in your new bed.",
+		"objectives": [["walls", "Build walls", 4], ["door", "Hang a door", 1], ["roof", "Raise a roof", 2], ["bed", "Place a bed", 1], ["fireplace", "Build a fireplace", 1], ["sleep", "Sleep in your bed", 1]],
+		"reward": {"gold": 100, "wood": 20, "stone": 10, "xp": 60}},
+	"warden": {"title": "The Warden Below", "giver": "Elder Maren",
+		"desc": "Grub's raiders were fleeing something. Beneath the northern crags lies the old crypt of Hollowmere, and its dead have begun to stir. Descend and destroy the Bone Warden.",
+		"objectives": [["warden", "Destroy the Bone Warden", 1]],
+		"reward": {"gold": 300, "item": "legendary", "xp": 250}},
+}
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	rng.randomize()
+	for a in OS.get_cmdline_user_args():
+		if a == "--shot":
+			shot_mode = true
+		elif a.begins_with("--shotdir="):
+			shot_dir = a.substr(10)
+		elif a == "--test":
+			test_mode = true
+	_setup_input()
+	load_settings()
+	reset_run()
+
+# ---------------------------------------------------------------- input map
+func _key(action: String, keys: Array) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for k in keys:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = k
+		InputMap.action_add_event(action, ev)
+
+func _setup_input() -> void:
+	_key("move_forward", [KEY_W, KEY_UP])
+	_key("move_back", [KEY_S, KEY_DOWN])
+	_key("move_left", [KEY_A, KEY_LEFT])
+	_key("move_right", [KEY_D, KEY_RIGHT])
+	_key("cam_left", [KEY_Q])
+	_key("cam_right", [KEY_E])
+	_key("inventory", [KEY_I, KEY_TAB])
+	_key("character", [KEY_K])
+	_key("quests", [KEY_J])
+	_key("build", [KEY_B])
+	_key("map", [KEY_M])
+	_key("interact", [KEY_F])
+	_key("formation", [KEY_G])
+	_key("behavior", [KEY_T])
+	_key("rotate", [KEY_R])
+	_key("delete", [KEY_X, KEY_DELETE])
+	_key("quicksave", [KEY_F5])
+	_key("quickload", [KEY_F9])
+	_key("show_loot", [KEY_ALT])
+	_key("pause", [KEY_ESCAPE])
+	_key("level_up", [KEY_PAGEUP])
+	_key("level_down", [KEY_PAGEDOWN])
+	for i in 8:
+		_key("hot_%d" % (i + 1), [KEY_1 + i])
+
+# ---------------------------------------------------------------- settings
+func save_settings() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("video", "graphics", graphics)
+	cf.set_value("video", "fullscreen", fullscreen)
+	cf.set_value("video", "damage_numbers", damage_numbers)
+	cf.set_value("audio", "master", master_volume)
+	cf.set_value("audio", "music", music_volume)
+	cf.set_value("audio", "sfx", sfx_volume)
+	cf.save(settings_path)
+
+func load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(settings_path) != OK:
+		return
+	graphics = int(cf.get_value("video", "graphics", 1))
+	fullscreen = bool(cf.get_value("video", "fullscreen", false))
+	damage_numbers = bool(cf.get_value("video", "damage_numbers", true))
+	master_volume = float(cf.get_value("audio", "master", 0.8))
+	music_volume = float(cf.get_value("audio", "music", 0.55))
+	sfx_volume = float(cf.get_value("audio", "sfx", 0.9))
+
+func set_graphics(level: int) -> void:
+	graphics = clampi(level, 0, 2)
+	save_settings()
+	graphics_changed.emit()
+
+func apply_window_mode() -> void:
+	if test_mode or shot_mode:
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+
+## Grass density / view distances per preset.
+func grass_density() -> float:
+	return [0.3, 0.65, 1.0][graphics]
+
+func view_distance() -> float:
+	return [110.0, 170.0, 260.0][graphics]
+
+# ---------------------------------------------------------------- new run
+func reset_run() -> void:
+	gold = 60
+	wood = 12
+	stone = 6
+	inventory.clear()
+	inventory.resize(INV_SIZE)
+	for k in equipment.keys():
+		equipment[k] = null
+	for s in skills.keys():
+		skills[s] = {"lvl": 1, "xp": 0.0}
+	quests.clear()
+	for q in QUEST_DEFS.keys():
+		quests[q] = {"state": "inactive", "progress": {}}
+	flags.clear()
+	time_of_day = 8.5
+	day = 1
+	has_bed_respawn = false
+	kills = 0
+	equipment["weapon"] = make_item("sword", 0)
+	equipment["shield"] = make_item("round_shield", 0)
+	add_item(make_item("potion_health", 0, 3))
+	add_item(make_item("potion_mana", 0, 2))
+	add_item(make_item("crossbow", 0))
+	add_item(make_item("wand", 0))
+
+# ---------------------------------------------------------------- items
+func make_item(base_id: String, rarity: int = 0, count: int = 1, ilvl: int = 1) -> Dictionary:
+	var b: Dictionary = BASES[base_id]
+	var it := {"base": base_id, "rarity": rarity, "mods": {}, "count": count}
+	var mult := 1.0 + 0.12 * (ilvl - 1) + 0.15 * rarity
+	if b.has("dmg"):
+		it["dmg"] = [int(round(b["dmg"][0] * mult)), int(round(b["dmg"][1] * mult))]
+	if b.has("armor"):
+		it["armor"] = int(round(b["armor"] * mult))
+	if b.has("mods"):
+		for k in b["mods"]:
+			it["mods"][k] = b["mods"][k]
+	var prefix := ""
+	var suffix := ""
+	var slot: String = b["slot"]
+	if rarity >= 1 and slot != "":
+		var n_aff := 1 if rarity == 1 else rng.randi_range(2, 3)
+		var tries := 0
+		while it["mods"].size() < n_aff + (b.get("mods", {}) as Dictionary).size() and tries < 20:
+			tries += 1
+			var use_prefix := rng.randf() < 0.5
+			var pool: Array = PREFIXES if use_prefix else SUFFIXES
+			var a: Dictionary = pool[rng.randi() % pool.size()]
+			if not (slot in a["slots"]):
+				continue
+			if int(a.get("min_rarity", 0)) > rarity:
+				continue
+			if it["mods"].has(a["mod"]):
+				continue
+			var v := rng.randi_range(a["v"][0], a["v"][1])
+			if rarity == 3:
+				v = int(ceil(v * 1.5))
+			it["mods"][a["mod"]] = v
+			if use_prefix and prefix == "":
+				prefix = a["name"]
+			elif not use_prefix and suffix == "":
+				suffix = a["name"]
+	var nm: String = b["name"]
+	if prefix != "":
+		nm = prefix + " " + nm
+	if suffix != "":
+		nm = nm + " " + suffix
+	it["name"] = nm
+	it["value"] = int(b["value"] * (1.0 + rarity * 1.2) * (1.0 + 0.1 * (ilvl - 1)))
+	return it
+
+func make_legendary(kind: String) -> Dictionary:
+	var it: Dictionary
+	if kind == "axe":
+		it = make_item("greataxe", 3, 1, 4)
+		it["name"] = "Wardenbane"
+		it["mods"] = {"dmg_pct": 40, "hp": 60, "skill_melee": 2}
+		it["req"] = {"melee": 1}
+	elif kind == "staff":
+		it = make_item("staff", 3, 1, 4)
+		it["name"] = "Emberheart Staff"
+		it["mods"] = {"mana": 60, "skill_combat_magic": 3, "dmg_pct": 30}
+	else:
+		it = make_item("heavy_crossbow", 3, 1, 4)
+		it["name"] = "Hollowmere Arbalest"
+		it["mods"] = {"dmg_pct": 35, "speed_pct": 20, "skill_ranged": 2}
+		it["req"] = {"ranged": 1}
+	it["value"] = 600
+	return it
+
+## Random loot roll for an enemy of the given level. Returns an item or {}.
+func roll_loot(level: int, boost: float = 0.0) -> Dictionary:
+	var r := rng.randf()
+	var rarity := 0
+	if r < 0.04 + boost * 0.5:
+		rarity = 2
+	elif r < 0.28 + boost:
+		rarity = 1
+	var keys := ["sword", "axe", "dagger", "crossbow", "wand", "staff", "round_shield", "badge_shield", "helm", "leather", "amulet", "ring"]
+	if level >= 2:
+		keys += ["greatsword", "heavy_crossbow", "tower_shield", "mail"]
+	if level >= 3:
+		keys += ["greataxe", "spike_shield"]
+	var base: String = keys[rng.randi() % keys.size()]
+	if (base == "amulet" or base == "ring") and rarity == 0:
+		rarity = 1
+	return make_item(base, rarity, 1, level)
+
+func item_color(it: Dictionary) -> Color:
+	return RARITY_COLORS[clampi(int(it.get("rarity", 0)), 0, 3)]
+
+func base_of(it: Dictionary) -> Dictionary:
+	return BASES[it["base"]]
+
+func item_tooltip(it: Dictionary) -> String:
+	var b := base_of(it)
+	var lines: Array[String] = []
+	lines.append("[color=#%s][b]%s[/b][/color]" % [item_color(it).to_html(false), it["name"]])
+	var kind := ""
+	if b.has("kind"):
+		kind = {"melee": "Melee weapon", "ranged": "Ranged weapon", "magic": "Magic weapon"}[b["kind"]]
+		if b.get("two_handed", false):
+			kind += " (two-handed)"
+	elif b["slot"] != "":
+		kind = (b["slot"] as String).capitalize()
+	else:
+		kind = "Consumable"
+	lines.append("[color=#b8a88a]%s %s[/color]" % [RARITY_NAMES[int(it["rarity"])], kind])
+	if it.has("dmg"):
+		lines.append("Damage: %d - %d   Speed: %.2f" % [it["dmg"][0], it["dmg"][1], b["speed"]])
+	if it.has("armor"):
+		lines.append("Armor: %d" % it["armor"])
+	if b.has("heal"):
+		lines.append("Restores %d health" % b["heal"])
+	if b.has("mana"):
+		lines.append("Restores %d mana" % b["mana"])
+	for m in it["mods"]:
+		lines.append("[color=#8fb4ff]" + (MOD_LABELS[m] % it["mods"][m]) + "[/color]")
+	var req: Dictionary = it.get("req", b.get("req", {}))
+	for s in req:
+		var ok := skill_level(s) >= int(req[s])
+		lines.append("[color=%s]Requires %s %d[/color]" % ["#9ad48a" if ok else "#ff6a5a", SKILL_NAMES[s], req[s]])
+	if int(it.get("count", 1)) > 1:
+		lines.append("Quantity: %d" % it["count"])
+	lines.append("[color=#d8b45a]Value: %d gold[/color]" % it["value"])
+	return "\n".join(lines)
+
+func can_equip(it: Dictionary) -> bool:
+	var b := base_of(it)
+	if b["slot"] == "":
+		return false
+	var req: Dictionary = it.get("req", b.get("req", {}))
+	for s in req:
+		if skill_level(s) < int(req[s]):
+			return false
+	return true
+
+# ---------------------------------------------------------------- inventory
+func add_item(it: Dictionary) -> bool:
+	var b := base_of(it)
+	if b.get("stackable", false):
+		for i in INV_SIZE:
+			var s = inventory[i]
+			if s != null and s["base"] == it["base"]:
+				s["count"] = int(s["count"]) + int(it.get("count", 1))
+				inventory_changed.emit()
+				return true
+	for i in INV_SIZE:
+		if inventory[i] == null:
+			inventory[i] = it
+			inventory_changed.emit()
+			return true
+	notify.emit("Your pack is full!", Color(1, 0.4, 0.3))
+	return false
+
+func count_item(base_id: String) -> int:
+	var n := 0
+	for s in inventory:
+		if s != null and s["base"] == base_id:
+			n += int(s.get("count", 1))
+	return n
+
+func remove_one(base_id: String) -> bool:
+	for i in INV_SIZE:
+		var s = inventory[i]
+		if s != null and s["base"] == base_id:
+			s["count"] = int(s.get("count", 1)) - 1
+			if int(s["count"]) <= 0:
+				inventory[i] = null
+			inventory_changed.emit()
+			return true
+	return false
+
+## Equip the item in inventory slot `idx`. Returns true on success.
+func equip_from_inventory(idx: int) -> bool:
+	var it = inventory[idx]
+	if it == null:
+		return false
+	if not can_equip(it):
+		notify.emit("You lack the skill to use %s." % it["name"], Color(1, 0.45, 0.35))
+		return false
+	var slot: String = base_of(it)["slot"]
+	var old = equipment[slot]
+	inventory[idx] = old
+	equipment[slot] = it
+	# two-handed weapons free the shield slot
+	if slot == "weapon" and base_of(it).get("two_handed", false) and equipment["shield"] != null:
+		var sh = equipment["shield"]
+		equipment["shield"] = null
+		if not add_item(sh):
+			equipment["shield"] = sh
+	if slot == "shield" and equipment["weapon"] != null and base_of(equipment["weapon"]).get("two_handed", false):
+		var w = equipment["weapon"]
+		equipment["weapon"] = null
+		add_item(w)
+	inventory_changed.emit()
+	equipment_changed.emit()
+	stats_changed.emit()
+	return true
+
+func unequip(slot: String) -> bool:
+	var it = equipment[slot]
+	if it == null:
+		return false
+	for i in INV_SIZE:
+		if inventory[i] == null:
+			inventory[i] = it
+			equipment[slot] = null
+			inventory_changed.emit()
+			equipment_changed.emit()
+			stats_changed.emit()
+			return true
+	notify.emit("Your pack is full!", Color(1, 0.4, 0.3))
+	return false
+
+func add_gold(n: int) -> void:
+	gold += n
+	resources_changed.emit()
+
+func add_resources(w: int, s: int) -> void:
+	wood += w
+	stone += s
+	resources_changed.emit()
+
+func can_afford(cost: Dictionary) -> bool:
+	return wood >= int(cost.get("wood", 0)) and stone >= int(cost.get("stone", 0)) and gold >= int(cost.get("gold", 0))
+
+func pay(cost: Dictionary, sign_: int = 1) -> void:
+	wood -= sign_ * int(cost.get("wood", 0))
+	stone -= sign_ * int(cost.get("stone", 0))
+	gold -= sign_ * int(cost.get("gold", 0))
+	resources_changed.emit()
+
+# ---------------------------------------------------------------- skills & stats
+func skill_level(s: String) -> int:
+	return int(skills[s]["lvl"]) + int(gear_mod("skill_" + s))
+
+func base_skill(s: String) -> int:
+	return int(skills[s]["lvl"])
+
+func xp_to_next(lvl: int) -> float:
+	return 30.0 * pow(lvl, 1.55)
+
+func add_skill_xp(s: String, amount: float) -> void:
+	var d: Dictionary = skills[s]
+	d["xp"] = float(d["xp"]) + amount
+	var leveled := false
+	while float(d["xp"]) >= xp_to_next(int(d["lvl"])):
+		d["xp"] = float(d["xp"]) - xp_to_next(int(d["lvl"]))
+		d["lvl"] = int(d["lvl"]) + 1
+		leveled = true
+		skill_level_up.emit(s, int(d["lvl"]))
+	if leveled:
+		stats_changed.emit()
+
+func gear_mod(m: String) -> float:
+	var t := 0.0
+	for k in equipment:
+		var it = equipment[k]
+		if it != null:
+			t += float(it["mods"].get(m, 0))
+	return t
+
+func strength() -> int:
+	return int(9 + skill_level("melee") * 1.3 + skill_level("ranged") * 0.3)
+
+func dexterity() -> int:
+	return int(9 + skill_level("ranged") * 1.3 + skill_level("melee") * 0.4)
+
+func intelligence() -> int:
+	return int(9 + (skill_level("combat_magic") + skill_level("nature_magic")) * 0.9)
+
+func max_hp() -> float:
+	return 80.0 + strength() * 5.0 + gear_mod("hp")
+
+func max_mana() -> float:
+	return 30.0 + intelligence() * 5.0 + gear_mod("mana")
+
+func armor() -> int:
+	var a := 0
+	for k in equipment:
+		var it = equipment[k]
+		if it != null:
+			a += int(it.get("armor", 0))
+	return a + int(gear_mod("armor"))
+
+func hp_regen() -> float:
+	return 0.6 + gear_mod("regen")
+
+func weapon_kind() -> String:
+	var w = equipment["weapon"]
+	if w == null:
+		return "melee"
+	return base_of(w)["kind"]
+
+func weapon_skill() -> String:
+	return {"melee": "melee", "ranged": "ranged", "magic": "combat_magic"}[weapon_kind()]
+
+func attack_interval() -> float:
+	var w = equipment["weapon"]
+	var spd := 1.0 if w == null else float(base_of(w)["speed"])
+	spd *= 1.0 + gear_mod("speed_pct") / 100.0 + dexterity() * 0.004
+	return 1.15 / spd
+
+func roll_weapon_damage() -> float:
+	var w = equipment["weapon"]
+	var lo := 2.0
+	var hi := 4.0
+	if w != null:
+		lo = float(w["dmg"][0])
+		hi = float(w["dmg"][1])
+	var d := rng.randf_range(lo, hi)
+	var k := weapon_kind()
+	var mult := 1.0 + gear_mod("dmg_pct") / 100.0
+	if k == "melee":
+		mult += (skill_level("melee") - 1) * 0.09 + strength() * 0.01
+	elif k == "ranged":
+		mult += (skill_level("ranged") - 1) * 0.09 + dexterity() * 0.01
+	else:
+		mult += (skill_level("combat_magic") - 1) * 0.09 + intelligence() * 0.01
+	return d * mult
+
+func spell_power(s: String) -> float:
+	return 1.0 + (skill_level(s) - 1) * 0.12 + intelligence() * 0.012
+
+func hero_level() -> int:
+	var t := 0
+	for s in skills:
+		t += int(skills[s]["lvl"])
+	return t - 3
+
+# ---------------------------------------------------------------- quests
+func quest_state(q: String) -> String:
+	return quests[q]["state"]
+
+func start_quest(q: String) -> void:
+	if quests[q]["state"] != "inactive":
+		return
+	quests[q]["state"] = "active"
+	notify.emit("New quest: " + QUEST_DEFS[q]["title"], Color(1, 0.85, 0.4))
+	quest_changed.emit()
+
+func quest_progress(q: String, key: String) -> int:
+	return int(quests[q]["progress"].get(key, 0))
+
+## Sets (not adds) a counter. Completes the quest when all objectives are met.
+func set_progress(q: String, key: String, value: int) -> void:
+	if quests[q]["state"] != "active":
+		return
+	var old := quest_progress(q, key)
+	quests[q]["progress"][key] = value
+	if value != old:
+		quest_changed.emit()
+	_check_complete(q)
+
+func add_progress(q: String, key: String, n: int = 1) -> void:
+	set_progress(q, key, quest_progress(q, key) + n)
+
+func objective_done(q: String, obj: Array) -> bool:
+	return quest_progress(q, obj[0]) >= int(obj[2])
+
+func _check_complete(q: String) -> void:
+	for obj in QUEST_DEFS[q]["objectives"]:
+		if not objective_done(q, obj):
+			return
+	quests[q]["state"] = "done"
+	var rw: Dictionary = QUEST_DEFS[q]["reward"]
+	add_gold(int(rw.get("gold", 0)))
+	add_resources(int(rw.get("wood", 0)), int(rw.get("stone", 0)))
+	var xp := float(rw.get("xp", 0))
+	for s in skills:
+		add_skill_xp(s, xp * 0.25)
+	if rw.has("item"):
+		if rw["item"] == "legendary":
+			add_item(make_legendary(["axe", "staff", "bow"][rng.randi() % 3]))
+		else:
+			add_item(roll_loot(3, 0.9))
+	notify.emit("Quest complete: %s  (+%d gold)" % [QUEST_DEFS[q]["title"], int(rw.get("gold", 0))], Color(1, 0.8, 0.3))
+	if q == "goblins":
+		start_quest("warden")
+	quest_changed.emit()
+	if world != null and world.has_method("on_quest_complete"):
+		world.on_quest_complete(q)
+
+# ---------------------------------------------------------------- save / load
+func has_save() -> bool:
+	return FileAccess.file_exists(save_path)
+
+func save_game() -> bool:
+	if world == null:
+		return false
+	var data := {
+		"version": 1,
+		"gold": gold, "wood": wood, "stone": stone,
+		"inventory": inventory, "equipment": equipment, "skills": skills,
+		"quests": quests, "flags": flags, "time": time_of_day, "day": day,
+		"respawn": [respawn_point.x, respawn_point.y, respawn_point.z], "has_bed": has_bed_respawn,
+		"kills": kills,
+		"world": world.get_save_state(),
+	}
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(data, "", false))
+	f.close()
+	return true
+
+func read_save() -> Dictionary:
+	if not has_save():
+		return {}
+	var txt := FileAccess.get_file_as_string(save_path)
+	var d = JSON.parse_string(txt)
+	if typeof(d) != TYPE_DICTIONARY:
+		return {}
+	return d
+
+## Loads the non-world part of a save into Game. Returns the world sub-dictionary.
+func apply_save(d: Dictionary) -> Dictionary:
+	gold = int(d["gold"])
+	wood = int(d["wood"])
+	stone = int(d["stone"])
+	inventory = _fix_items(d["inventory"])
+	inventory.resize(INV_SIZE)
+	for k in equipment.keys():
+		var e = d["equipment"].get(k)
+		equipment[k] = _fix_item(e) if e != null else null
+	for s in skills.keys():
+		skills[s] = {"lvl": int(d["skills"][s]["lvl"]), "xp": float(d["skills"][s]["xp"])}
+	quests = d["quests"]
+	for q in quests:
+		for k in quests[q]["progress"]:
+			quests[q]["progress"][k] = int(quests[q]["progress"][k])
+	flags = d["flags"]
+	time_of_day = float(d["time"])
+	day = int(d["day"])
+	var r: Array = d["respawn"]
+	respawn_point = Vector3(r[0], r[1], r[2])
+	has_bed_respawn = bool(d["has_bed"])
+	kills = int(d.get("kills", 0))
+	inventory_changed.emit()
+	equipment_changed.emit()
+	stats_changed.emit()
+	resources_changed.emit()
+	quest_changed.emit()
+	return d["world"]
+
+## JSON turns ints into floats; normalise item dictionaries.
+func _fix_item(it) -> Variant:
+	if it == null:
+		return null
+	var o: Dictionary = it.duplicate(true)
+	o["rarity"] = int(o["rarity"])
+	o["count"] = int(o.get("count", 1))
+	o["value"] = int(o["value"])
+	if o.has("dmg"):
+		o["dmg"] = [int(o["dmg"][0]), int(o["dmg"][1])]
+	if o.has("armor"):
+		o["armor"] = int(o["armor"])
+	for m in o["mods"]:
+		o["mods"][m] = int(o["mods"][m])
+	if o.has("req"):
+		for s in o["req"]:
+			o["req"][s] = int(o["req"][s])
+	return o
+
+func _fix_items(arr: Array) -> Array:
+	var out := []
+	for it in arr:
+		out.append(_fix_item(it))
+	return out
+
+# ---------------------------------------------------------------- UI theme helpers
+var _fonts := {}
+func font(which: String) -> Font:
+	if _fonts.has(which):
+		return _fonts[which]
+	var path = {"title": "res://assets/fonts/cinzel_Cinzel.ttf", "body": "res://assets/fonts/alegreyasans_AlegreyaSans-Regular.ttf", "bold": "res://assets/fonts/alegreyasans_AlegreyaSans-Bold.ttf"}[which]
+	var f: Font = load(path)
+	if which == "title":
+		var fv := FontVariation.new()
+		fv.base_font = f
+		fv.variation_opentype = {"wght": 700}
+		f = fv
+	_fonts[which] = f
+	return f
+
+func panel_style(alpha: float = 0.94, border: Color = Color(0.72, 0.56, 0.3)) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.09, 0.07, 0.055, alpha)
+	sb.border_color = border
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 8
+	sb.set_content_margin_all(10)
+	return sb
+
+func make_theme() -> Theme:
+	var t := Theme.new()
+	t.default_font = font("body")
+	t.default_font_size = 19
+	t.set_stylebox("panel", "Panel", panel_style())
+	t.set_stylebox("panel", "PanelContainer", panel_style())
+	var bn := StyleBoxFlat.new()
+	bn.bg_color = Color(0.2, 0.14, 0.09, 0.95)
+	bn.border_color = Color(0.62, 0.47, 0.25)
+	bn.set_border_width_all(2)
+	bn.set_corner_radius_all(4)
+	bn.set_content_margin_all(8)
+	var bh := bn.duplicate() as StyleBoxFlat
+	bh.bg_color = Color(0.32, 0.22, 0.12, 0.98)
+	bh.border_color = Color(0.95, 0.77, 0.4)
+	var bp := bn.duplicate() as StyleBoxFlat
+	bp.bg_color = Color(0.13, 0.09, 0.06, 1)
+	var bd := bn.duplicate() as StyleBoxFlat
+	bd.bg_color = Color(0.14, 0.12, 0.1, 0.7)
+	bd.border_color = Color(0.35, 0.3, 0.24)
+	for cls in ["Button", "OptionButton"]:
+		t.set_stylebox("normal", cls, bn)
+		t.set_stylebox("hover", cls, bh)
+		t.set_stylebox("pressed", cls, bp)
+		t.set_stylebox("disabled", cls, bd)
+		t.set_stylebox("focus", cls, StyleBoxEmpty.new())
+		t.set_color("font_color", cls, Color(0.95, 0.88, 0.72))
+		t.set_color("font_hover_color", cls, Color(1, 0.95, 0.8))
+		t.set_color("font_disabled_color", cls, Color(0.5, 0.47, 0.42))
+	t.set_color("font_color", "Label", Color(0.93, 0.88, 0.78))
+	t.set_color("default_color", "RichTextLabel", Color(0.93, 0.88, 0.78))
+	t.set_font("normal_font", "RichTextLabel", font("body"))
+	t.set_font("bold_font", "RichTextLabel", font("bold"))
+	t.set_font_size("normal_font_size", "RichTextLabel", 18)
+	t.set_font_size("bold_font_size", "RichTextLabel", 19)
+	var tp := panel_style(0.97)
+	tp.set_content_margin_all(8)
+	t.set_stylebox("panel", "TooltipPanel", tp)
+	t.set_color("font_color", "TooltipLabel", Color(0.93, 0.88, 0.78))
+	var sl := StyleBoxFlat.new()
+	sl.bg_color = Color(0.25, 0.19, 0.12)
+	sl.set_content_margin_all(3)
+	sl.set_corner_radius_all(3)
+	t.set_stylebox("slider", "HSlider", sl)
+	var gr := StyleBoxFlat.new()
+	gr.bg_color = Color(0.85, 0.65, 0.3)
+	gr.set_corner_radius_all(3)
+	gr.set_content_margin_all(3)
+	t.set_stylebox("grabber_area", "HSlider", gr)
+	t.set_stylebox("grabber_area_highlight", "HSlider", gr)
+	var pbg := StyleBoxFlat.new()
+	pbg.bg_color = Color(0.05, 0.04, 0.03, 0.9)
+	pbg.border_color = Color(0.45, 0.35, 0.2)
+	pbg.set_border_width_all(1)
+	pbg.set_corner_radius_all(3)
+	t.set_stylebox("background", "ProgressBar", pbg)
+	return t
+
+# ---------------------------------------------------------------- storage chests
+## Move inventory slot `inv_idx` into the first free slot of a chest's item array.
+func chest_store(items: Array, inv_idx: int) -> bool:
+	var it = inventory[inv_idx]
+	if it == null:
+		return false
+	if base_of(it).get("stackable", false):
+		for i in items.size():
+			if items[i] != null and items[i]["base"] == it["base"]:
+				items[i]["count"] = int(items[i]["count"]) + int(it.get("count", 1))
+				inventory[inv_idx] = null
+				inventory_changed.emit()
+				return true
+	for i in items.size():
+		if items[i] == null:
+			items[i] = it
+			inventory[inv_idx] = null
+			inventory_changed.emit()
+			return true
+	notify.emit("The chest is full.", Color(1, 0.5, 0.4))
+	return false
+
+## Move chest slot `idx` back into the pack.
+func chest_take(items: Array, idx: int) -> bool:
+	var it = items[idx]
+	if it == null:
+		return false
+	if add_item(it):
+		items[idx] = null
+		inventory_changed.emit()
+		return true
+	return false
+
+func sell_value(it: Dictionary) -> int:
+	var v := int(base_of(it).get("value", 5))
+	v = int(v * [1.0, 1.8, 3.0, 6.0][int(it.get("rarity", 0))] * 0.4)
+	return max(v * int(it.get("count", 1)), 1)
+
+func buy_value(it: Dictionary) -> int:
+	var v := int(base_of(it).get("value", 5))
+	return int(v * [1.0, 1.8, 3.0, 6.0][int(it.get("rarity", 0))] * 1.2) * int(it.get("count", 1))
