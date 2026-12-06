@@ -1,5 +1,5 @@
 #!/bin/bash
-# Imports the project, then runs the 54 automated gameplay checks headless.
+# Imports the project, then runs the automated gameplay checks headless.
 # Exit code 0 = all passed.
 source "$(dirname "$0")/godot.sh"
 "$GODOT" --headless --import >/dev/null 2>&1

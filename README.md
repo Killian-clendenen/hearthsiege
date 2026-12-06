@@ -2,8 +2,22 @@
 
 *Defend the vale. Build a home.*
 
-A Dungeon Siege-style action RPG vertical slice with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
-Lead a small party through a wolf-infested forest, a goblin camp and a crypt, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+**Version 0.2.0**
+
+A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
+Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.2.0
+
+- **Seeded random world**, about 800 m across (v0.1 was ~240 m): forests, meadows, hills, lakes, roads and points of interest. Pick or type a seed on the New Game screen; the seed is saved with the game.
+- **Safe starting village.** Goblins live in their own walled village, wolves in dens in the woods. Hostiles keep to their territory and never enter Hearthvale.
+- **New dangers:** bears, trolls (they regenerate unless you hit them with fire), werewolves at Moonfell Hollow at night (harmless hermits by day). Monsters respawn after a while; bosses don't.
+- **Crypt:** real stairs down and back up, an exit portal after the boss, 27 lootable urns, sarcophagi, bone piles and chests (more out in the world). **Unstuck** button in the pause menu.
+- **Jump** with **Space**, automatic step-up onto foundations, wooden steps at every outside door, so back doors work.
+- **Woodcutting and Mining skills**: higher skill gives more wood and stone per swing.
+- **Hunting:** deer, stags and birds (plus wolves and bears) drop meat, leather, bone and feathers for crafting.
+- **Foraging, gardens, alchemy:** herbs, berries, mushrooms, moonpetal, carrots, turnips, pumpkins, wheat and apples. Plant seeds in a Garden Bed. Brew potions at the crafting bench (Alchemy tab).
+- **Cooking** at your fireplace or a campfire: roasts, soups, stews, tarts and a hunter's feast that give health, mana and regeneration buffs shown on the HUD.
 
 ![Title screen](docs/01_title.png)
 
@@ -21,7 +35,7 @@ Lead a small party through a wolf-infested forest, a goblin camp and a crypt, lo
 - **Home building**: walls, windows, doors, floors, roofs, stairs and an upper floor, with live validity checking. Furniture includes a bed (sleep until morning, sets respawn), a storage chest (24 slots), fireplace, crafting bench and decorations.
 - Day/night cycle, minimap + world map, save/load, settings with graphics presets, music and sound effects.
 
-It is a vertical slice: one region, one dungeon, one boss.
+Still a small game: one region, one dungeon, one boss.
 
 ## Download and play (Windows)
 
@@ -36,6 +50,7 @@ Saves and settings live in `%APPDATA%\Godot\app_userdata\Hearthsiege\`.
 | Action | Keys |
 |---|---|
 | Move | Left-click ground (hold to keep walking) or **W A S D** |
+| Jump | **Space** |
 | Attack | Left-click an enemy |
 | Interact (talk, pick up, open, chop, mine) | Left-click it, or **F** for the nearest thing |
 | Cast selected spell | Right-click (at the cursor) |
@@ -43,11 +58,12 @@ Saves and settings live in `%APPDATA%\Godot\app_userdata\Hearthsiege\`.
 | Show all loot names | **Alt** |
 | Camera | **Q / E** or middle-mouse drag to orbit, mouse wheel to zoom |
 | Party | **G** cycle formation, **T** cycle stance |
-| Windows | **I** / **Tab** inventory, **K** character, **J** quests, **M** map, **Esc** pause |
+| Windows | **I** / **Tab** inventory, **K** character, **J** quests, **M** map (wheel to zoom, drag to pan), **Esc** pause (has **Unstuck**) |
+| Cook | Click your fireplace or a campfire (**Shift**-click to light or put out the fire) |
 | Save / load | **F5** quick save, **F9** quick load (autosave every 3 min and when you sleep) |
-| Build mode | **B** toggle; left-click place; right-click or **X** remove (full refund); **R** rotate; **PgUp/PgDn** upper/ground floor; **1-8** pick piece |
+| Build mode | **B** toggle; left-click place; right-click or **X** remove (full refund); **R** rotate; **PgUp/PgDn** upper/ground floor; **1-8** pick piece. Garden Bed and Campfire go on open ground on your plot |
 
-Getting started: New Game → talk to Elder Maren (the "!" by the big house) for your quests. Build on the gold-outlined plot east of the village square. Wood comes from clicking trees, stone from big rocks, or buy both from Tobin the Trader.
+Getting started: New Game → pick a seed (or keep the random one) → talk to Elder Maren (the "!" by the big house) for your quests. Build on the gold-outlined plot east of the village square. Wood comes from clicking trees, stone from big rocks, or buy both from Tobin the Trader. Hunter Wren tells you where the game is.
 
 ## Editing the game
 
@@ -66,7 +82,7 @@ game/
   project.godot, main.tscn, export_presets.cfg
   scripts/   all gameplay code (world.gd builds the world; build.gd is home building;
              ui.gd + ui_widgets.gd are the HUD and windows; actor.gd/hero.gd are characters)
-  assets/    models, textures, audio, fonts (all CC0, see CREDITS.txt)
+  assets/    models, textures, audio, fonts (CC0 except one CC-BY model, see CREDITS.txt)
   tests/     automated gameplay tests (excluded from exports)
   probe/     dev-only script checkers (excluded from exports)
 scripts/     test.sh, export_windows.sh
@@ -81,7 +97,7 @@ The tests run the game headless with `--test`. Use the helper (set `GODOT` to yo
 GODOT=/path/to/Godot_v4.7.2-stable ./scripts/test.sh
 ```
 
-It prints `== RESULT: 54 passed, 0 failed ==` when everything is fine. Other useful flags (after `--`): `--play` (skip the title), `--gfx=N` (graphics preset), `--fps`.
+It prints `== RESULT: 104 passed, 0 failed ==` when everything is fine. Other useful flags (after `--`): `--soak` (tours every point of interest, fights and reports frame times), `--seed=N`, `--play` (skip the title), `--gfx=N` (graphics preset), `--fps`.
 
 ### Export to Windows
 
@@ -114,4 +130,4 @@ git push -u origin my-change
 ```
 
 Tips: run `scripts/test.sh` before pushing; don't commit `game/.godot/` (it's ignored; Godot regenerates it).
-All assets are CC0 or open licensed; see [CREDITS.txt](CREDITS.txt).
+All assets are CC0 or open licensed (the bear model is CC-BY 3.0); see [CREDITS.txt](CREDITS.txt).

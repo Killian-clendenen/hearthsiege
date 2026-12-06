@@ -1,12 +1,26 @@
-HEARTHSIEGE  -  a Dungeon Siege-style action RPG with home building
-====================================================================
+HEARTHSIEGE 0.2.0  -  a Dungeon Siege-style action RPG with home building
+==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (it's a single
 file with the game data embedded). Needs a Vulkan-capable GPU (any gaming PC
 from the last ~8 years). If it runs slowly, open Settings and pick Low.
 Saves and settings go to %APPDATA%\Godot\app_userdata\Hearthsiege\
 
+NEW IN 0.2.0
+- Random world from a seed (pick it on the New Game screen), about 800 m across.
+- The village is safe: goblins live in their walled village, wolves in the woods.
+- Bears, trolls (use fire to stop them regenerating), werewolves at night. Monsters
+  respawn after a while.
+- Crypt has stairs both ways, an exit portal after the boss, and lots of urns,
+  sarcophagi and bone piles to search. Pause menu -> Unstuck if you ever get stuck.
+- Space jumps. You step up onto foundations; outside doors get wooden steps.
+- Woodcutting and Mining skills give more wood and stone as they level.
+- Hunt deer, stags and birds for meat, leather, bone and feathers.
+- Forage herbs, berries, mushrooms, vegetables and apples; plant a Garden Bed.
+- Cook at the fireplace or a campfire for health/mana buffs; brew potions in the
+  Alchemy tab of the crafting bench.
+
 GETTING STARTED
-- New Game -> talk to Elder Maren (hooded woman with the "!" by the big house)
+- New Game -> pick a seed (or keep the random one) -> talk to Elder Maren (hooded woman with the "!" by the big house)
 - She gives you two quests: clear the goblin camp, and build a home on your plot
   (the gold-outlined field east of the village square). Beat the goblins and a
   third quest sends you into Hollowmere Crypt to face the Bone Warden.
@@ -16,6 +30,7 @@ CONTROLS
 Movement & combat
   Left-click ground ........ move (hold the button to keep walking)
   W A S D .................. move
+  Space .................... jump
   Left-click enemy ......... attack
   Left-click NPC/loot/door/chest/tree/rock ... interact (talk, pick up, open, chop, mine)
   Right-click .............. cast the selected spell (Fireball or Healing Light) at the cursor
@@ -29,7 +44,8 @@ Party
   G ........ cycle formation (Wedge / Line / Column)
   T ........ cycle stance (Aggressive / Defensive / Passive)
 Windows
-  I or Tab inventory | K character & skills | J quest log | M map | Esc pause
+  I or Tab inventory | K character & skills | J quest log | M map | Esc pause (Unstuck)
+  Click a fireplace or campfire to cook (Shift-click lights it / puts it out)
   F5 quick save | F9 quick load (autosave every 3 min and whenever you sleep)
 Home building (on your plot)
   B ............ build mode on/off
@@ -41,7 +57,8 @@ Home building (on your plot)
   Furniture: Bed (sleep until morning + sets your respawn point), Storage Chest
   (24 slots, really keeps items), Fireplace, Crafting Bench (potions and gear),
   table, chair, bookshelf, cabinet, armchair, rug, lamp, barrel, banner.
+  Outdoors: Garden Bed (plant seeds or vegetables) and Campfire (cooking).
 
 SKILLS
-No classes. Melee, Ranged, Combat Magic and Nature Magic each level up when you use
-them. Better gear needs higher skill.
+No classes. Melee, Ranged, Combat Magic, Nature Magic, Woodcutting and Mining each
+level up when you use them. Better gear needs higher skill.

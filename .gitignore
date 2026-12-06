@@ -6,6 +6,8 @@ game/.import/
 # Local builds & packaging (rebuildable)
 export-win/
 split-zip/
+split-zip-v2/
+screens-v2-raw/
 package-stage/
 build/
 dist/
