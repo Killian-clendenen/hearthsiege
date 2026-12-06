@@ -29,12 +29,11 @@ Lead a small party across a randomly generated vale: a walled goblin village, wo
 - **Foraging, gardens, alchemy:** herbs, berries, mushrooms, moonpetal, carrots, turnips, pumpkins, wheat and apples. Plant seeds in a Garden Bed. Brew potions at the crafting bench (Alchemy tab).
 - **Cooking** at your fireplace or a campfire: roasts, soups, stews, tarts and a hunter's feast that give health, mana and regeneration buffs shown on the HUD.
 
-![Title screen](docs/01_title.png)
+![The crypt, now lit, with walls cut away so the party stays in view](docs/16_crypt_containers.png)
 
-| | |
+| Night at Moonfell | Map of the Vale |
 |---|---|
-| ![Forest road](docs/12_forest_road.png) | ![Building a house](docs/06_build_ghost_valid.png) |
-| ![Boss fight](docs/10_boss.png) | |
+| ![Night at Moonfell Hollow](docs/08_werewolves_night.png) | ![Map of the Vale with markers](docs/04_generated_map.png) |
 
 ## Features
 
