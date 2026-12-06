@@ -479,7 +479,10 @@ func _move_tick(delta: float) -> void:
 		has_move = false
 	elif has_move:
 		var to := move_target
-		if nav and world() and world().nav_ready and not nav.is_navigation_finished():
+		# if the navmesh can only get us to a different level than the target (e.g. the crypt
+		# floor from the mound above it), ignore it and walk straight (stairs, ramps)
+		var nav_ok: bool = nav != null and world() != null and world().nav_ready and absf(nav.get_final_position().y - move_target.y) < 2.5
+		if nav_ok and not nav.is_navigation_finished():
 			var nxt := nav.get_next_path_position()
 			if nxt.distance_to(global_position) > 0.05:
 				to = nxt

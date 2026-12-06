@@ -23,8 +23,10 @@ func run(main, _args) -> void:
 	await get_tree().create_timer(0.5).timeout
 	var path := NavigationServer3D.map_get_path(p.get_world_3d().navigation_map, p.global_position, hall, true)
 	print("path pts ", path.size(), " end ", path[path.size() - 1] if path.size() > 0 else Vector3.ZERO, " hall ", hall)
+	for c in w.companions:
+		c.ai_enabled = true
 	p.order_move(hall)
-	for k in 12:
-		await get_tree().create_timer(1.0).timeout
+	for k in 24:
+		await get_tree().create_timer(0.5).timeout
 		print("t", k, " pos ", p.global_position, " vel ", p.velocity)
 	main.safe_quit(0)
