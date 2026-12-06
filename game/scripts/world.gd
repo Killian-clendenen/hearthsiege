@@ -277,7 +277,7 @@ func _update_daylight(delta: float, force: bool = false) -> void:
 	if moon:
 		sun.rotation = Vector3(-deg_to_rad(52.0), deg_to_rad(35.0), 0)
 		var mf := 1.0 - clampf(float(k[1]) / 0.6, 0.0, 1.0)
-		sun.light_energy = 0.45 * mf + float(k[1])
+		sun.light_energy = 0.8 * mf + float(k[1])   # brighter moon (v0.3: night combat must stay readable)
 		sun.light_color = Color(0.55, 0.65, 1.0).lerp(k[2], 1.0 - mf)
 		sky_mat.set_shader_parameter("sun_color", Color(0.5, 0.55, 0.7))
 	else:
@@ -286,7 +286,12 @@ func _update_daylight(delta: float, force: bool = false) -> void:
 		sun.light_color = k[2]
 		sky_mat.set_shader_parameter("sun_color", Color(1.0, 0.85, 0.6))
 	sun.light_energy *= 1.0 - dungeon_blend * 0.85
-	env.ambient_light_energy = max(float(k[3]), 0.34) * lerp(1.0, 0.8, dungeon_blend)
+	# ambient: sky light by day; a cool moonlit fill at night; a warm torchlit fill in the crypt
+	var nf := clampf(1.0 - float(k[3]) / 0.5, 0.0, 1.0)
+	var out_amb := maxf(float(k[3]), 0.34 + 0.36 * nf)
+	env.ambient_light_energy = lerpf(out_amb, 1.15, dungeon_blend)
+	env.ambient_light_color = Color(0.3, 0.32, 0.36).lerp(Color(0.42, 0.5, 0.78), nf).lerp(Color(0.62, 0.5, 0.4), dungeon_blend)
+	env.ambient_light_sky_contribution = lerpf(lerpf(0.75, 0.35, nf), 0.0, dungeon_blend)
 	sky_mat.set_shader_parameter("top_color", k[4])
 	sky_mat.set_shader_parameter("horizon_color", k[5])
 	sky_mat.set_shader_parameter("ground_color", (k[6] as Color) * 0.5)
