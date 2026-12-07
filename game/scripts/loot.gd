@@ -124,4 +124,4 @@ func interact_name() -> String:
 	return ("%d gold" % gold) if gold > 0 else item["name"]
 
 func interact_reach() -> float:
-	return 1.8
+	return 3.0

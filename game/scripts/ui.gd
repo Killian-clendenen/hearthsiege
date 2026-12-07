@@ -61,7 +61,10 @@ var craft_list: VBoxContainer
 var dialog_panel: PanelContainer
 var dialog_name: Label
 var dialog_text: RichTextLabel
-var dialog_opts: HBoxContainer
+var dialog_opts: HFlowContainer
+var board_panel: PanelContainer
+var board_list: VBoxContainer
+var board_text := ""          # plain text of the last board shown (tests, logs)
 var title_root: Control
 var death_root: Control
 var pause_root: Control
@@ -128,6 +131,8 @@ func detach_world() -> void:
 	for k in windows:
 		windows[k].visible = false
 	dialog_panel.visible = false
+	if board_panel:
+		board_panel.visible = false
 	build_panel.visible = false
 
 func _refresh_all() -> void:
@@ -266,7 +271,7 @@ func toggle_window(id: String) -> void:
 
 func is_blocking() -> bool:
 	return (title_root and title_root.visible) or (pause_root and pause_root.visible) or (death_root and death_root.visible) \
-		or (settings_root and settings_root.visible) or (newgame_root and newgame_root.visible) or dialog_panel.visible or (map_root and map_root.visible) or (help_root and help_root.visible)
+		or (settings_root and settings_root.visible) or (newgame_root and newgame_root.visible) or dialog_panel.visible or (board_panel and board_panel.visible) or (map_root and map_root.visible) or (help_root and help_root.visible)
 
 func mouse_over_ui() -> bool:
 	var c := root.get_viewport().gui_get_hovered_control()
@@ -1301,9 +1306,84 @@ func _build_dialog() -> void:
 	dialog_text = _rich(true)
 	dialog_text.add_theme_font_size_override("normal_font_size", 20)
 	v.add_child(dialog_text)
-	dialog_opts = HBoxContainer.new()
-	dialog_opts.add_theme_constant_override("separation", 10)
+	dialog_text.custom_minimum_size = Vector2(800, 0)
+	dialog_opts = HFlowContainer.new()
+	dialog_opts.add_theme_constant_override("h_separation", 10)
+	dialog_opts.add_theme_constant_override("v_separation", 8)
 	v.add_child(dialog_opts)
+	_build_board()
+
+## v0.3.1: the quest board gets its own fixed-size, readable window instead of the dialogue bar.
+func _build_board() -> void:
+	board_panel = PanelContainer.new()
+	var sb := Game.panel_style(0.96)
+	sb.set_content_margin_all(20)
+	sb.set_border_width_all(3)
+	board_panel.add_theme_stylebox_override("panel", sb)
+	board_panel.position = Vector2(390, 80)
+	board_panel.custom_minimum_size = Vector2(820, 680)
+	board_panel.size = Vector2(820, 680)
+	board_panel.visible = false
+	root.add_child(board_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	board_panel.add_child(v)
+	v.add_child(_title("Hearthvale Quest Board", 30))
+	v.add_child(_label("Bounties posted by the villagers. Rewards are paid the moment the job is done.", 18, "body", Color(0.85, 0.8, 0.7)))
+	v.add_child(_divider())
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	board_list = VBoxContainer.new()
+	board_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	board_list.add_theme_constant_override("separation", 8)
+	sc.add_child(board_list)
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_END
+	v.add_child(foot)
+	foot.add_child(_button("Close (Esc)", close_board, 160))
+
+## rows: [{title, reward, status, take: Callable or null}]
+func open_board(rows: Array) -> void:
+	close_dialog()
+	for c in board_list.get_children():
+		c.queue_free()
+	board_text = ""
+	for r in rows:
+		var card := PanelContainer.new()
+		var cs := StyleBoxFlat.new()
+		cs.bg_color = Color(0.2, 0.15, 0.1, 0.9)
+		cs.set_border_width_all(1)
+		cs.border_color = Color(0.55, 0.42, 0.25)
+		cs.set_corner_radius_all(4)
+		cs.set_content_margin_all(10)
+		card.add_theme_stylebox_override("panel", cs)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		card.add_child(h)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(col)
+		col.add_child(_label(str(r["title"]), 22, "title", Color(0.98, 0.82, 0.5)))
+		var obj := _label(str(r["objective"]), 18)
+		obj.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(obj)
+		col.add_child(_label(str(r["reward"]), 17, "body", Color(0.92, 0.76, 0.38)))
+		if str(r["status"]) != "":
+			col.add_child(_label(str(r["status"]), 17, "body", Color(0.56, 0.82, 0.54)))
+		if r.get("take") is Callable:
+			var b := _button("Take bounty", r["take"], 150)
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			h.add_child(b)
+		board_list.add_child(card)
+		board_text += "%s | %s | %s | %s\n" % [r["title"], r["objective"], r["reward"], r["status"]]
+	board_panel.visible = true
+	Audio.play("bookOpen", -6.0)
+
+func close_board() -> void:
+	if board_panel and board_panel.visible:
+		board_panel.visible = false
 
 func open_dialog(who: String, text: String, opts: Array) -> void:
 	dialog_name.text = who
@@ -1313,6 +1393,7 @@ func open_dialog(who: String, text: String, opts: Array) -> void:
 	for o in opts:
 		dialog_opts.add_child(_button(o[0], o[1]))
 	dialog_panel.visible = true
+	dialog_panel.size = Vector2(840, 0)
 	dialog_panel.reset_size()
 	dialog_panel.position.y = 900 - 40 - dialog_panel.size.y
 	Audio.play("bookOpen", -6.0)
@@ -1757,6 +1838,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			help_root.visible = false
 		elif settings_root.visible:
 			settings_root.visible = false
+		elif board_panel and board_panel.visible:
+			close_board()
 		elif dialog_panel.visible:
 			close_dialog()
 		elif map_root.visible:

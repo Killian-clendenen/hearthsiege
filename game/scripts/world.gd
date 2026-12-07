@@ -47,6 +47,9 @@ var shake_amt := 0.0
 var crypt_roofs: Array = []
 var quest_board: QuestBoard
 var hero_glow: OmniLight3D
+var combat_light := 0.0      # 0..1, lifts the night when a fight is on around the hero (v0.3.1)
+var _combat_scan_t := 0.0
+var _combat_near := 0
 var cut_active := false        # crypt camera cutaway on (set by the camera rig)
 var lantern_t := 0.0
 var combat_t := 0.0
@@ -303,11 +306,23 @@ func _update_daylight(delta: float, force: bool = false) -> void:
 			hero_glow.position = Vector3(0, 2.6, 0)
 			player.add_child(hero_glow)
 		var nf2 := clampf((0.55 - float(k[3])) / 0.3, 0.0, 1.0)
-		hero_glow.light_energy = maxf(nf2 * 0.9, dungeon_blend * 0.7)
+		# big night fights: count hostiles close to the hero now and then, and fade a "battle light" in
+		_combat_scan_t -= delta
+		if _combat_scan_t <= 0.0 or force:
+			_combat_scan_t = 0.4
+			_combat_near = 0
+			for e in get_tree().get_nodes_in_group("enemies"):
+				var ea := e as Actor
+				if ea and not ea.dead and ea.global_position.distance_to(player.global_position) < 18.0:
+					_combat_near += 1
+		var want_cl := clampf((_combat_near - 1) / 3.0, 0.0, 1.0) * nf2 * (1.0 - dungeon_blend)
+		combat_light = want_cl if force else move_toward(combat_light, want_cl, delta * 0.7)
+		hero_glow.light_energy = maxf(nf2 * 0.9, dungeon_blend * 0.7) + combat_light * 1.2
+		hero_glow.omni_range = 9.0 + combat_light * 7.0
 		hero_glow.visible = hero_glow.light_energy > 0.02
 	# ambient: sky light by day; a cool moonlit fill at night; a warm torchlit fill in the crypt
 	var nf := clampf((0.55 - float(k[3])) / 0.3, 0.0, 1.0)
-	var out_amb := maxf(float(k[3]), 0.34 + 0.36 * nf)
+	var out_amb := maxf(float(k[3]), 0.34 + 0.36 * nf) + combat_light * 0.22
 	env.ambient_light_energy = lerpf(out_amb, 0.95, dungeon_blend)
 	env.ambient_light_color = Color(0.3, 0.32, 0.36).lerp(Color(0.42, 0.5, 0.78), nf).lerp(Color(0.62, 0.5, 0.4), dungeon_blend)
 	env.ambient_light_sky_contribution = lerpf(lerpf(0.75, 0.35, nf), 0.0, dungeon_blend)
@@ -319,9 +334,9 @@ func _update_daylight(delta: float, force: bool = false) -> void:
 	sky_mat.set_shader_parameter("cloud_color", (k[5] as Color).lerp(Color(1, 1, 1), 0.4) * (0.35 + 0.65 * float(k[3])))
 	var fogc: Color = k[6]
 	env.fog_light_color = fogc.lerp(Color(0.05, 0.05, 0.07), dungeon_blend)
-	env.fog_density = lerp(0.0022, 0.006, dungeon_blend) + night_f * 0.0015
+	env.fog_density = lerp(0.0022, 0.006, dungeon_blend) + night_f * 0.0015 * (1.0 - combat_light)
 	env.volumetric_fog_albedo = fogc.lerp(Color(0.5, 0.45, 0.4), dungeon_blend)
-	env.volumetric_fog_density = lerp(0.0025, 0.02, dungeon_blend)
+	env.volumetric_fog_density = lerp(0.0025, 0.02, dungeon_blend) * (1.0 - combat_light * 0.6)
 	env.background_energy_multiplier = lerp(1.0, 0.2, dungeon_blend)
 	# village lamps and glowing windows at night
 	var lamps_on := t >= 18.6 or t < 6.4
@@ -871,11 +886,28 @@ func spawn_fireball(src: Actor, at: Vector3, dmg: float) -> void:
 	p.life = 3.0
 	Audio.play_at("fire", p.global_position, -4.0)
 
+## Where a drop should land so the party can walk to it: the nearest point on the navmesh
+## (the walkable ground), not the top of a rock, den or wall it happened to fall on.
+func reachable_point(pos: Vector3) -> Vector3:
+	var gp := ground_point(pos)
+	if Layout.in_dungeon(pos.x, pos.z, 0.5):
+		return gp
+	var th := terrain.height_at(pos.x, pos.z) if terrain else gp.y
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) > 0:
+		var q := NavigationServer3D.map_get_closest_point(map, Vector3(pos.x, minf(gp.y, th + 0.5), pos.z))
+		if q != Vector3.ZERO and Vector2(q.x - pos.x, q.z - pos.z).length() < 8.0 and absf(q.y - th) < 1.5:
+			return ground_point(q + Vector3.UP * 0.3)
+	if gp.y > th + 1.0:
+		# landed on top of something tall: drop it beside, on the ground
+		return Vector3(pos.x, th, pos.z)
+	return gp
+
 func drop_item(pos: Vector3, it: Dictionary) -> LootDrop:
 	var l := LootDrop.new()
 	l.setup(it, 0)
 	add_child(l)
-	l.global_position = ground_point(pos)
+	l.global_position = reachable_point(pos)
 	if int(it.get("rarity", 0)) >= 2:
 		Audio.play_at("item_gem_01", pos, -2.0)
 	return l
@@ -886,33 +918,32 @@ func drop_gold(pos: Vector3, n: int) -> void:
 	var l := LootDrop.new()
 	l.setup({}, n)
 	add_child(l)
-	l.global_position = ground_point(pos)
+	l.global_position = reachable_point(pos)
 
 # ================================================================== events
 ## Quest board window: every bounty with its state; accept the ones that are free.
 func open_quest_board() -> void:
 	if ui == null:
 		return
-	var txt := "[b]Bounties posted in Hearthvale.[/b] Rewards are paid as soon as the job is done.\n"
-	var opts := []
+	var rows := []
 	for q in Game.BOUNTIES:
 		var d: Dictionary = Game.QUEST_DEFS[q]
 		var st := Game.quest_state(q)
 		var rw: Dictionary = d["reward"]
 		var o: Array = d["objectives"][0]
-		var line := "\n[color=#f0c870]%s[/color]  [color=#e8c060](%d gold, %d XP)[/color]" % [d["title"], int(rw["gold"]), int(rw["xp"])]
+		var row := {"title": d["title"], "objective": "%s: %d" % [o[1], int(o[2])],
+			"reward": "Reward: %d gold, %d XP" % [int(rw["gold"]), int(rw["xp"])], "status": "", "take": null}
 		if st == "active":
-			line += "\n[color=#8fd18a]In progress: %s %d/%d[/color]" % [o[1], mini(Game.quest_progress(q, o[0]), int(o[2])), int(o[2])]
+			row["status"] = "In progress: %d / %d" % [mini(Game.quest_progress(q, o[0]), int(o[2])), int(o[2])]
 		else:
 			var qq: String = q
-			opts.append(["Take: %s (%s %d)" % [d["title"], o[1].to_lower(), int(o[2])], func():
+			row["take"] = func():
 				Game.accept_bounty(qq)
-				open_quest_board()])
+				open_quest_board()
 			if Game.bounty_times(q) > 0:
-				line += "  [color=#9a9080]done %dx[/color]" % Game.bounty_times(q)
-		txt += line + "\n"
-	opts.append(["Leave the board.", func(): ui.close_dialog()])
-	ui.open_dialog("Quest Board", txt, opts)
+				row["status"] = "Completed %d time(s)" % Game.bounty_times(q)
+		rows.append(row)
+	ui.open_board(rows)
 
 ## Quest-board bounty counters for a death (any kill counts, the party is the only one fighting).
 func _bounty_kill(a: Actor) -> void:

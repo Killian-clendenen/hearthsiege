@@ -244,9 +244,13 @@ static func _bear_cave(p: Dictionary, rng: RandomNumberGenerator) -> void:
 	var mouth := BoxMesh.new()
 	mouth.size = Vector3(4.6, 3.2, 0.4)
 	_mi(mound, mouth, Assets.flat(Color(0.015, 0.012, 0.01)), Vector3(0, 1.3, 7.6), false)
-	var ss := SphereShape3D.new()
-	ss.radius = 7.4
-	_body(mound, ss, Vector3(0, -1.2, -0.8))
+	# steep-sided collider: nothing (bears included) can walk up onto the hill (v0.3.1)
+	var ss := CylinderShape3D.new()
+	ss.radius = 7.2
+	ss.height = 12.0
+	var hb := _body(mound, ss, Vector3(0, 0.0, -0.8))
+	hb.set_meta("no_climb", true)
+	hb.add_to_group("no_climb")
 	for i in 7:
 		var a := -1.3 + i * 0.43
 		var rp := _l(c, fy, sin(a) * 9.5, -7.0 + cos(a) * 7.5)

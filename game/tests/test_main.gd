@@ -651,8 +651,10 @@ func run(m) -> void:
 	ok(world.quest_board != null and Layout.in_safe(world.quest_board.global_position, 0.0), "quest board stands in Hearthvale")
 	ok(Game.BOUNTIES.size() >= 4 and Game.BOUNTIES.size() <= 6, "%d bounties posted" % Game.BOUNTIES.size())
 	world.quest_board.interact(p)
-	ok(ui.dialog_panel.visible and "Wolf Cull" in ui.dialog_text.text, "clicking the board lists the bounties")
-	ui.close_dialog()
+	ok(ui.board_panel.visible and "Wolf Cull" in ui.board_text, "clicking the board lists the bounties")
+	ok(not ui.dialog_panel.visible and ui.board_panel.size.x <= 900 and ui.board_panel.size.y <= 760, "quest board is a sized window (%s)" % str(ui.board_panel.size))
+	ok(ui.board_list.get_child_count() == Game.BOUNTIES.size(), "one card per bounty")
+	ui.close_board()
 	for q in Game.BOUNTIES:
 		if Game.quest_state(q) == "active":
 			Game.quests[q]["state"] = "inactive"
@@ -757,6 +759,60 @@ func run(m) -> void:
 	await go(Layout.VILLAGE + Vector3(4, 0, 4))
 	await secs(0.3)
 	ok(not world.cut_active, "and off outside")
+
+	# ---- 14f. v0.3.1 fixes
+	print("[v0.3.1]")
+	# loot never lands on top of the bear-cave hill; it snaps down to walkable ground
+	var hills := get_tree().get_nodes_in_group("no_climb")
+	ok(hills.size() >= 1, "bear cave hill is marked no-climb")
+	if hills.size() > 0:
+		var hc: Vector3 = (hills[0] as Node3D).global_position
+		var drop31 := world.drop_item(hc + Vector3(0, 8, 0), Game.make_item("hide", 0, 1))
+		var th31: float = world.terrain.height_at(drop31.global_position.x, drop31.global_position.z)
+		ok(drop31.global_position.y < th31 + 1.0, "loot dropped on the cave hill lands on the ground (%.1f over terrain)" % (drop31.global_position.y - th31))
+		drop31.queue_free()
+		# a creature pushing into the hill never climbs it
+		var bear31 := world.make_enemy("wolf", hc + Vector3(9.0, 0, 0), "test", false)
+		bear31.global_position = world.ground_point(hc + Vector3(7.6, 0, -0.8))
+		await secs(0.2)
+		var climbed := false
+		for i31 in 20:
+			bear31._try_step((hc - bear31.global_position).normalized())
+			if bear31.global_position.y > world.terrain.height_at(bear31.global_position.x, bear31.global_position.z) + 1.0:
+				climbed = true
+		ok(not climbed, "creatures can't step up onto the den hill")
+		bear31.queue_free()
+	ok(LootDrop.new().interact_reach() >= 3.0, "loot can be picked up from further away")
+	# map labels never overlap, even when every name sits on the same spot
+	var ents31 := []
+	for i31 in 6:
+		ents31.append(["Place %d" % i31, Vector2(400, 300), Vector2(90, 20), 20 if i31 < 2 else 15])
+	var rects31: Array = UIW.place_labels(ents31, Rect2(0, 0, 960, 750))
+	var nplaced := 0
+	var overlap31 := false
+	for i31 in rects31.size():
+		if rects31[i31] == null:
+			continue
+		nplaced += 1
+		for j31 in range(i31 + 1, rects31.size()):
+			if rects31[j31] != null and (rects31[i31] as Rect2).intersects(rects31[j31]):
+				overlap31 = true
+	ok(nplaced >= 4 and not overlap31, "map labels are spread out without overlaps (%d placed)" % nplaced)
+	# big night fights get a battle light: brighter ambient + a wider hero glow
+	Game.time_of_day = 23.0
+	world._update_daylight(0.0, true)
+	var amb_calm: float = world.env.ambient_light_energy
+	var pack31 := []
+	for i31 in 5:
+		pack31.append(world.make_enemy("wolf", world.player.global_position + Vector3(cos(i31) * 8.0, 0, sin(i31) * 8.0), "test", true))
+	world._update_daylight(0.0, true)
+	ok(world.combat_light > 0.9 and world.env.ambient_light_energy > amb_calm + 0.15 and world.hero_glow.light_energy > 1.5, "night fights light up (ambient %.2f -> %.2f, glow %.2f)" % [amb_calm, world.env.ambient_light_energy, world.hero_glow.light_energy])
+	for e31 in pack31:
+		e31.queue_free()
+	await secs(0.1)
+	Game.time_of_day = 12.0
+	world._update_daylight(0.0, true)
+	ok(world.combat_light == 0.0, "battle light off by day")
 
 	# ---- 15. death + respawn
 	print("[death]")

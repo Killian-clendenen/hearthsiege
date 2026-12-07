@@ -64,6 +64,7 @@ var wasd_dir := Vector3.ZERO
 var face_yaw := 0.0
 var stuck_t := 0.0
 var sidestep := 0.0
+var interact_stuck := 0.0     # seconds spent failing to close in on an interact target
 var sidestep_dir := 1.0
 var nav: NavigationAgent3D
 
@@ -454,7 +455,11 @@ func _combat_tick() -> void:
 		var reach := 2.4
 		if interact_target.has_method("interact_reach"):
 			reach = interact_target.interact_reach()
+		# can't get any closer (ledge, rock, den)? reach a little further rather than get stuck
+		if interact_stuck > 0.8:
+			reach += 3.0
 		if flat_dist(p) <= reach:
+			interact_stuck = 0.0
 			has_move = false
 			face_towards(p, true)
 			var it := interact_target
@@ -533,6 +538,10 @@ func _move_tick(delta: float) -> void:
 	if want.length() > 0.1 and moved < speed * delta * 0.5 and last_floor_t < 0.2 and velocity.y <= 0.5:
 		if _try_step(want):
 			moved = speed * delta
+	if interact_target != null and want.length() > 0.1 and moved < speed * delta * 0.35:
+		interact_stuck += delta
+	elif interact_target == null:
+		interact_stuck = 0.0
 	if want.length() > 0.1 and moved < speed * delta * 0.25:
 		stuck_t += delta
 		if stuck_t > 0.35:
@@ -540,7 +549,7 @@ func _move_tick(delta: float) -> void:
 			sidestep = 0.6
 			sidestep_dir = -sidestep_dir if randf() < 0.3 else sidestep_dir
 			# companions and creatures hop over small obstacles they keep bumping into
-			if kind != "player" and auto_jump_cd <= 0.0 and is_on_wall():
+			if kind != "player" and team == Team.PARTY and auto_jump_cd <= 0.0 and is_on_wall():
 				auto_jump_cd = 1.4
 				jump()
 	else:
@@ -593,6 +602,13 @@ func _try_step(dir: Vector3) -> bool:
 	if test_move(moved, Vector3.DOWN * (STEP_H + 0.1), col):
 		if col.get_normal().y > 0.7:
 			var dest := moved.origin + col.get_travel()
+			var under := col.get_collider()
+			if under is Node and (under as Node).has_meta("no_climb"):
+				return false
+			# creatures never climb onto props/rocks well above the ground (dens, caves, walls)
+			if kind != "player" and team != Team.PARTY and world() and world().terrain and not Layout.in_dungeon(dest.x, dest.z, 0.5):
+				if dest.y > world().terrain.height_at(dest.x, dest.z) + 1.0:
+					return false
 			if dest.y - xf.origin.y > 0.05:
 				global_position = dest + Vector3.UP * 0.02
 				velocity.y = 0.0

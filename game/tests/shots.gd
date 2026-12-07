@@ -283,7 +283,7 @@ func run(m, d: String) -> void:
 		world.open_quest_board()
 		await frames(8)
 		await shot("20_quest_board")
-		main.ui.close_dialog()
+		main.ui.close_board()
 	# ---- crypt: stairs down + back up
 	Game.time_of_day = 12.0
 	world._update_daylight(0.0, true)

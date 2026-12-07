@@ -198,6 +198,35 @@ class HotSlot extends Control:
 			draw_string(f2, Vector2(size.x - 26, size.y - 6), str(count), HORIZONTAL_ALIGNMENT_RIGHT, 20, 16, Color(1, 1, 1) if count > 0 else Color(1, 0.4, 0.4))
 
 ## North-up minimap / world map drawn from a pre-baked image of the terrain.
+## Greedy label placement: ents = [text, anchor, size, font_size]. Bigger fonts claim space first;
+## each label tries a few slots around its anchor and is dropped (null) if every slot overlaps.
+static func place_labels(ents: Array, bounds: Rect2) -> Array:
+	var order := range(ents.size())
+	order.sort_custom(func(i, j): return int(ents[i][3]) > int(ents[j][3]))
+	var out := []
+	out.resize(ents.size())
+	var taken: Array[Rect2] = []
+	for i in order:
+		var anchor: Vector2 = ents[i][1]
+		var sz: Vector2 = ents[i][2]
+		sz.y = float(ents[i][3]) * 1.1
+		var slots := [Vector2(-sz.x * 0.5, 2), Vector2(-sz.x * 0.5, -sz.y - 16), Vector2(12, -sz.y * 0.5),
+			Vector2(-sz.x - 12, -sz.y * 0.5), Vector2(-sz.x * 0.5, sz.y + 4), Vector2(-sz.x * 0.5, -2 * sz.y - 18)]
+		for o in slots:
+			var r := Rect2(anchor + o, sz)
+			if not bounds.encloses(r):
+				continue
+			var hit := false
+			for t in taken:
+				if t.grow(2.0).intersects(r):
+					hit = true
+					break
+			if not hit:
+				taken.append(r)
+				out[i] = r
+				break
+	return out
+
 ## Map/compass markers for the key places (v0.3): [label, glyph, colour, world pos, kind].
 const MARK_STYLE := {
 	"village": ["H", Color(1.0, 0.86, 0.35)], "plot": ["P", Color(1.0, 0.75, 0.3)],
@@ -287,6 +316,7 @@ class MapView extends Control:
 	var follow := true
 	var center := Vector2.ZERO
 	var round_mask := true
+	var last_label_rects := []   # where the big map drew its place names (tests)
 	func _init() -> void:
 		clip_contents = true
 		mouse_filter = Control.MOUSE_FILTER_PASS
@@ -370,12 +400,22 @@ class MapView extends Control:
 					lbls.append([q["name"], q["pos"] + Vector3(0, 0, maxf(float(q["r"]) * 0.6, 14.0 / scale_px + 4.0)), 20 if big else 15])
 					if not UIW.MARK_STYLE.has(q["kind"]):
 						draw_circle(w2m(q["pos"]), 4.0, Color(1, 0.85, 0.4) if big else Color(0.95, 0.45, 0.3))
+			# v0.3.1: place labels without overlaps (big names first, then try nearby slots)
+			var ents := []
 			for lbl in lbls:
-				var p := w2m(lbl[1])
 				var fs: int = lbl[2]
-				var s := f.get_string_size(lbl[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-				draw_string_outline(f, p - Vector2(s.x * 0.5, 0), lbl[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0, 0, 0, 0.8))
-				draw_string(f, p - Vector2(s.x * 0.5, 0), lbl[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.92, 0.75))
+				ents.append([lbl[0], w2m(lbl[1]), f.get_string_size(lbl[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs), fs])
+			var placed := UIW.place_labels(ents, Rect2(Vector2.ZERO, size))
+			last_label_rects = []
+			for i in ents.size():
+				if placed[i] == null:
+					continue
+				var r: Rect2 = placed[i]
+				last_label_rects.append(r)
+				var fs2: int = ents[i][3]
+				var base := Vector2(r.position.x, r.position.y + fs2 * 0.85)
+				draw_string_outline(f, base, ents[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, 5, Color(0, 0, 0, 0.8))
+				draw_string(f, base, ents[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color(1, 0.92, 0.75))
 			draw_string(f, Vector2(12, size.y - 12), "Seed %d   ·   wheel: zoom   ·   drag: pan" % Game.world_seed, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.85, 0.8, 0.7))
 		# frame
 		draw_rect(Rect2(Vector2.ZERO, size), UIW.GOLD, false, 3.0)
