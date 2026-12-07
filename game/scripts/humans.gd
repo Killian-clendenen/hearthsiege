@@ -35,6 +35,12 @@ const PRESETS := {
 	"bandit_lord": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Long", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tint": Color(0.45, 0.3, 0.3), "scale": 1.12, "hair_tint": Color(0.1, 0.08, 0.07)},
 	"cultist": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Buzzed", "brows": "Eyebrows_Regular", "hood": true, "tint": Color(0.36, 0.26, 0.34), "skin": Color(0.85, 0.82, 0.85)},
 	"cult_leader": {"body": "Female_Ranger", "head": "Female", "hair": "Hair_Long", "brows": "Eyebrows_Female", "hood": true, "tint": Color(0.3, 0.16, 0.2), "skin": Color(0.9, 0.85, 0.88), "hair_tint": Color(0.08, 0.06, 0.06)},
+	# ---- not quite human: bodies, skins and clothes picked to read as ogres, orcs and lizardfolk
+	"ogre": {"body": "Superhero_Male_FullBody", "head": "", "extra": ["Male_Peasant_Legs"], "beard": "Hair_Beard", "skin": Color(0.5, 0.6, 0.42), "tint": Color(0.55, 0.45, 0.35), "hair_tint": Color(0.18, 0.15, 0.1)},
+	"orc": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Buzzed", "brows": "Eyebrows_Regular", "tex": "T_Ranger_3_BaseColor", "tint": Color(0.5, 0.42, 0.36), "skin": Color(0.5, 0.72, 0.4), "hair_tint": Color(0.06, 0.06, 0.05), "scale": 1.08},
+	"orc_chief": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Long", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tint": Color(0.42, 0.3, 0.26), "skin": Color(0.48, 0.68, 0.38), "hair_tint": Color(0.06, 0.06, 0.05), "scale": 1.2},
+	"lizardman": {"body": "Male_Ranger", "head": "Male", "hood": true, "tint": Color(0.42, 0.5, 0.36), "skin": Color(0.3, 0.62, 0.42)},
+	"lizard_shaman": {"body": "Female_Ranger", "head": "Female", "hood": true, "tex": "T_Ranger_3_BaseColor", "tint": Color(0.45, 0.38, 0.55), "skin": Color(0.3, 0.55, 0.68)},
 	"giant": {"body": "Male_Peasant", "head": "Male", "hair": "Hair_Long", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tint": Color(0.72, 0.62, 0.5), "skin": Color(1.05, 0.88, 0.78), "hair_tint": Color(0.55, 0.26, 0.12)},
 }
 
@@ -91,8 +97,16 @@ static func build(preset: String) -> Node3D:
 		var m := mi as MeshInstance3D
 		if String(m.name).ends_with("_Head_Hood"):
 			m.visible = bool(p.get("hood", false))
+		if String(m.name) == "Eyebrows":
+			var bt: Color = p.get("hair_tint", HAIR_BROWN)
+			_dress(m, bt, Color.WHITE, "")
+			continue
 		_dress(m, tint, skin, alt)
-	var parts: Array = ["Head_" + String(p["head"])]
+	var parts: Array = []
+	if String(p["head"]) != "":
+		parts.append("Head_" + String(p["head"]))
+	for x in p.get("extra", []):
+		parts.append(String(x))
 	for k in ["hair", "beard", "brows"]:
 		if p.has(k) and not (k == "hair" and p.get("hood", false) and String(p[k]) == "Hair_Long"):
 			parts.append(String(p[k]))
@@ -110,6 +124,8 @@ static func build(preset: String) -> Node3D:
 				_dress(m2, ht, Color.WHITE, "")
 			elif String(m2.name) == "HeadMesh":
 				_dress(m2, Color.WHITE, skin, "")
+			else:
+				_dress(m2, tint, skin, alt)
 		s.free()
 	var ap := AnimationPlayer.new()
 	ap.name = "AnimationPlayer"
@@ -126,7 +142,8 @@ static func _dress(m: MeshInstance3D, tint: Color, skin: Color, alt: String) -> 
 		var src := m.get_active_material(i)
 		if not (src is StandardMaterial3D):
 			continue
-		var is_skin := String(src.resource_name).contains("Regular") or String(src.resource_name).contains("Superhero")
+		var rn := String(src.resource_name)
+		var is_skin := rn.contains("Regular") or rn.contains("Superhero") or rn.contains("Eyes")
 		var mul := skin if is_skin else tint
 		var change := mul != Color.WHITE or (alt != "" and not is_skin)
 		if not change:

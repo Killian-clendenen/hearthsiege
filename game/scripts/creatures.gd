@@ -63,7 +63,8 @@ static func configure(a: Actor, type: String) -> void:
 				a.max_hp = 38; a.run_speed = 6.2; a.xp_value = 16
 		"chieftain":
 			a.display_name = "Chieftain Grub"
-			a.setup_model("res://assets/chars/orc.glb", 0.72)
+			a.setup_model("human:orc_chief", 0.8)
+			a.set_weapon_model(Assets.model_path("weapons", "axe_2handed"))
 			a.height = 2.6
 			a.radius = 0.8
 			a.max_hp = 300; a.armor = 6; a.dmg_min = 11; a.dmg_max = 17; a.walk_speed = 2.2; a.run_speed = 4.8
@@ -118,7 +119,6 @@ static func configure(a: Actor, type: String) -> void:
 			a.height = 2.0
 			a.max_hp = 230
 			a.leash = 8.0
-			_tint(a, Color(0.75, 0.72, 0.8))
 		"deer", "stag":
 			a.display_name = "Deer" if type == "deer" else "Red Stag"
 			a.kind = "animal"
@@ -189,16 +189,17 @@ static func configure(a: Actor, type: String) -> void:
 		# ---- v0.5: raiders, bandits, cultists and the big wandering threats
 		"orc_raider":
 			a.display_name = "Orc Raider"
-			a.setup_model("res://assets/chars/orc.glb", 0.6)
+			a.setup_model("human:orc", 0.8)
+			a.set_weapon_model(Assets.model_path("weapons", "axe_1handed"))
 			a.height = 2.2
 			a.radius = 0.6
 			a.max_hp = 115; a.armor = 5; a.dmg_min = 10; a.dmg_max = 15; a.walk_speed = 2.3; a.run_speed = 5.4
 			a.attack_range = 1.9; a.attack_interval = 1.5; a.level = 4; a.xp_value = 48; a.aggro_range = 14.0
 			a.gold_drop = Vector2i(6, 18); a.loot_level = 3; a.stagger_resist = 0.2
-			_tint(a, Color(0.85, 0.95, 0.8))
 		"lizardman", "lizard_shaman":
 			a.display_name = "Lizardman" if type == "lizardman" else "Lizardman Shaman"
-			a.setup_model("res://assets/chars/goblin.glb", 0.95)
+			a.setup_model("human:" + type, 0.8)
+			a.set_weapon_model(Assets.model_path("weapons", "Skeleton_Blade" if type == "lizardman" else "staff"))
 			a.height = 1.9
 			a.radius = 0.5
 			a.max_hp = 82; a.armor = 3; a.dmg_min = 8; a.dmg_max = 12; a.walk_speed = 2.4; a.run_speed = 5.8
@@ -207,9 +208,6 @@ static func configure(a: Actor, type: String) -> void:
 			if type == "lizard_shaman":
 				a.max_hp = 64; a.attack_kind = "magic"; a.projectile = "dark_spark"; a.attack_range = 12.0; a.attack_interval = 2.1
 				a.xp_value = 40
-				_tint(a, Color(0.45, 0.75, 1.0))
-			else:
-				_tint(a, Color(0.45, 0.95, 0.5))
 		"bandit", "bandit_archer":
 			a.display_name = "Bandit" if type == "bandit" else "Bandit Archer"
 			if type == "bandit":
@@ -223,7 +221,6 @@ static func configure(a: Actor, type: String) -> void:
 				a.attack_kind = "ranged"; a.projectile = "bolt"; a.attack_range = 14.0; a.attack_interval = 2.0
 			a.armor = 3; a.walk_speed = 2.4; a.run_speed = 5.8; a.level = 3; a.xp_value = 36; a.aggro_range = 15.0
 			a.gold_drop = Vector2i(8, 24); a.loot_level = 3
-			_tint(a, Color(0.7, 0.6, 0.55))
 		"bandit_lord":
 			a.display_name = "Varn the Bandit Lord"
 			a.setup_model("human:bandit_lord", 0.8)
@@ -232,7 +229,6 @@ static func configure(a: Actor, type: String) -> void:
 			a.max_hp = 700; a.armor = 10; a.dmg_min = 16; a.dmg_max = 25; a.walk_speed = 2.4; a.run_speed = 5.2
 			a.attack_range = 2.3; a.attack_interval = 1.6; a.level = 6; a.xp_value = 420; a.aggro_range = 14.0; a.leash = 40.0
 			a.gold_drop = Vector2i(150, 250); a.loot_level = 5; a.loot_boost = 0.8; a.is_boss = true; a.stagger_resist = 0.8
-			_tint(a, Color(0.55, 0.45, 0.45))
 		"cultist", "cult_leader":
 			a.display_name = "Ashen Cultist" if type == "cultist" else "Morvane the Ashen"
 			a.setup_model("human:" + type, 0.8 if type == "cultist" else 0.88)
@@ -243,16 +239,15 @@ static func configure(a: Actor, type: String) -> void:
 			if type == "cult_leader":
 				a.max_hp = 360; a.armor = 5; a.dmg_min = 16; a.dmg_max = 24; a.projectile = "fireball"; a.xp_value = 200
 				a.gold_drop = Vector2i(60, 120); a.loot_level = 4; a.loot_boost = 0.6
-			_tint(a, Color(0.5, 0.32, 0.42))
 		"ogre":
 			a.display_name = "Ogre"
-			a.setup_model("res://assets/chars/orc.glb", 1.15)
+			a.setup_model("human:ogre", 1.45)
+			a.set_weapon_model(Assets.model_path("weapons", "Skeleton_Axe"))
 			a.height = 4.0
 			a.radius = 1.1
 			a.max_hp = 520; a.armor = 6; a.dmg_min = 20; a.dmg_max = 30; a.walk_speed = 1.8; a.run_speed = 4.2
 			a.attack_range = 2.8; a.attack_interval = 2.2; a.level = 5; a.xp_value = 180; a.aggro_range = 14.0
 			a.gold_drop = Vector2i(20, 50); a.loot_level = 4; a.loot_boost = 0.3; a.stagger_resist = 0.6
-			_tint(a, Color(0.9, 0.75, 0.6))
 		"giant":
 			a.display_name = "Hill Giant"
 			a.setup_model("human:giant", 2.1)
@@ -262,7 +257,6 @@ static func configure(a: Actor, type: String) -> void:
 			a.max_hp = 1200; a.armor = 9; a.dmg_min = 26; a.dmg_max = 40; a.walk_speed = 2.0; a.run_speed = 4.4
 			a.attack_range = 3.6; a.attack_interval = 2.4; a.level = 7; a.xp_value = 450; a.aggro_range = 16.0; a.leash = 50.0
 			a.gold_drop = Vector2i(80, 160); a.loot_level = 5; a.loot_boost = 0.7; a.is_boss = true; a.stagger_resist = 1.0
-			_tint(a, Color(0.85, 0.78, 0.7))
 		"dragon":
 			a.display_name = "Emberwing the Drake"
 			a.setup_model("res://assets/creatures/dragon.glb", DRAGON_SCALE)
