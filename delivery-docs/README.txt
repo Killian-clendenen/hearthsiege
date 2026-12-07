@@ -1,9 +1,23 @@
-HEARTHSIEGE 0.4.0  -  a Dungeon Siege-style action RPG with home building
+HEARTHSIEGE 0.5.0  -  a Dungeon Siege-style action RPG with home building
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (it's a single
 file with the game data embedded). Needs a Vulkan-capable GPU (any gaming PC
 from the last ~8 years). If it runs slowly, open Settings and pick Low.
 Saves and settings go to %APPDATA%\Godot\app_userdata\Hearthsiege\
+
+NEW IN 0.5.0 (the world)
+- Landmarks with their own interiors (entered through a fade): Castle Varn Keep,
+  Greyholm Catacombs under the cemetery, Mossback Cave, an abandoned farmhouse
+  and the Widow's Cottage. Each has monsters, chests and a secret room behind a
+  cracked wall (search it). A hidden grove with a shrine waits to be found.
+- Quests: rescue Tamsin (Mossback Cave), the Widow's Locket and Tobin's Ledger
+  (lost items), the Bandit Lord (Castle Varn) and Hold the Line (village raids).
+- Raids: goblins, skeletons, orcs or lizardmen march on Hearthvale every few days.
+- Wandering encounters on the roads: merchant, healer, lost child, pilgrim -
+  or bandits, cultists, an ogre warband, a giant and, rarely, a dragon.
+- New villagers: Marta, Old Hessa, Captain Hale, Farmer Oswin, Brother Aldo, Pip.
+- Party window (P): followers' gear, a 4-slot pack (they drink their potions),
+  stance (Aggressive / Defensive / Follow / Hold) and style (Melee / Ranged).
 
 NEW IN 0.4.0 (crafting and building)
 - Ore veins: copper, tin, coal, iron, silver and gems. Iron needs a bronze pickaxe,
@@ -70,7 +84,8 @@ Camera
   Q / E or middle-mouse drag ... orbit       Mouse wheel ... zoom
 Party
   G ........ cycle formation (Wedge / Line / Column)
-  T ........ cycle stance (Aggressive / Defensive / Passive)
+  T ........ cycle stance (Aggressive / Defensive / Passive / Hold)
+  P ........ party window: follower gear, pack, stance and fighting style
 Windows
   I or Tab inventory | K character & skills | J quest log | M map | Esc pause (Unstuck)
   Click a fireplace or campfire to cook (Shift-click lights it / puts it out)

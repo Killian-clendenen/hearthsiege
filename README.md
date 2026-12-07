@@ -2,10 +2,20 @@
 
 *Defend the vale. Build a home.*
 
-**Version 0.4.0**
+**Version 0.5.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.5.0 (the world)
+
+- **Landmarks with interiors:** Castle Varn, Greyholm Cemetery, Mossback Cave, an Abandoned Farmstead and the Widow's Cottage stand out in the vale, each with a door into its own interior (Castle Varn Keep, Greyholm Catacombs, the cave, the farmhouse cellar, the cottage). Going in or out fades through black; interiors have their own monsters, chests and lighting, and are shown on the map.
+- **Secrets:** every interior hides a cracked wall - search it (click or **F**) and it slides away to a hidden room with loot. A hidden grove with a shrine (pray once a day for a full heal and a blessing) appears on the map only once you find it.
+- **Quests:** *Lost in the Fen* (rescue Marta's daughter Tamsin from the lizardmen in Mossback Cave - she then lives in Hearthvale), *The Widow's Locket* (lost item, catacombs), *Tobin's Ledger* (lost item, farmstead cellar), *The Bandit Lord* (storm Castle Varn Keep) and the repeatable *Hold the Line*.
+- **Village raids:** every few days (or when Captain Hale warns you) a war band of goblins, skeletons, orcs or lizardmen marches on Hearthvale's gate. Raiders ignore the safe zone; the guards fight with you.
+- **Wandering encounters:** on the roads you may meet a travelling merchant, a healer, a lost child (bring them home for a reward) or a pilgrim - or bandits, a cultist band and its leader, an ogre warband, a giant, and (rarely, from day 3 and level 5) a dragon.
+- **More people:** Marta, Old Hessa, Captain Hale, Farmer Oswin, Brother Aldo and Pip in Hearthvale, plus Tamsin once rescued.
+- **Party window (P):** for each follower, equip weapon, crossbow, shield, helmet and armour from your pack, give them up to four items (they drink their own healing potions when hurt), and set their **stance** (Aggressive, Defensive, Follow, Hold position) and **style** (Melee or Ranged). **T** now also cycles to Hold.
 
 ## What's new in 0.4.0 (crafting and building)
 
