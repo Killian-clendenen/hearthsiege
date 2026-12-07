@@ -273,8 +273,35 @@ static func configure(a: Actor, type: String) -> void:
 			glow.position = Vector3(0, 3.0, 1.0)
 			a.add_child(glow)
 	a.hp = a.max_hp
+	# v0.6: the low-poly creature models lose their plastic sheen (matte, slightly muted colours)
+	if a.model and not a.model_path.begins_with("human:") and type != "bear":
+		_naturalize(a, Color(0.88, 0.84, 0.74) if type.begins_with("skeleton") or type == "boss" else Color(0.9, 0.88, 0.85))
 	if type == "skeleton" or type == "skeleton_warrior" or type == "boss":
 		a.stagger_resist = max(a.stagger_resist, 0.15)
+
+static var _nat_cache := {}
+
+## Matte, slightly muted versions of a model's materials (shared per source material and colour).
+static func _naturalize(a: Actor, mul: Color) -> void:
+	if _nat_cache.size() > 400:
+		_nat_cache.clear()   # tinted (per-actor) materials would otherwise pile up
+	for mi in a.model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		for i in m.mesh.get_surface_count():
+			var src = m.get_active_material(i)
+			if not (src is StandardMaterial3D):
+				continue
+			var key := "%d_%s" % [(src as Material).get_instance_id(), mul.to_html()]
+			if not _nat_cache.has(key):
+				var d := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+				d.albedo_color = d.albedo_color * mul
+				d.roughness = maxf(d.roughness, 0.88)
+				d.metallic = minf(d.metallic, 0.1)
+				d.metallic_specular = 0.28
+				_nat_cache[key] = d
+			m.set_surface_override_material(i, _nat_cache[key])
 
 ## Multiplies every surface colour of the actor's model (used for trolls and werewolves).
 static func _tint(a: Actor, mul: Color) -> void:

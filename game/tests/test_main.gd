@@ -1208,6 +1208,26 @@ func run(m) -> void:
 	ok(not main.ui.boss_frame.visible and main.ui.boss_ref == null, "the boss bar hides once the boss is far away")
 	far_boss.queue_free()
 	world.boss_active = false
+	# ---- v0.6 models: real-proportioned CC0 humans with the Universal Animation Library
+	print("[v0.6 models]")
+	var hp6 := world.player
+	ok(hp6.model_path == "human:hero" and hp6.skel != null and hp6.skel.find_bone("hand_r") != -1, "the hero is a v0.6 human on the UAL rig")
+	var miss6 := []
+	for k6 in ["idle", "walk", "run", "attack1", "shoot", "cast", "hit", "death", "pickup", "talk"]:
+		if String(hp6.anims.get(k6, "")) == "":
+			miss6.append(k6)
+	ok(miss6.is_empty(), "every hero action has a UAL animation (missing %s)" % str(miss6))
+	ok(hp6.attach_r != null and hp6.attach_r.bone_name == "hand_r", "the hero's weapon sits in the right hand")
+	ok(absf(hp6.model.scale.y - 1.0) < 0.01, "the hero is shown at real size (1.8 m model at scale %.2f, not a chibi)" % hp6.model.scale.y)
+	var all_h6 := world.companions.all(func(c): return String(c.model_path).begins_with("human:")) and world.npcs.values().all(func(n): return String(n.model_path).begins_with("human:"))
+	ok(all_h6, "companions and every villager use the new human models")
+	var seen6 := {}
+	for t6 in ["orc_raider", "ogre", "giant", "lizardman", "lizard_shaman", "bandit", "cultist", "goblin"]:
+		var e6 := world.make_enemy(t6, hp6.global_position + Vector3(30, 0, 30), "test", false)
+		seen6[t6] = e6.model_path
+		ok(e6.anim != null and String(e6.anims.get("walk", "")) != "" and String(e6.anims.get("death", "")) != "", "%s walks and dies with animations" % t6)
+		e6.queue_free()
+	ok(seen6["orc_raider"] != seen6["ogre"] and seen6["ogre"] != seen6["giant"] and seen6["lizardman"] != seen6["goblin"], "orcs, ogres, giants and lizardmen no longer share one model (%s)" % str(seen6))
 	# ---- 15. death + respawn
 	print("[death]")
 	var pl := world.player
