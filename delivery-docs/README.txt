@@ -1,9 +1,20 @@
-HEARTHSIEGE 0.3.1  -  a Dungeon Siege-style action RPG with home building
+HEARTHSIEGE 0.4.0  -  a Dungeon Siege-style action RPG with home building
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (it's a single
 file with the game data embedded). Needs a Vulkan-capable GPU (any gaming PC
 from the last ~8 years). If it runs slowly, open Settings and pick Low.
 Saves and settings go to %APPDATA%\Godot\app_userdata\Hearthsiege\
+
+NEW IN 0.4.0 (crafting and building)
+- Ore veins: copper, tin, coal, iron, silver and gems. Iron needs a bronze pickaxe,
+  silver and gems an iron one. Worked-out veins regrow.
+- Smelter and Forge & Anvil (Build > Outdoors): ingots (copper, bronze, iron, steel,
+  silver), metal weapons, armour, shields, jewellery and tools.
+- Iron Shovel: stake a Homesite (Build > Outdoors) anywhere in the wilds - it clears
+  trees and rocks and levels a 20 x 20 m plot for a new home (up to 4).
+- Outdoor pieces can go anywhere within 24 m of a home. New torch post.
+- Carry a Torch, Lantern or Everglow Orb for light: click it in the pack, or press L.
+- New meals and potions (Stoneskin, Might, Quicksilver, Troll-blood).
 
 NEW IN 0.3.1 (fixes)
 - Loot always lands on walkable ground and can be picked up from further away.

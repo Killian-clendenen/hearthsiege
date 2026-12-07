@@ -2,10 +2,19 @@
 
 *Defend the vale. Build a home.*
 
-**Version 0.3.1**
+**Version 0.4.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.4.0 (crafting and building)
+
+- **Mining and ore:** ore veins across the vale hold copper, tin and coal (near Hearthvale), iron (further out), silver (beside the bear cave, troll camp and crypt) and gem veins (ruby, sapphire, emerald) deep in the wilds. Iron needs a bronze pickaxe; silver and gems an iron one. Worked-out veins regrow. Ordinary rocks sometimes give coal or ore too.
+- **Smelter and Forge & Anvil** (Build > Outdoors): smelt copper, bronze (copper + tin), iron, steel (iron + coal), silver and charcoal; forge bronze, iron, steel and silver weapons, helms, cuirass, chainmail, plate, an iron-bound shield, silver jewellery, and tools. Metal gear shows its metal on the hero.
+- **Metal tools:** bronze/iron/steel pickaxes and hatchets mine and chop faster for more yield; the **Iron Shovel** stakes **Homesites**.
+- **Build in more places:** outdoor pieces (smelter, forge, campfire, garden, the new torch post) go anywhere within 24 m of a home, and a Homesite Stake clears trees and rocks and levels a 20 × 20 m plot anywhere in the wilds (up to 4) for a new home. Homesites are saved, shown on the map, and their beds and chests are yours.
+- **Lights you carry:** craft a Torch (bench), a Lantern (forge) or an Everglow Orb (alchemy); click it in your pack or press **L** to carry it lit. The torch shows in your off hand.
+- **More recipes:** meat pie, apple pie, roast vegetables, pumpkin soup and a miner's breakfast; Stoneskin Draught, Elixir of Might, Quicksilver Tonic and Troll-blood Tonic.
 
 ## What's new in 0.3.1 (bug fixes)
 
