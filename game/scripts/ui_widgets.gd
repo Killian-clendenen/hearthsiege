@@ -235,10 +235,15 @@ const MARK_STYLE := {
 	"goblins": ["G", Color(0.95, 0.45, 0.25)], "wolfden": ["W", Color(0.8, 0.8, 0.85)],
 	"bearcave": ["B", Color(0.75, 0.5, 0.3)], "crypt": ["C", Color(0.7, 0.85, 1.0)],
 	"werewolves": ["M", Color(0.75, 0.7, 1.0)], "trolls": ["T", Color(0.55, 0.85, 0.5)],
+	# v0.5 landmarks
+	"castle": ["K", Color(0.95, 0.7, 0.45)], "cemetery": ["+", Color(0.8, 0.85, 0.95)], "cave": ["V", Color(0.6, 0.9, 0.6)],
+	"farmstead": ["F", Color(0.85, 0.75, 0.6)], "cottage": ["F", Color(0.75, 0.6, 0.85)], "grove": ["*", Color(0.5, 1.0, 0.85)],
 }
 static func markers() -> Array:
 	var out := []
 	for q in Layout.pois:
+		if q.get("hidden", false) and q["name"] == "":
+			continue   # not discovered yet
 		if MARK_STYLE.has(q["kind"]):
 			var st: Array = MARK_STYLE[q["kind"]]
 			out.append([q["name"] if q["name"] != "" else q["kind"], st[0], st[1], q["pos"], q["kind"]])

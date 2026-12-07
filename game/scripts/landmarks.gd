@@ -1,0 +1,863 @@
+class_name Landmarks
+extends Node
+## v0.5 landmarks (Dad: "cemetery, abandoned houses, caves, catacombs and a castle"). Each one has
+## an outdoor shell in the world and, behind its door, an interior: a separate set of rooms built
+## the first time you go in, far outside the map (x > 1000), reached through a fade. Interiors
+## have their own monsters (spawners that only wake while you are inside), chests, quest items and
+## secret doors - cracked walls that slide away when you search them.
+
+const CELL := 4.0
+const IX := 1400.0          # interiors live at x = IX + n * 420
+const WALL_H := 4.0
+
+## Interior plans on a 4 m grid: rooms [x0, z0, x1, z1) in cells. Cell (0, 0) holds the way out.
+## secret: the hidden cell and the side the secret wall faces (the room it opens from).
+const PLANS := {
+	"catacombs": {"title": "Greyholm Catacombs", "style": "crypt",
+		"rooms": [[0, 0, 2, 3], [0, 3, 1, 5], [-2, 5, 4, 9], [4, 6, 6, 7], [6, 4, 9, 9], [-4, 7, -2, 8], [-7, 5, -4, 10], [6, 10, 9, 12]],
+		"secret": {"cell": [7, 9], "from": [0, -1]},
+		"spawns": [["skeleton", [1, 7], 3, true], ["skeleton_archer", [7, 6], 2, false], ["skeleton_mage", [-5.5, 7.5], 1, false], ["skeleton_warrior", [7.5, 7.5], 1, true], ["skeleton", [-5.5, 6], 2, true]],
+		"chests": [[[-6.5, 9.4], "sarcophagus", 4], [[-4.5, 9.4], "sarcophagus", 3], [[2.5, 8.4], "urn", 3], [[8.4, 4.6], "bone_pile", 3], [[8.4, 11.4], "treasure", 5]],
+		"item": ["heirloom_locket", [7.5, 11.0]]},
+	"keep": {"title": "Castle Varn Keep", "style": "castle",
+		"rooms": [[0, 0, 3, 2], [1, 2, 2, 4], [-2, 4, 5, 10], [-6, 5, -3, 8], [-3, 6, -2, 7], [0, 10, 3, 14], [4, 11, 7, 14]],
+		"secret": {"cell": [3, 12], "from": [-1, 0]},
+		"spawns": [["bandit", [1.5, 6], 3, false], ["bandit_archer", [3.5, 8.5], 2, false], ["bandit", [-4.5, 6.5], 3, false], ["bandit_lord", [1.5, 12.5], 1, false], ["bandit", [0.5, 11.5], 1, false]],
+		"chests": [[[-5.5, 7.4], "chest", 4], [[-0.8, 9.4], "barrel", 3], [[4.5, 9.4], "crate", 3], [[5.5, 13.4], "treasure", 6], [[6.4, 11.6], "treasure", 5]],
+		"item": []},
+	"cave": {"title": "Mossback Cave", "style": "cave",
+		"rooms": [[0, 0, 2, 2], [0, 2, 1, 5], [-3, 5, 3, 9], [3, 6, 6, 7], [6, 4, 9, 8], [-7, 6, -4, 9]],
+		"secret": {"cell": [-4, 7], "from": [1, 0]},
+		"spawns": [["lizardman", [0, 7], 3, false], ["lizardman", [7.5, 5], 2, false], ["lizard_shaman", [7.5, 7], 1, false]],
+		"chests": [[[-6.5, 8.4], "treasure", 5], [[2.4, 8.4], "bone_pile", 3], [[-2.4, 5.4], "urn", 3]],
+		"captive": [8.0, 6.5], "item": []},
+	"farmhouse": {"title": "Abandoned Farmhouse", "style": "house",
+		"rooms": [[0, 0, 3, 2], [3, 0, 5, 2], [0, 2, 2, 4], [4, 3, 6, 5]],
+		"secret": {"cell": [4, 2], "from": [0, -1]},
+		"spawns": [["goblin_scout", [1.5, 1], 2, false], ["goblin", [1, 3], 1, false]],
+		"chests": [[[4.5, 0.4], "barrel", 2], [[0.4, 3.5], "chest", 2], [[5.4, 4.6], "chest", 3]],
+		"item": ["lost_ledger", [4.6, 4.0]]},
+	"cottage": {"title": "Widow's Cottage", "style": "house",
+		"rooms": [[0, 0, 3, 3], [3, 1, 5, 3], [0, 4, 3, 6]],
+		"secret": {"cell": [1, 3], "from": [0, -1]},
+		"spawns": [["cultist", [1.5, 1.5], 2, false], ["cultist", [4, 2], 1, false]],
+		"chests": [[[4.5, 2.6], "chest", 3], [[1.5, 5.6], "treasure", 4]],
+		"item": []},
+}
+const OF_KIND := {"cemetery": "catacombs", "castle": "keep", "cave": "cave", "farmstead": "farmhouse", "cottage": "cottage"}
+
+var world: World
+var sites := {}          # interior id -> {poi, door (outside stand point), yaw, index}
+var built := {}          # interior id -> Node3D
+var inside := ""         # interior the party is in
+var secret_walls := {}   # interior id -> SecretWall
+var shrine: Node3D
+
+# ================================================================== outdoors
+func build_outdoor(rng: RandomNumberGenerator) -> void:
+	var idx := 0
+	for q in Layout.pois:
+		var k: String = q["kind"]
+		if k == "grove":
+			_grove(q)
+			continue
+		if not OF_KIND.has(k):
+			continue
+		var c: Vector3 = q["pos"]
+		var yaw := PoiBuilder._face_road(c)
+		var root := Node3D.new()
+		root.name = "LM_" + k
+		world.add_child(root)
+		root.position = Vector3(c.x, world.terrain.height_at(c.x, c.z), c.z)
+		root.rotation.y = yaw
+		var door_local := Vector3.ZERO
+		match k:
+			"cemetery": door_local = _cemetery(root, q, rng)
+			"castle": door_local = _castle(root, q, rng)
+			"cave": door_local = _cave_mouth(root, q, rng)
+			"farmstead": door_local = _ruin_house(root, q, rng, 9.0, 7.0)
+			"cottage": door_local = _ruin_house(root, q, rng, 7.0, 6.0)
+		var iid: String = OF_KIND[k]
+		var door_w := root.global_transform * door_local
+		var out_dir := Basis(Vector3.UP, yaw) * Vector3(0, 0, 1)
+		var stand := door_w + out_dir * 2.4
+		stand.y = world.terrain.height_at(stand.x, stand.z)
+		sites[iid] = {"poi": q, "stand": stand, "yaw": yaw, "index": idx}
+		idx += 1
+		var e := Entrance.new()
+		e.lm = self
+		e.interior = iid
+		e.label = "Enter " + String(PLANS[iid]["title"])
+		world.add_child(e)
+		e.global_position = Vector3(door_w.x, world.terrain.height_at(door_w.x, door_w.z), door_w.z) + out_dir * 0.6
+		e.rotation.y = yaw
+
+func _y(root: Node3D, lx: float, lz: float) -> float:
+	## local y that puts something on the ground at local (lx, lz)
+	var wp := root.global_transform * Vector3(lx, 0, lz)
+	return world.terrain.height_at(wp.x, wp.z) - root.position.y
+
+func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, collide := true, rot_y := 0.0) -> MeshInstance3D:
+	var bm := BoxMesh.new()
+	bm.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation.y = rot_y
+	parent.add_child(mi)
+	if collide:
+		var b := StaticBody3D.new()
+		b.collision_layer = 1
+		b.collision_mask = 0
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = size
+		cs.shape = bs
+		b.add_child(cs)
+		b.position = pos
+		b.rotation.y = rot_y
+		parent.add_child(b)
+	return mi
+
+func _model(parent: Node3D, dir: String, name: String, pos: Vector3, yaw := 0.0, s := 1.0) -> Node3D:
+	var m := Assets.model(dir, name)
+	m.position = pos
+	m.rotation.y = yaw
+	m.scale = Vector3.ONE * s
+	parent.add_child(m)
+	return m
+
+func _light(parent: Node3D, pos: Vector3, col: Color, energy: float, rng_: float, night_only := true) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.light_color = col
+	l.light_energy = energy
+	l.omni_range = rng_
+	l.position = pos
+	parent.add_child(l)
+	if night_only:
+		world.night_lights.append(l)
+	return l
+
+## A graveyard inside a low wall, dead trees, crooked headstones and a stone mausoleum whose
+## door leads down into the catacombs.
+func _cemetery(root: Node3D, q: Dictionary, rng: RandomNumberGenerator) -> Vector3:
+	var stone := Assets.pbr("stone", 0.5, Color(0.62, 0.62, 0.6))
+	var dark := Assets.pbr("stone", 0.5, Color(0.42, 0.42, 0.44))
+	var hw := 17.0
+	for side in 4:
+		var yaw := side * PI * 0.5
+		var b := Basis(Vector3.UP, yaw)
+		var segs := 8
+		for i in segs:
+			var t := -hw + (i + 0.5) * (2.0 * hw / segs)
+			if side == 0 and abs(t) < 4.0:
+				continue   # gate in the front wall
+			var lp := b * Vector3(t, 0, hw)
+			_box(root, Vector3(2.0 * hw / segs + 0.05, 1.1, 0.5), Vector3(lp.x, _y(root, lp.x, lp.z) + 0.45, lp.z), stone, true, yaw)
+	for sx in [-4.2, 4.2]:
+		_box(root, Vector3(0.8, 2.4, 0.8), Vector3(sx, _y(root, sx, hw) + 1.1, hw), dark)
+	# headstones in rows
+	for row in 4:
+		for col in 7:
+			if rng.randf() < 0.2:
+				continue
+			var lx := -12.0 + col * 4.0 + rng.randf_range(-0.5, 0.5)
+			var lz := -8.0 + row * 5.0 + rng.randf_range(-0.4, 0.4) + 4.0
+			if abs(lx) < 4.5 and lz < 0.0:
+				continue
+			var gs := _box(root, Vector3(0.8, 1.0 + rng.randf() * 0.5, 0.22), Vector3(lx, _y(root, lx, lz) + 0.45, lz), stone if rng.randf() < 0.6 else dark, false)
+			gs.rotation = Vector3(rng.randf_range(-0.15, 0.15), rng.randf_range(-0.2, 0.2), rng.randf_range(-0.12, 0.12))
+			_box(root, Vector3(0.9, 0.1, 1.8), Vector3(lx, _y(root, lx, lz + 1.0) + 0.02, lz + 1.0), Assets.pbr("dirt", 0.5, Color(0.5, 0.42, 0.34)), false)
+			if rng.randf() < 0.25:
+				_model(root, "dungeon", "candle_lit", Vector3(lx + 0.6, _y(root, lx + 0.6, lz + 0.3), lz + 0.3), 0.0, 1.2)
+	for p in [Vector3(-13, 0, -12), Vector3(12, 0, 10), Vector3(-14, 0, 12)]:
+		_model(root, "nature", "dead_tree_%d" % (1 + rng.randi() % 2), Vector3(p.x, _y(root, p.x, p.z), p.z), rng.randf() * TAU, 1.6)
+	# mausoleum
+	var my := _y(root, 0, -10)
+	_box(root, Vector3(7.0, 0.5, 7.0), Vector3(0, my + 0.1, -10), dark)
+	_box(root, Vector3(6.0, 4.0, 0.6), Vector3(0, my + 2.3, -13.2), stone)
+	_box(root, Vector3(0.6, 4.0, 6.0), Vector3(-2.7, my + 2.3, -10), stone)
+	_box(root, Vector3(0.6, 4.0, 6.0), Vector3(2.7, my + 2.3, -10), stone)
+	_box(root, Vector3(2.0, 4.0, 0.6), Vector3(-2.0, my + 2.3, -7.0), stone)
+	_box(root, Vector3(2.0, 4.0, 0.6), Vector3(2.0, my + 2.3, -7.0), stone)
+	_box(root, Vector3(2.0, 1.2, 0.6), Vector3(0, my + 3.7, -7.0), stone)
+	_box(root, Vector3(7.0, 0.5, 7.4), Vector3(0, my + 4.5, -10.0), dark)
+	var roof := PrismMesh.new()
+	roof.size = Vector3(7.2, 1.8, 7.6)
+	var rmi := MeshInstance3D.new()
+	rmi.mesh = roof
+	rmi.material_override = Assets.pbr("roof", 0.5, Color(0.5, 0.52, 0.58))
+	rmi.position = Vector3(0, my + 5.65, -10.0)
+	root.add_child(rmi)
+	_box(root, Vector3(2.0, 2.8, 0.1), Vector3(0, my + 1.7, -6.95), Assets.flat(Color(0.02, 0.02, 0.025)), false)
+	for sx in [-1.4, 1.4]:
+		_model(root, "dungeon", "torch_mounted", Vector3(sx, my + 2.4, -6.6), 0.0)
+		_light(root, Vector3(sx, my + 3.0, -6.2), Color(1.0, 0.55, 0.3), 1.4, 8.0, false)
+	return Vector3(0, my, -6.7)
+
+## A ruined castle: curtain walls with gaps, four round towers and a gatehouse keep.
+func _castle(root: Node3D, q: Dictionary, rng: RandomNumberGenerator) -> Vector3:
+	var stone := Assets.pbr("stone", 0.35, Color(0.7, 0.68, 0.64))
+	var dark := Assets.pbr("stone", 0.35, Color(0.5, 0.48, 0.46))
+	var hw := 24.0
+	for side in 4:
+		var yaw := side * PI * 0.5
+		var b := Basis(Vector3.UP, yaw)
+		var segs := 8
+		for i in segs:
+			var t := -hw + (i + 0.5) * (2.0 * hw / segs)
+			if side == 0 and abs(t) < 5.0:
+				continue   # the gate
+			if rng.randf() < 0.12:
+				continue   # collapsed section
+			var lp := b * Vector3(t, 0, hw)
+			var h := 5.0 + rng.randf() * 1.5
+			_box(root, Vector3(2.0 * hw / segs + 0.05, h, 1.6), Vector3(lp.x, _y(root, lp.x, lp.z) + h * 0.5 - 0.4, lp.z), stone, true, yaw)
+			# crenellations
+			if i % 2 == 0:
+				_box(root, Vector3(1.2, 0.8, 1.7), Vector3(lp.x, _y(root, lp.x, lp.z) + h, lp.z), stone, false, yaw)
+	for cx in [-hw, hw]:
+		for cz in [-hw, hw]:
+			var cm := CylinderMesh.new()
+			cm.top_radius = 3.2
+			cm.bottom_radius = 3.6
+			cm.height = 10.0
+			var mi := MeshInstance3D.new()
+			mi.mesh = cm
+			mi.material_override = dark
+			mi.position = Vector3(cx, _y(root, cx, cz) + 4.6, cz)
+			root.add_child(mi)
+			var cone := CylinderMesh.new()
+			cone.top_radius = 0.1
+			cone.bottom_radius = 3.9
+			cone.height = 4.0
+			var ci := MeshInstance3D.new()
+			ci.mesh = cone
+			ci.material_override = Assets.pbr("roof", 0.4, Color(0.45, 0.3, 0.28))
+			ci.position = mi.position + Vector3(0, 7.0, 0)
+			root.add_child(ci)
+			var body := StaticBody3D.new()
+			body.collision_layer = 1
+			var cs := CollisionShape3D.new()
+			var cyl := CylinderShape3D.new()
+			cyl.radius = 3.6
+			cyl.height = 12.0
+			cs.shape = cyl
+			body.add_child(cs)
+			body.position = mi.position
+			body.set_meta("no_climb", true)
+			root.add_child(body)
+	for sx in [-4.6, 4.6]:
+		_box(root, Vector3(2.2, 8.0, 2.4), Vector3(sx, _y(root, sx, hw) + 3.6, hw), dark)
+		_model(root, "dungeon", "banner_red", Vector3(sx, _y(root, sx, hw) + 3.0, hw + 1.25), 0.0, 1.4)
+	# the keep
+	var ky := _y(root, 0, -6)
+	_box(root, Vector3(18.0, 11.0, 12.0), Vector3(0, ky + 5.0, -10.0), stone)
+	_box(root, Vector3(19.0, 0.8, 13.0), Vector3(0, ky + 10.8, -10.0), dark, false)
+	for i in 7:
+		_box(root, Vector3(1.3, 1.0, 1.3), Vector3(-8.5 + i * 2.85, ky + 11.6, -3.9), stone, false)
+	_box(root, Vector3(3.2, 4.2, 0.1), Vector3(0, ky + 2.1, -3.95), Assets.flat(Color(0.03, 0.025, 0.02)), false)
+	_box(root, Vector3(4.2, 0.5, 0.5), Vector3(0, ky + 4.4, -3.8), dark, false)
+	for sx in [-2.4, 2.4]:
+		_model(root, "dungeon", "torch_mounted", Vector3(sx, ky + 2.6, -3.7), 0.0)
+		_light(root, Vector3(sx, ky + 3.2, -3.2), Color(1.0, 0.6, 0.32), 1.6, 9.0, false)
+	for p in [Vector3(-12, 0, 8), Vector3(10, 0, 12), Vector3(14, 0, -2)]:
+		_model(root, "dungeon", ["rubble_large", "rubble_half"][rng.randi() % 2], Vector3(p.x, _y(root, p.x, p.z), p.z), rng.randf() * TAU, 1.6)
+	return Vector3(0, ky, -3.6)
+
+## A cave mouth in a heap of boulders, the way into the lizardmen's den.
+func _cave_mouth(root: Node3D, q: Dictionary, rng: RandomNumberGenerator) -> Vector3:
+	var rock := Assets.pbr("rock", 0.35, Color(0.62, 0.6, 0.55))
+	var cy := _y(root, 0, -4)
+	var hill := SphereMesh.new()
+	hill.radius = 11.0
+	hill.height = 13.0
+	var hm := MeshInstance3D.new()
+	hm.mesh = hill
+	hm.material_override = rock
+	hm.position = Vector3(0, cy - 1.0, -10.0)
+	hm.scale = Vector3(1.2, 0.75, 1.0)
+	root.add_child(hm)
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.set_meta("no_climb", true)
+	var cs := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 10.5
+	cyl.height = 10.0
+	cs.shape = cyl
+	body.add_child(cs)
+	body.position = Vector3(0, cy + 3.0, -10.5)
+	root.add_child(body)
+	for i in 9:
+		var a := -0.3 * PI + i * 0.075 * PI
+		var p := Vector3(sin(a) * 6.0, 0, -6.0 + cos(a) * 1.0)
+		if abs(p.x) < 1.8:
+			continue
+		_model(root, "nature", "rocks_dark", Vector3(p.x, _y(root, p.x, p.z) - 0.2, p.z), rng.randf() * TAU, rng.randf_range(0.9, 1.4))
+	_box(root, Vector3(3.6, 3.6, 0.2), Vector3(0, cy + 1.6, -1.9), Assets.flat(Color(0.01, 0.012, 0.01)), false)
+	_model(root, "nature", "mushrooms", Vector3(2.6, _y(root, 2.6, -1.0), -1.0), 0.4, 1.4)
+	_model(root, "dungeon", "torch_lit", Vector3(-2.4, _y(root, -2.4, -0.8), -0.8), 0.0, 1.0)
+	_light(root, Vector3(-2.4, cy + 2.0, -0.4), Color(1.0, 0.6, 0.3), 1.2, 8.0, false)
+	return Vector3(0, cy, -1.6)
+
+## A roofless, half-collapsed farmhouse; the door still opens.
+func _ruin_house(root: Node3D, q: Dictionary, rng: RandomNumberGenerator, wx: float, wz: float) -> Vector3:
+	var plaster := Assets.pbr("plaster", 0.5, Color(0.72, 0.66, 0.58))
+	var timber: Material = world.build.mats["timber"]
+	var hy := _y(root, 0, 0)
+	_box(root, Vector3(wx + 0.6, 0.6, wz + 0.6), Vector3(0, hy + 0.0, 0), Assets.pbr("stone", 0.5, Color(0.55, 0.53, 0.5)))
+	var h := 3.2
+	_box(root, Vector3(wx, h, 0.4), Vector3(0, hy + h * 0.5, -wz * 0.5), plaster)
+	_box(root, Vector3(0.4, h * 0.7, wz), Vector3(-wx * 0.5, hy + h * 0.35, 0), plaster)
+	_box(root, Vector3(0.4, h, wz), Vector3(wx * 0.5, hy + h * 0.5, 0), plaster)
+	var side := (wx - 1.6) * 0.5
+	_box(root, Vector3(side, h, 0.4), Vector3(-(side + 1.6) * 0.5, hy + h * 0.5, wz * 0.5), plaster)
+	_box(root, Vector3(side, h * 0.6, 0.4), Vector3((side + 1.6) * 0.5, hy + h * 0.3, wz * 0.5), plaster)
+	_box(root, Vector3(1.8, 0.4, 0.5), Vector3(0, hy + 2.6, wz * 0.5), timber, false)
+	_box(root, Vector3(1.4, 2.3, 0.1), Vector3(0, hy + 1.2, wz * 0.5 + 0.05), Assets.flat(Color(0.03, 0.025, 0.02)), false)
+	# what is left of the roof: a tilted, holed slab and bare rafters
+	var roof := _box(root, Vector3(wx + 1.2, 0.25, wz * 0.55), Vector3(0, hy + h + 0.9, -wz * 0.25), world.build.mats["thatch"], false)
+	roof.rotation.x = 0.35
+	for i in 4:
+		var r := _box(root, Vector3(0.2, 0.2, wz * 0.55), Vector3(-wx * 0.5 + 1.0 + i * (wx - 2.0) / 3.0, hy + h + 0.8, wz * 0.25), timber, false)
+		r.rotation.x = -0.35
+	for p in [Vector3(-wx * 0.5 - 2.0, 0, wz * 0.5 + 2.0), Vector3(wx * 0.5 + 2.4, 0, -1.0)]:
+		_model(root, "dungeon", "rubble_half", Vector3(p.x, _y(root, p.x, p.z), p.z), rng.randf() * TAU, 1.3)
+	for i in 4:
+		_model(root, "nature", "fence", Vector3(-wx * 0.5 - 4.0, _y(root, -wx * 0.5 - 4.0, -4.0 + i * 3.2), -4.0 + i * 3.2), PI * 0.5 + rng.randf_range(-0.2, 0.2), 1.0)
+	return Vector3(0, hy, wz * 0.5 + 0.1)
+
+## The hidden grove: off every road and missing from the map until you stumble into it. A ring of
+## glowing mushrooms around an old shrine that blesses whoever prays there (once a day).
+func _grove(q: Dictionary) -> void:
+	var c: Vector3 = q["pos"]
+	var root := Node3D.new()
+	root.name = "LM_grove"
+	world.add_child(root)
+	root.position = Vector3(c.x, world.terrain.height_at(c.x, c.z), c.z)
+	if Game.flags.get("found_grove", false):
+		q["name"] = "Hidden Grove"
+	for i in 12:
+		var a := i * TAU / 12.0
+		var p := Vector3(cos(a) * 7.0, 0, sin(a) * 7.0)
+		_model(root, "nature", "mushrooms", Vector3(p.x, _y(root, p.x, p.z), p.z), a, 1.6)
+		if i % 3 == 0:
+			var orb := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.15
+			sm.height = 0.3
+			orb.mesh = sm
+			orb.material_override = Assets.flat(Color(0.45, 1.0, 0.8), 0.4, 5.0)
+			orb.position = Vector3(p.x, _y(root, p.x, p.z) + 0.9, p.z)
+			root.add_child(orb)
+	_light(root, Vector3(0, 2.5, 0), Color(0.5, 1.0, 0.85), 1.6, 12.0, false)
+	shrine = Shrine.new()
+	shrine.lm = self
+	root.add_child(shrine)
+	shrine.position = Vector3(0, _y(root, 0, 0), 0)
+
+func _process(_d: float) -> void:
+	if world == null or world.player == null or Engine.get_process_frames() % 20 != 0:
+		return
+	if inside != "" and not Layout.in_interior(world.player.global_position):
+		inside = ""   # died and woke up at home, or used a portal
+	if not Game.flags.get("found_grove", false):
+		var g := Layout.poi("lm_grove")
+		if not g.is_empty() and Vector2(world.player.global_position.x - g["pos"].x, world.player.global_position.z - g["pos"].z).length() < 22.0:
+			Game.flags["found_grove"] = true
+			g["name"] = "Hidden Grove"
+			Game.flags["secrets_found"] = int(Game.flags.get("secrets_found", 0)) + 1
+			Game.notify.emit("You found a hidden place: the Hidden Grove", Color(0.6, 1.0, 0.85))
+			Game.add_skill_xp(Game.weapon_skill(), 60.0)
+
+# ================================================================== interiors
+func origin_of(iid: String) -> Vector3:
+	return Vector3(IX + int(sites.get(iid, {}).get("index", PLANS.keys().find(iid))) * 420.0, 0.0, 0.0)
+
+func cell_pos(iid: String, cx: float, cz: float) -> Vector3:
+	return origin_of(iid) + Vector3(cx * CELL + CELL * 0.5, 0.0, cz * CELL + CELL * 0.5)
+
+func spawn_point(iid: String) -> Vector3:
+	return cell_pos(iid, 0.5, 0.3)
+
+func ensure_built(iid: String) -> Node3D:
+	if built.has(iid):
+		return built[iid]
+	var plan: Dictionary = PLANS[iid]
+	var o := origin_of(iid)
+	var root := Node3D.new()
+	root.name = "Interior_" + iid
+	world.add_child(root)
+	built[iid] = root
+	var cells := {}
+	for r in plan["rooms"]:
+		for x in range(r[0], r[2]):
+			for z in range(r[1], r[3]):
+				cells[Vector2i(x, z)] = true
+	var sec: Dictionary = plan.get("secret", {})
+	var sc := Vector2i(-999, -999)
+	if not sec.is_empty():
+		sc = Vector2i(sec["cell"][0], sec["cell"][1])
+		cells[sc] = true
+	var style: String = plan["style"]
+	var floor_mat: Material
+	var wall_mat: Material
+	match style:
+		"cave":
+			floor_mat = Assets.pbr("dirt", 0.35, Color(0.55, 0.5, 0.42))
+			wall_mat = Assets.pbr("rock", 0.3, Color(0.5, 0.48, 0.44))
+		"house":
+			floor_mat = Assets.pbr("planks", 0.5, Color(0.7, 0.6, 0.5))
+			wall_mat = Assets.pbr("plaster", 0.5, Color(0.7, 0.64, 0.56))
+		"castle":
+			floor_mat = Assets.pbr("stone", 0.35, Color(0.62, 0.6, 0.58))
+			wall_mat = Assets.pbr("brick", 0.35, Color(0.7, 0.66, 0.62))
+		_:
+			floor_mat = null
+			wall_mat = null
+	# floors
+	if style == "crypt":
+		var floors := ["floor_tile_large", "floor_tile_large", "floor_tile_large_rocks", "floor_dirt_large"]
+		var xf := {}
+		for c in cells.keys():
+			var f: String = floors[abs(hash(c)) % floors.size()]
+			if not xf.has(f):
+				xf[f] = []
+			xf[f].append(Transform3D(Basis(Vector3.UP, (abs(hash(c * 3)) % 4) * PI * 0.5), o + Vector3(c.x * CELL + 2, 0.02, c.y * CELL + 2)))
+		for f in xf:
+			Assets.scatter(root, Assets.model_path("dungeon", f), xf[f], false)
+	for r in plan["rooms"]:
+		var sx: float = (r[2] - r[0]) * CELL
+		var sz: float = (r[3] - r[1]) * CELL
+		var ctr := o + Vector3(r[0] * CELL + sx * 0.5, -0.25, r[1] * CELL + sz * 0.5)
+		if style == "crypt":
+			_box(root, Vector3(sx, 0.5, sz), ctr + Vector3(0, -0.02, 0), Assets.flat(Color(0.2, 0.2, 0.2)), true).visible = false
+		else:
+			_box(root, Vector3(sx, 0.5, sz), ctr, floor_mat, true)
+	_box(root, Vector3(CELL, 0.5, CELL), cell_pos(iid, sc.x, sc.y) + Vector3(0, -0.25, 0), floor_mat if floor_mat else Assets.flat(Color(0.25, 0.24, 0.22)), true)
+	# walls on every open edge (the secret cell gets walls too, plus its sliding stone)
+	var dirs := [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
+	var crypt_walls := ["wall", "wall", "wall_cracked", "wall", "wall_pillar"]
+	var wall_xf := {}
+	var n_edge := 0
+	for c in cells.keys():
+		for dv in dirs:
+			var nb: Vector2i = c + dv
+			if cells.has(nb):
+				if c == sc or nb == sc:
+					# the secret cell only connects back to its room, through the secret wall
+					var from := Vector2i(sec["from"][0], sec["from"][1])
+					var other: Vector2i = nb if c == sc else c
+					if other == sc + from:
+						continue
+				else:
+					continue
+			var center := o + Vector3(c.x * CELL + 2, 0, c.y * CELL + 2)
+			var e := center + Vector3(dv.x, 0, dv.y) * 2.0
+			var lyaw := 0.0 if dv.y != 0 else PI * 0.5
+			n_edge += 1
+			if style == "crypt":
+				var wn: String = crypt_walls[abs(hash(c + dv * 7)) % crypt_walls.size()]
+				if not wall_xf.has(wn):
+					wall_xf[wn] = []
+				wall_xf[wn].append(Transform3D(Basis(Vector3.UP, lyaw), e))
+				var b := StaticBody3D.new()
+				b.collision_layer = 1
+				var cs := CollisionShape3D.new()
+				var bs := BoxShape3D.new()
+				bs.size = Vector3(4.2, 6.0, 1.0)
+				cs.shape = bs
+				b.add_child(cs)
+				b.position = e + Vector3.UP * 3.0
+				b.rotation.y = lyaw
+				root.add_child(b)
+			else:
+				var thick := 0.8 if style == "cave" else 0.5
+				var wm := _box(root, Vector3(4.2, WALL_H if style != "cave" else 5.0, thick), e + Vector3(0, (WALL_H if style != "cave" else 5.0) * 0.5, 0) + Vector3(dv.x, 0, dv.y) * 0.1, wall_mat, true, lyaw)
+				if style == "cave":
+					wm.scale = Vector3(1.0, 1.0 + (abs(hash(c + dv)) % 5) * 0.08, 1.0 + (abs(hash(c * 5 + dv)) % 4) * 0.4)
+			# wall lights
+			if n_edge % 5 == 0 and not (c == Vector2i(0, 0)):
+				var inward := -Vector3(dv.x, 0, dv.y)
+				if style == "cave":
+					var mush := Assets.model("nature", "mushrooms")
+					mush.position = e + inward * 0.9
+					mush.scale = Vector3.ONE * 1.3
+					root.add_child(mush)
+					var gl := OmniLight3D.new()
+					gl.light_color = Color(0.45, 0.9, 0.75)
+					gl.light_energy = 1.0
+					gl.omni_range = 9.0
+					gl.position = e + inward * 1.2 + Vector3.UP * 1.0
+					root.add_child(gl)
+				else:
+					var t := Assets.model("dungeon", "torch_mounted")
+					t.position = e + inward * 0.45 + Vector3.UP * 2.3
+					t.rotation.y = atan2(inward.x, inward.z)
+					root.add_child(t)
+					var f := Fx.fire(0.45, true, 3.0)
+					f.position = t.position + Vector3.UP * 0.55 + inward * 0.12
+					root.add_child(f)
+					var lt: OmniLight3D = f.get_child(1)
+					lt.omni_range = 11.0
+					lt.light_color = Color(1.0, 0.62, 0.32)
+	for wn in wall_xf:
+		Assets.scatter(root, Assets.model_path("dungeon", wn), wall_xf[wn], true)
+	# soft fill light in every room so the rooms read even without torches nearby
+	for r in plan["rooms"]:
+		var sx: float = (r[2] - r[0]) * CELL
+		var sz: float = (r[3] - r[1]) * CELL
+		var l := OmniLight3D.new()
+		l.light_color = Color(0.55, 0.6, 0.75) if style != "house" else Color(0.9, 0.75, 0.55)
+		l.light_energy = 0.7
+		l.omni_range = maxf(sx, sz) * 0.8 + 4.0
+		l.position = o + Vector3(r[0] * CELL + sx * 0.5, 3.6, r[1] * CELL + sz * 0.5)
+		root.add_child(l)
+	_decorate(iid, root, plan, cells, sc)
+	# the way out
+	var ex := ExitDoor.new()
+	ex.lm = self
+	ex.interior = iid
+	root.add_child(ex)
+	ex.global_position = o + Vector3(2, 0, 0.5)
+	# the secret wall
+	if not sec.is_empty():
+		var sw := SecretWall.new()
+		sw.lm = self
+		sw.interior = iid
+		var from := Vector2i(sec["from"][0], sec["from"][1])
+		var edge := o + Vector3(sc.x * CELL + 2, 0, sc.y * CELL + 2) + Vector3(from.x, 0, from.y) * 2.0
+		sw.yaw = 0.0 if from.y != 0 else PI * 0.5
+		sw.inward = Vector3(from.x, 0, from.y)
+		sw.style = style
+		root.add_child(sw)
+		sw.global_position = edge
+		sw.setup(Game.flags.get("secret_" + iid, false))
+		secret_walls[iid] = sw
+	# containers and quest items
+	var k := 0
+	for ch in plan["chests"]:
+		var p := cell_pos(iid, ch[0][0] - 0.5, ch[0][1] - 0.5)
+		var tc := PoiBuilder.container("int_%s_%d" % [iid, k], ch[1], ch[2], p + Vector3(0, 0.01, 0), randf() * 0.4 - 0.2)
+		tc.reparent(root)
+		k += 1
+	var item: Array = plan.get("item", [])
+	if not item.is_empty() and not Game.flags.get("got_" + item[0], false) and Game.count_item(item[0]) == 0:
+		var l := world.drop_item(cell_pos(iid, item[1][0] - 0.5, item[1][1] - 0.5), Game.make_item(item[0], 3))
+		l.reparent(root)
+	if plan.has("captive") and not Game.flags.get("pell_freed", false):
+		var cp: Array = plan["captive"]
+		var a := world._npc("Tamsin", "res://assets/chars/Rogue.glb", cell_pos(iid, cp[0] - 0.5, cp[1] - 0.5) - Vector3(world.ox, 0, world.oz), PI, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"], 0.0)
+		a.set_meta("talk", "captive")
+		a.play("sit", 0.0, 1.0, true)
+		a.reparent(root)
+		# rope posts
+		_box(root, Vector3(0.25, 2.2, 0.25), a.global_position + Vector3(0.8, 1.1, -0.5), world.build.mats["timber"], true)
+	# monsters: one spawner per group, so they come back (slowly) and unload when you leave
+	var gi := 0
+	for sp in plan["spawns"]:
+		var c := cell_pos(iid, sp[1][0] - 0.5, sp[1][1] - 0.5)
+		var sid := "int_%s_%d" % [iid, gi]
+		if not world.spawners.by_id.has(sid):
+			var resp := 0.0 if sp[0] in ["bandit_lord"] else 1500.0
+			var s := world.spawners.add(sid, [sp[0]], c, 14.0, sp[2], resp, {"dormant": sp[3], "spread": 2.0, "group": "int_" + iid})
+			s["interior"] = true
+		gi += 1
+	Assets.cutaway(root)
+	world.navs.invalidate(Rect2(o.x - 80, o.z - 80, 160, 160))
+	return root
+
+## Furniture and clutter by style (outside the walking lines where possible).
+func _decorate(iid: String, root: Node3D, plan: Dictionary, cells: Dictionary, sc: Vector2i) -> void:
+	var o := origin_of(iid)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(iid)
+	var style: String = plan["style"]
+	var props: Array = {
+		"crypt": [["dungeon", "pillar_decorated"], ["dungeon", "candle_triple"], ["dungeon", "rubble_half"], ["dungeon", "column"], ["dungeon", "banner_thin_green"]],
+		"castle": [["dungeon", "barrel_large"], ["dungeon", "crates_stacked"], ["dungeon", "table_medium"], ["dungeon", "banner_red"], ["dungeon", "shelves"], ["dungeon", "keg"], ["hex", "weaponrack"]],
+		"cave": [["nature", "rocks_dark"], ["nature", "rock_1"], ["nature", "mushrooms"], ["nature", "mushroom_shelf"], ["nature", "rocks_pair"]],
+		"house": [["dungeon", "table_medium"], ["dungeon", "chair"], ["dungeon", "shelves"], ["dungeon", "barrel_small"], ["dungeon", "bed_frame"], ["dungeon", "box_stacked"], ["dungeon", "stool"]],
+	}[style]
+	for c in cells.keys():
+		if c == sc or c == Vector2i(0, 0) or rng.randf() < 0.45:
+			continue
+		# only against a wall: find a missing neighbour
+		for dv in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
+			if cells.has(c + dv):
+				continue
+			var pr: Array = props[rng.randi() % props.size()]
+			var p := o + Vector3(c.x * CELL + 2, 0, c.y * CELL + 2) + Vector3(dv.x, 0, dv.y) * 1.2 + Vector3(dv.y, 0, dv.x) * rng.randf_range(-1.0, 1.0)
+			var m := Assets.model(pr[0], pr[1])
+			m.position = p
+			m.rotation.y = atan2(-dv.x, -dv.y) + (rng.randf_range(-0.3, 0.3) if style == "cave" else 0.0)
+			if style == "cave":
+				m.scale = Vector3.ONE * rng.randf_range(0.8, 1.4)
+			root.add_child(m)
+			if pr[1] in ["pillar_decorated", "column", "barrel_large", "crates_stacked", "shelves", "rocks_dark", "bed_frame"]:
+				var b := StaticBody3D.new()
+				b.collision_layer = 1
+				var cs := CollisionShape3D.new()
+				var bs := BoxShape3D.new()
+				bs.size = Vector3(1.2, 2.0, 1.2)
+				cs.shape = bs
+				cs.position.y = 1.0
+				b.add_child(cs)
+				b.position = p
+				root.add_child(b)
+			break
+	if style == "castle":
+		# a throne and long tables
+		var th := cell_pos(iid, 1.0, 13.3)
+		var seat := _box(root, Vector3(1.6, 0.6, 1.2), th + Vector3(0, 0.3, 0), Assets.pbr("wood", 0.6, Color(0.5, 0.3, 0.2)), true)
+		seat.name = "Throne"
+		_box(root, Vector3(1.6, 2.6, 0.3), th + Vector3(0, 1.3, 0.55), Assets.pbr("wood", 0.6, Color(0.5, 0.3, 0.2)), false)
+		_model(root, "dungeon", "banner_patternA_red", th + Vector3(-2.2, 0, 1.3), 0.0, 1.5)
+		_model(root, "dungeon", "banner_patternA_red", th + Vector3(2.2, 0, 1.3), 0.0, 1.5)
+		_model(root, "dungeon", "table_long_decorated_A", cell_pos(iid, 0.0, 7.0), PI * 0.5, 1.0)
+		_model(root, "dungeon", "table_long_decorated_A", cell_pos(iid, 2.0, 7.0), PI * 0.5, 1.0)
+	if style == "crypt":
+		for i in 3:
+			_model(root, "dungeon", "candle_triple", cell_pos(iid, 7.0 + i * 0.4, 10.6), 0.0, 1.2)
+
+# ================================================================== going in and out
+func enter(iid: String, fade := true) -> void:
+	if not sites.has(iid) and not PLANS.has(iid):
+		return
+	if fade and world.ui:
+		world.ui.fade_through(func(): _do_enter(iid))
+	else:
+		_do_enter(iid)
+
+func _do_enter(iid: String) -> void:
+	ensure_built(iid)
+	inside = iid
+	Game.flags["visited_" + iid] = true
+	world.teleport_party(spawn_point(iid) + Vector3.UP * 0.2)
+	world.spawners.tick()
+	Game.notify.emit(String(PLANS[iid]["title"]), Color(0.85, 0.85, 1.0))
+	Audio.play("doorOpen_1", -4.0)
+
+func leave(fade := true) -> void:
+	if inside == "":
+		return
+	if fade and world.ui:
+		world.ui.fade_through(_do_leave)
+	else:
+		_do_leave()
+
+func _do_leave() -> void:
+	var iid := inside
+	inside = ""
+	var st: Vector3 = sites[iid]["stand"] if sites.has(iid) else world.respawn_village
+	world.teleport_party(world.ground_point(st + Vector3.UP * 0.5) + Vector3.UP * 0.1)
+
+## Where to put the party if a game is saved inside an interior.
+func outside_point() -> Vector3:
+	if inside != "" and sites.has(inside):
+		return sites[inside]["stand"]
+	return Vector3.INF
+
+func interior_at(p: Vector3) -> String:
+	if not Layout.in_interior(p):
+		return ""
+	for iid in PLANS:
+		var o := origin_of(iid)
+		if absf(p.x - o.x - 4.0) < 200.0:
+			return iid
+	return ""
+
+# ------------------------------------------------------------------ quest hooks
+func on_item_picked(base: String) -> void:
+	match base:
+		"heirloom_locket":
+			Game.flags["got_heirloom_locket"] = true
+			Game.set_progress("locket", "locket", 1)
+		"lost_ledger":
+			Game.flags["got_lost_ledger"] = true
+			Game.set_progress("ledger", "ledger", 1)
+
+func free_captive(npc: Actor) -> void:
+	Game.flags["pell_freed"] = true
+	Game.set_progress("rescue", "rescue", 1)
+	Game.notify.emit("Tamsin is free - she runs for home", Color(0.7, 1.0, 0.7))
+	Fx.burst(npc.global_position + Vector3.UP, Color(0.9, 0.9, 0.6), 20, 2.0, 0.2, 0.6, -1.0)
+	npc.queue_free()
+	world.spawn_freed_captive()
+
+# ================================================================== interactables
+class Entrance extends StaticBody3D:
+	var lm: Landmarks
+	var interior := ""
+	var label := ""
+	func _ready() -> void:
+		collision_layer = 8
+		collision_mask = 0
+		add_to_group("interactable")
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(2.4, 3.0, 0.6)
+		cs.shape = bs
+		cs.position.y = 1.5
+		add_child(cs)
+	func interact_name() -> String:
+		return label
+	func interact_reach() -> float:
+		return 3.2
+	func interact(_by: Actor) -> void:
+		lm.enter(interior)
+
+class ExitDoor extends StaticBody3D:
+	var lm: Landmarks
+	var interior := ""
+	func _ready() -> void:
+		collision_layer = 8
+		collision_mask = 0
+		add_to_group("interactable")
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(2.4, 3.0, 0.6)
+		cs.shape = bs
+		cs.position.y = 1.5
+		add_child(cs)
+		var door := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(2.0, 2.8, 0.15)
+		door.mesh = bm
+		door.material_override = Assets.pbr("planks", 0.5, Color(0.55, 0.42, 0.3))
+		door.position = Vector3(0, 1.4, -0.35)
+		add_child(door)
+		var glow := OmniLight3D.new()
+		glow.light_color = Color(0.85, 0.9, 1.0)
+		glow.light_energy = 1.2
+		glow.omni_range = 6.0
+		glow.position = Vector3(0, 2.4, 0.8)
+		add_child(glow)
+		var lbl := Label3D.new()
+		lbl.text = "EXIT"
+		lbl.font_size = 48
+		lbl.pixel_size = 0.006
+		lbl.position = Vector3(0, 3.2, -0.2)
+		lbl.modulate = Color(0.9, 0.95, 1.0)
+		lbl.outline_size = 10
+		add_child(lbl)
+	func interact_name() -> String:
+		return "Leave (back outside)"
+	func interact_reach() -> float:
+		return 3.2
+	func interact(_by: Actor) -> void:
+		lm.leave()
+
+## A cracked stretch of wall. Search it and it grinds down into the floor.
+class SecretWall extends StaticBody3D:
+	var lm: Landmarks
+	var interior := ""
+	var yaw := 0.0
+	var inward := Vector3.ZERO
+	var style := "crypt"
+	var is_open := false
+	var vis: Node3D
+	var cs: CollisionShape3D
+	func setup(already: bool) -> void:
+		collision_layer = 1 | 8
+		collision_mask = 0
+		rotation.y = yaw
+		cs = CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(4.2, 6.0, 1.0)
+		cs.shape = bs
+		cs.position.y = 3.0
+		add_child(cs)
+		if style == "crypt":
+			vis = Assets.model("dungeon", "wall_cracked")
+		else:
+			vis = Node3D.new()
+			var mi := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(4.2, Landmarks.WALL_H, 0.6)
+			mi.mesh = bm
+			mi.material_override = {"cave": Assets.pbr("rock", 0.3, Color(0.46, 0.44, 0.4)), "house": Assets.pbr("planks", 0.5, Color(0.6, 0.5, 0.4)), "castle": Assets.pbr("brick", 0.35, Color(0.62, 0.58, 0.55))}.get(style, Assets.pbr("stone", 0.4))
+			mi.position.y = Landmarks.WALL_H * 0.5
+			vis.add_child(mi)
+		add_child(vis)
+		if already:
+			_set_open()
+		else:
+			add_to_group("interactable")
+	func interact_name() -> String:
+		return "Search the cracked wall"
+	func interact_reach() -> float:
+		return 3.4
+	func interact(_by: Actor) -> void:
+		open()
+	func open() -> void:
+		if is_open:
+			return
+		Game.flags["secret_" + interior] = true
+		Game.flags["secrets_found"] = int(Game.flags.get("secrets_found", 0)) + 1
+		Game.notify.emit("A hidden passage!", Color(0.7, 0.95, 1.0))
+		Game.add_skill_xp(Game.weapon_skill(), 40.0)
+		Fx.dust(global_position + Vector3.UP * 0.5, 24, Color(0.6, 0.58, 0.5))
+		if Game.world:
+			Game.world.shake(0.25)
+		var tw := create_tween()
+		tw.tween_property(vis, "position:y", -4.4, 1.4)
+		_set_open(false)
+	func _set_open(move_vis := true) -> void:
+		is_open = true
+		remove_from_group("interactable")
+		cs.disabled = true
+		if move_vis:
+			vis.position.y = -4.4
+		if Game.world and Game.world.navs:
+			Game.world.navs.invalidate(Rect2(global_position.x - 6, global_position.z - 6, 12, 12))
+
+## The grove shrine: pray once a day for a full heal and a blessing.
+class Shrine extends StaticBody3D:
+	var lm: Landmarks
+	func _ready() -> void:
+		collision_layer = 1 | 8
+		collision_mask = 0
+		add_to_group("interactable")
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(1.6, 2.0, 1.6)
+		cs.shape = bs
+		cs.position.y = 1.0
+		add_child(cs)
+		var stone := Assets.pbr("stone", 0.5, Color(0.6, 0.68, 0.62))
+		var base := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1.6, 1.1, 1.6)
+		base.mesh = bm
+		base.material_override = stone
+		base.position.y = 0.55
+		add_child(base)
+		var orb := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.35
+		sm.height = 0.7
+		orb.mesh = sm
+		orb.material_override = Assets.flat(Color(0.5, 1.0, 0.85), 0.3, 6.0)
+		orb.position.y = 1.55
+		add_child(orb)
+	func interact_name() -> String:
+		return "Pray at the old shrine"
+	func interact_reach() -> float:
+		return 3.0
+	func interact(_by: Actor) -> void:
+		if int(Game.flags.get("shrine_day", -1)) == Game.day:
+			Game.notify.emit("The shrine is quiet. Come back tomorrow.", Color(0.8, 0.8, 0.8))
+			return
+		Game.flags["shrine_day"] = Game.day
+		var w := Game.world
+		for a in [w.player] + w.companions:
+			var ac := a as Actor
+			if not ac.dead:
+				ac.hp = ac.max_hp
+				ac.mana = ac.max_mana
+		Game.add_buff("blessed", "Blessed", 600.0, {"hp_regen": 2.0, "armor": 5, "dmg_pct": 10})
+		Fx.burst(global_position + Vector3.UP * 1.6, Color(0.5, 1.0, 0.85), 40, 3.0, 0.25, 1.0, -1.0)
+		Game.notify.emit("The grove blesses you: healed, and Blessed for 10 minutes", Color(0.6, 1.0, 0.85))

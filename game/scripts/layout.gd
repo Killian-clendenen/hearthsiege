@@ -347,6 +347,51 @@ static func _place_pois(rng: RandomNumberGenerator) -> void:
 		if p != Vector3.INF:
 			_add_poi("birds%d" % i, "birds", "", p, 8.0)
 	PLAYER_START = VILLAGE + Vector3(4, 0, 14)
+	_place_landmarks()
+
+## v0.5 landmarks: a castle, a cemetery over catacombs, a cave, two abandoned houses and a hidden
+## grove. They use their own random stream so the older places keep their spots.
+const LANDMARKS := [
+	["castle", "Castle Varn", 230.0, 330.0, 34.0, 1.0],
+	["cemetery", "Greyholm Cemetery", 120.0, 250.0, 24.0, 0.85],
+	["cave", "Mossback Cave", 150.0, 300.0, 22.0, 0.75],
+	["farmstead", "Abandoned Farmstead", 95.0, 210.0, 14.0, 0.6],
+	["cottage", "Widow's Cottage", 110.0, 280.0, 12.0, 0.0],
+	["grove", "", 170.0, 320.0, 12.0, 0.0],
+]
+
+static func in_interior(p: Vector3) -> bool:
+	return p.x > 1000.0
+
+static func _place_landmarks() -> void:
+	var lr := RandomNumberGenerator.new()
+	lr.seed = seed_value * 17 + 3
+	for d in LANDMARKS:
+		var p := _pick(lr, d[2], d[3], d[4], SAFE_R + 40)
+		if p == Vector3.INF:
+			continue
+		var q := _add_poi("lm_" + d[0], d[0], d[1], p, d[4])
+		if d[0] == "grove":
+			q["hidden"] = true
+		if float(d[5]) <= 0.0:
+			continue
+		# a track from the nearest road (or gate) to the landmark's door
+		var target := v2(p)
+		var gate := _gate_for(target)
+		var start: Vector2 = gate[1]
+		var best := target.distance_to(start) - 40.0
+		var from_road := false
+		for rd in roads:
+			for rq in rd["pts"]:
+				if rq.distance_to(v2(VILLAGE)) > SAFE_R and target.distance_to(rq) < best:
+					best = target.distance_to(rq)
+					start = rq
+					from_road = true
+		var stop := target + (start - target).normalized() * (float(d[4]) + 4.0)
+		if from_road:
+			_add_road(lr, [start, start], stop, d[5], false)
+		else:
+			_add_road(lr, gate, stop, d[5], true)
 
 ## Village gates: [inner point, outer point] relative to the village centre.
 const GATES := [[Vector2(2, -14), Vector2(3, -46)], [Vector2(-10, 8), Vector2(-46, 22)], [Vector2(6, 14), Vector2(5, 48)]]

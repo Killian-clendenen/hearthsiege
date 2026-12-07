@@ -85,7 +85,12 @@ var gold_drop := Vector2i(2, 8)
 var is_boss := false
 var dormant := false
 var dormant_wake := 9.0
-var behavior := "aggressive"   # companions: aggressive / defensive / passive
+var behavior := "aggressive"   # companions: aggressive / defensive / passive / hold (v0.5)
+var hold_pos := Vector3.INF    # v0.5: where a companion on "hold" stands
+var style := "melee"           # v0.5: companion fighting style (melee / ranged)
+var raider := false            # v0.5: village raiders may enter the safe zone
+var follow_target: Actor = null   # v0.5: NPCs that tag along (the lost child)
+var _drink_t := 0.0
 var slot_index := 0
 var spell_cd := {}
 var boss_phase := 0
@@ -160,11 +165,11 @@ func _find_anim(cands: Array) -> String:
 
 func _resolve_anims() -> void:
 	var table := {
-		"idle": ["Idle", "Unarmed_Idle", "Idle_Loop"],
+		"idle": ["Idle", "Unarmed_Idle", "Idle_Loop", "Flying_Idle"],
 		"combat_idle": ["2H_Melee_Idle", "Idle_Combat", "Idle"],
-		"walk": ["Walking_A", "Walk", "Walking_D_Skeletons", "Walk_Loop"],
-		"run": ["Running_A", "Gallop", "Run", "Running_B", "Walk"],
-		"attack1": ["1H_Melee_Attack_Chop", "Attack", "Weapon", "Punch", "Bite_Front"],
+		"walk": ["Walking_A", "Walk", "Walking_D_Skeletons", "Walk_Loop", "Flying_Idle"],
+		"run": ["Running_A", "Gallop", "Run", "Running_B", "Walk", "Fast_Flying"],
+		"attack1": ["1H_Melee_Attack_Chop", "Attack", "Weapon", "Punch", "Bite_Front", "Headbutt"],
 		"attack2": ["1H_Melee_Attack_Slice_Diagonal", "Attack", "Weapon", "Punch"],
 		"attack3": ["1H_Melee_Attack_Slice_Horizontal", "Attack", "Weapon"],
 		"attack2h": ["2H_Melee_Attack_Chop", "Attack", "Weapon"],
@@ -173,7 +178,7 @@ func _resolve_anims() -> void:
 		"stab": ["1H_Melee_Attack_Stab", "Attack"],
 		"shoot": ["1H_Ranged_Shoot", "Attack"],
 		"shoot2h": ["2H_Ranged_Shoot", "1H_Ranged_Shoot", "Attack"],
-		"cast": ["Spellcast_Shoot", "Attack"],
+		"cast": ["Spellcast_Shoot", "Attack", "Headbutt"],
 		"cast_raise": ["Spellcast_Raise", "Spellcast_Shoot", "Attack"],
 		"summon": ["Spellcast_Summon", "Spellcast_Long", "Spellcast_Raise"],
 		"hit": ["Hit_A", "HitRecieve", "HitReact", "Idle_HitReact_Left"],
@@ -848,7 +853,7 @@ func _ai_enemy(delta: float) -> void:
 	if is_boss:
 		_boss_think()
 	# the village is a safe zone: hostiles never hunt inside it and turn back at its edge
-	if Layout.generated and not is_boss and (Layout.in_safe(global_position, 4.0) or (target != null and is_instance_valid(target) and Layout.in_safe(target.global_position, -6.0))):
+	if Layout.generated and not is_boss and not raider and (Layout.in_safe(global_position, 4.0) or (target != null and is_instance_valid(target) and Layout.in_safe(target.global_position, -6.0))):
 		if ai_state != "return":
 			ai_state = "return"
 			threat.clear()
@@ -864,7 +869,7 @@ func _ai_enemy(delta: float) -> void:
 		return
 	if target == null:
 		var h := nearest_hostile(aggro_range)
-		if h and Layout.generated and Layout.in_safe(h.global_position, -6.0):
+		if h and Layout.generated and not raider and Layout.in_safe(h.global_position, -6.0):
 			h = null
 		if h:
 			target = h
@@ -880,8 +885,11 @@ func _ai_enemy(delta: float) -> void:
 				var dest := home + Vector3(randf_range(-wr, wr), 0, randf_range(-wr, wr))
 				if spawner_id != "" and Vector2(dest.x - territory.x, dest.z - territory.z).length() > territory_r:
 					dest = territory + (dest - territory).normalized() * territory_r * 0.6
-				if not Layout.generated or not Layout.in_safe(dest, 8.0):
-					order_move(dest)
+				if raider:
+					dest = home + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
+					wander_t = 2.0
+				if raider or not Layout.generated or not Layout.in_safe(dest, 8.0):
+					order_move(dest, raider)
 				follow_dist = 0.4
 		return
 	# switch to the biggest threat now and then
@@ -1040,7 +1048,13 @@ func _ai_companion(_delta: float) -> void:
 	if leader == null or not is_instance_valid(leader):
 		return
 	var ld := dist_to(leader)
-	if ld > 55.0:
+	_drink_t -= get_physics_process_delta_time()
+	if _drink_t <= 0.0:
+		_drink_t = 1.0
+		if Party.maybe_drink(self):
+			_drink_t = 8.0
+	var holding := behavior == "hold" and hold_pos != Vector3.INF and ld < 150.0
+	if ld > 55.0 and not holding:
 		global_position = world().ground_point(leader.global_position - leader_forward() * 3.0 + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)))
 		target = null
 		return
@@ -1052,17 +1066,19 @@ func _ai_companion(_delta: float) -> void:
 		return
 	if target != null and (not is_instance_valid(target) or target.dead):
 		target = null
-	if target != null and (ld > 26.0 or behavior == "passive"):
+	if target != null and ((ld > 26.0 and not holding) or behavior == "passive"):
+		target = null
+	if target != null and holding and Vector2(target.global_position.x - hold_pos.x, target.global_position.z - hold_pos.z).length() > 16.0:
 		target = null
 	if target == null and behavior != "passive":
 		var pick: Actor = null
-		var range_ := 15.0 if behavior == "aggressive" else 8.0
+		var range_ := 15.0 if behavior == "aggressive" else (10.0 if behavior == "hold" else 8.0)
 		var bd := 1e9
 		for o in get_tree().get_nodes_in_group("enemies"):
 			var e := o as Actor
 			if e.dead or e.ai_state == "dormant":
 				continue
-			var dl := e.dist_to(leader)
+			var dl := e.dist_to(leader) if not holding else e.flat_dist(hold_pos)
 			var engaged := e.target != null and is_instance_valid(e.target) and e.target.team == Team.PARTY
 			if behavior == "defensive" and not engaged:
 				continue
@@ -1075,8 +1091,14 @@ func _ai_companion(_delta: float) -> void:
 					pick = e
 		if pick:
 			target = pick
+	# ranged style: keep some distance from whatever is attacking
+	if target != null and style == "ranged" and attack_kind != "melee" and dist_to(target) < 4.5 and attack_cd > 0.3 and anim_lock <= 0.0:
+		var away := global_position - target.global_position
+		away.y = 0
+		order_move(global_position + away.normalized() * 4.0, true)
+		return
 	if target == null:
-		var slot = world().formation_slot(slot_index)
+		var slot = world().formation_slot(slot_index) if not holding else hold_pos
 		if flat_dist(slot) > 1.6:
 			order_move(slot, true)
 			follow_dist = 0.8
@@ -1143,6 +1165,14 @@ func _ai_npc(_delta: float) -> void:
 	if think_t > 0.0:
 		return
 	think_t = 1.0
+	if follow_target != null and is_instance_valid(follow_target):
+		think_t = 0.3
+		if flat_dist(follow_target.global_position) > 3.5:
+			walk_speed = 3.0
+			run_speed = 6.4
+			order_move(follow_target.global_position, true)
+			follow_dist = 2.5
+		return
 	if wander_t > 0.0:
 		wander_t -= 1.0
 		return

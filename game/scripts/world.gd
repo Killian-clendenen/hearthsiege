@@ -83,6 +83,13 @@ func build_world(quick: bool = false) -> void:
 		build.add_homesite_lot(hs)
 	_build_village()
 	PoiBuilder.build_all(self, rng)
+	landmarks = Landmarks.new()
+	landmarks.name = "Landmarks"
+	landmarks.world = self
+	add_child(landmarks)
+	var lrng := RandomNumberGenerator.new()
+	lrng.seed = Game.world_seed * 41 + 11
+	landmarks.build_outdoor(lrng)
 	veg = Vegetation.new()
 	veg.name = "Vegetation"
 	veg.world = self
@@ -102,6 +109,10 @@ func build_world(quick: bool = false) -> void:
 	spawners.world = self
 	add_child(spawners)
 	spawners.setup()
+	encounters = Encounters.new()
+	encounters.name = "Encounters"
+	encounters.world = self
+	add_child(encounters)
 	apply_graphics()
 	Game.graphics_changed.connect(apply_graphics)
 	Game.quest_changed.connect(_on_quest_changed)
@@ -109,6 +120,8 @@ func build_world(quick: bool = false) -> void:
 
 # ------------------------------------------------------------------ v0.4: ore veins
 var ore_veins: Array = []
+var landmarks: Landmarks
+var encounters: Encounters
 
 ## Seeded ore veins: copper, tin and coal close to Hearthvale; iron further out; silver beside the
 ## bear cave, troll camp and crypt; gem veins far out in the wilds.
@@ -637,6 +650,36 @@ func _build_village_prefab() -> void:
 	add_child(quest_board)
 	npcs["hunter"] = _npc("Hunter Wren", "res://assets/chars/Rogue.glb", Vector3(-6, 0, -12), 0.3, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Throwable"], 0.0)
 	npcs["hunter"].set_meta("talk", "hunter")
+	# v0.5: more villagers
+	var hide_r := ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"]
+	var more := [
+		["marta", "Marta", "res://assets/chars/Rogue.glb", Vector3(-12, 0, 2.5), 0.6, 0.0, true],
+		["hessa", "Old Hessa", "res://assets/chars/Rogue_Hooded.glb", Vector3(9, 0, 11), -2.4, 0.0, true],
+		["hale", "Captain Hale", "res://assets/chars/Knight.glb", Vector3(-1.5, 0, -27), PI * 1.1, 0.0, true],
+		["oswin", "Farmer Oswin", "res://assets/chars/Barbarian.glb", Vector3(19, 0, 24), 0.0, 4.0, false],
+		["aldo", "Brother Aldo", "res://assets/chars/Mage.glb", Vector3(-14, 0, -3), 1.2, 3.0, false],
+		["pip", "Pip", "res://assets/chars/Rogue.glb", Vector3(3, 0, 11), 2.0, 7.0, false],
+	]
+	for m in more:
+		var hide: Array = hide_r
+		if m[2].ends_with("Knight.glb"):
+			hide = ["1H_Sword_Offhand", "Badge_Shield", "Round_Shield", "Spike_Shield", "2H_Sword"]
+		elif m[2].ends_with("Barbarian.glb"):
+			hide = ["1H_Axe_Offhand", "Barbarian_Round_Shield", "1H_Axe", "2H_Axe", "Mug"]
+		elif m[2].ends_with("Mage.glb"):
+			hide = ["Spellbook", "Spellbook_open", "1H_Wand", "2H_Staff"]
+		var n := _npc(m[1], m[2], m[3], m[4], hide, m[5])
+		n.set_meta("talk", m[0])
+		npcs[m[0]] = n
+		if m[0] == "pip":
+			n.scale = Vector3.ONE * 0.62
+			n.height = 1.3
+		if m[6]:
+			var q: String = {"marta": "rescue", "hessa": "locket", "hale": "castle"}[m[0]]
+			if Game.quest_state(q) == "inactive":
+				_quest_marker(n)
+	if Game.flags.get("pell_freed", false):
+		spawn_freed_captive()
 
 func _lamp_post(x: float, z: float) -> void:
 	var n := Node3D.new()
@@ -693,6 +736,12 @@ func _npc(name_: String, path: String, pos: Vector3, yaw: float, hide: Array, wa
 	a.add_to_group("interactable")
 	a.add_to_group("npcs")
 	return a
+
+## Tamsin, back home beside her mother after the rescue.
+func spawn_freed_captive() -> void:
+	var t := _npc("Tamsin", "res://assets/chars/Rogue.glb", Layout.VILLAGE + Vector3(-10.5, 0, 4.0) - Vector3(ox, 0, oz), 0.8, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"], 2.0)
+	t.set_meta("talk", "tamsin")
+	npcs["tamsin"] = t
 
 var markers := {}
 func _quest_marker(a: Actor) -> void:
@@ -871,6 +920,12 @@ func _spawn_party() -> void:
 	elara.max_mana = 140; elara.mana = 140; elara.mana_regen = 3.0; elara.run_speed = 6.2; elara.walk_speed = 3.2; elara.slot_index = 1
 	elara.spell_cd = {"heal": 0.0, "fireball": 2.0}
 	elara.hp_regen = 0.8
+	bryn.set_meta("def_kind", "melee"); bryn.set_meta("def_proj", ""); bryn.set_meta("def_range", bryn.attack_range)
+	bryn.set_meta("def_weapon", Assets.model_path("weapons", "axe_1handed")); bryn.set_meta("def_offhand", Assets.model_path("weapons", "shield_round_color"))
+	bryn.set_meta("base_armor", 9.0)
+	elara.set_meta("def_kind", "magic"); elara.set_meta("def_proj", "spark"); elara.set_meta("def_range", 13.0)
+	elara.set_meta("def_weapon", Assets.model_path("weapons", "staff")); elara.set_meta("def_offhand", "")
+	elara.set_meta("base_armor", 3.0)
 	for c in [bryn, elara]:
 		c.leader = player
 		c.behavior = party_behavior
@@ -894,6 +949,9 @@ func _scale_companions() -> void:
 			a.max_hp = 100 + lvl * 14
 			a.dmg_min = 6 + lvl * 1.5
 			a.dmg_max = 10 + lvl * 2.0
+		a.set_meta("base_dmg_min", a.dmg_min)
+		a.set_meta("base_dmg_max", a.dmg_max)
+		Party.apply(a)
 		if not a.dead:
 			a.hp = a.max_hp * frac
 
@@ -904,6 +962,8 @@ func set_formation(f: String) -> void:
 func set_behavior(b: String) -> void:
 	party_behavior = b
 	for c in companions:
+		Party.data((c as Actor).display_name)["stance"] = b
+		Party.apply(c as Actor)
 		(c as Actor).behavior = b
 		if b == "passive":
 			(c as Actor).target = null
@@ -953,7 +1013,7 @@ func spawn_fireball(src: Actor, at: Vector3, dmg: float) -> void:
 ## (the walkable ground), not the top of a rock, den or wall it happened to fall on.
 func reachable_point(pos: Vector3) -> Vector3:
 	var gp := ground_point(pos)
-	if Layout.in_dungeon(pos.x, pos.z, 0.5):
+	if Layout.in_dungeon(pos.x, pos.z, 0.5) or Layout.in_interior(pos):
 		return gp
 	var th := terrain.height_at(pos.x, pos.z) if terrain else gp.y
 	var map := get_world_3d().navigation_map
@@ -1080,7 +1140,17 @@ func on_actor_died(a: Actor, killer: Actor) -> void:
 		if a.enemy_type == "chieftain":
 			Game.flags["chief_dead"] = true
 			Game.set_progress("goblins", "chieftain", 1)
-		if a.is_boss:
+		if a.enemy_type == "bandit_lord":
+			Game.flags["bandit_lord_dead"] = true
+			Game.set_progress("castle", "bandit_lord", 1)
+			boss_active = false
+			Game.notify.emit("Varn the Bandit Lord is dead! Castle Varn is free.", Color(1.0, 0.8, 0.3))
+		elif a.enemy_type in ["giant", "dragon"]:
+			boss_active = false
+			Game.flags[a.enemy_type + "_kills"] = int(Game.flags.get(a.enemy_type + "_kills", 0)) + 1
+			Game.notify.emit("%s is slain!" % a.display_name, Color(1.0, 0.8, 0.3))
+			shake(0.6)
+		if a.is_boss and a.enemy_type == "boss":
 			Game.flags["boss_dead"] = true
 			boss_active = false
 			Game.set_progress("warden", "warden", 1)
@@ -1102,6 +1172,26 @@ func on_boss_engaged(b: Actor) -> void:
 		ui.show_boss(b)
 
 func boss_summon(b: Actor, n: int) -> void:
+	if b.enemy_type != "boss":
+		# v0.5 bosses: the bandit lord calls his men, the giant stamps, the dragon breathes fire
+		match b.enemy_type:
+			"bandit_lord":
+				for i in 2:
+					var e2 := make_enemy("bandit", b.global_position + Vector3(cos(i * PI) * 4.0, 0, sin(i * PI) * 4.0), b.group_id, false)
+					e2.target = player
+					e2.ai_state = "chase"
+				Game.notify.emit("\"To me, lads!\"", Color(1.0, 0.6, 0.4))
+			"dragon":
+				for i in 3:
+					var fp := player.global_position + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
+					Fx.fire_explosion(fp, 3.0)
+					for o in get_tree().get_nodes_in_group("party"):
+						var pa := o as Actor
+						if not pa.dead and pa.flat_dist(fp) < 3.0:
+							pa.take_damage(randf_range(b.dmg_min, b.dmg_max) * 0.6, b, "fire")
+			_:
+				shake(0.6)
+		return
 	for i in n:
 		var a := i * TAU / n
 		var p := b.global_position + Vector3(cos(a) * 5.0, 0, sin(a) * 5.0)
@@ -1283,6 +1373,10 @@ func teleport_party(p: Vector3) -> void:
 func unstuck() -> Vector3:
 	var pp := player.global_position
 	var dest: Vector3
+	if landmarks and Layout.in_interior(pp) and landmarks.inside != "":
+		dest = landmarks.spawn_point(landmarks.inside) + Vector3.UP * 0.3
+		teleport_party(dest)
+		return dest
 	if zone == "dungeon" or Layout.in_dungeon(pp.x, pp.z, 0.5):
 		dest = Layout.crypt_outside()
 	else:
@@ -1312,13 +1406,77 @@ func talk(npc: Actor) -> void:
 		"elder":
 			_talk_elder(npc)
 		"tobin":
-			ui.open_dialog(npc.display_name, "Welcome, welcome! Potions, timber, stone, a blade or two - Tobin has it all. And I'll buy whatever you drag back from the woods.", [["Show me your wares", func(): ui.open_shop()], ["Goodbye", func(): ui.close_dialog()]])
+			ui.open_dialog(npc.display_name, "Welcome, welcome! Potions, timber, stone, a blade or two - Tobin has it all. And I'll buy whatever you drag back from the woods.", [["Show me your wares", func(): ui.open_shop()],
+				["You look worried, Tobin.", func(): _quest_line(npc, "ledger", "My ledger! Every debt in Hearthvale, written in my own hand. I left it in the cellar of the old farmstead %s when goblins ran me off. The cellar's hidden behind the pantry wall - knock on the cracked boards." % direction_to("lm_farmstead"),
+					"The Abandoned Farmstead is %s. Cellar's behind the pantry wall." % direction_to("lm_farmstead"), "My ledger, safe and sound! Business as usual, friend.", "I'll fetch it.")],
+				["Goodbye", func(): ui.close_dialog()]])
 		"guard":
 			ui.open_dialog(npc.display_name, "Nothing hostile gets past these walls. Out there it's another story: wolves in the deep woods, a bear cave %s, trolls %s - and %s, Moonfell Hollow. Don't go there after dark. The Hollowmere crypt lies %s. Bring potions." % [direction_to("bearcave"), direction_to("trolls"), direction_to("werewolves"), direction_to("crypt")], [["Thanks", func(): ui.close_dialog()]])
 		"villager":
 			ui.open_dialog(npc.display_name, "Fine day! If you're building, rocks give stone and any tree gives timber - and the more you chop and mine, the more you get. Twisted trees give hardwood; dark rocks sometimes hide gems. Steps outside a door help you up onto a floor, and Space jumps.", [["Good to know", func(): ui.close_dialog()]])
+		"marta", "hessa", "hale", "oswin", "aldo", "pip", "tamsin", "captive":
+			_talk_v05(npc, who)
+		_:
+			if encounters:
+				encounters.talk(npc, who)
 		"hunter":
 			ui.open_dialog(npc.display_name, "Deer graze in the meadows and bolt when you get close - a bow helps. Pigeons take off if you rush them. Meat goes on the fire (use your hearth or a campfire), and leather, bone and feathers make hunter's leathers, bone tools and bolts at a crafting bench. Herbs, berries and mushrooms grow all over - the moonpetal in Moonfell Hollow glows at night.", [["Thanks, Wren", func(): ui.close_dialog()]])
+
+func _quest_line(npc: Actor, q: String, offer: String, active: String, done: String, accept: String, on_accept := Callable()) -> void:
+	var st := Game.quest_state(q)
+	if st == "inactive":
+		ui.open_dialog(npc.display_name, offer, [[accept, func():
+			Game.start_quest(q)
+			_clear_marker(npc)
+			if on_accept.is_valid():
+				on_accept.call()
+			ui.close_dialog()], ["Not now.", func(): ui.close_dialog()]])
+	elif st == "active":
+		ui.open_dialog(npc.display_name, active, [["I'm on it.", func(): ui.close_dialog()]])
+	else:
+		ui.open_dialog(npc.display_name, done, [["Farewell.", func(): ui.close_dialog()]])
+
+## v0.5 villagers: new quest givers and townsfolk.
+func _talk_v05(npc: Actor, who: String) -> void:
+	match who:
+		"marta":
+			_quest_line(npc, "rescue", "Please, you have to help me! My Tamsin went gathering reeds by Mossback Cave, %s, and the lizardmen took her. I heard them hissing in the dark..." % direction_to("lm_cave"),
+				"Mossback Cave is %s. Please hurry - lizardmen keep their captives in the deepest chamber." % direction_to("lm_cave"),
+				"Tamsin is home safe because of you. I'll never forget it.", "I'll bring her home.")
+		"tamsin":
+			ui.open_dialog(npc.display_name, "Those lizardmen had a shaman who threw green fire. I hid behind the rocks... and there was a cracked wall in the big cavern that sounded hollow when they walked past it.", [["Glad you're safe.", func(): ui.close_dialog()]])
+		"captive":
+			ui.open_dialog(npc.display_name, "You came! Please, cut these ropes - I know the way out, I'll run straight home to Mum.", [["You're free. Go!", func():
+				ui.close_dialog()
+				landmarks.free_captive(npc)], ["Wait a moment", func(): ui.close_dialog()]])
+		"hessa":
+			_quest_line(npc, "locket", "Grave robbers dug up my Edwin at Greyholm Cemetery (%s) and took the locket I buried with him. They say the catacombs under the mausoleum have hidden rooms... robbers love a hidden room." % direction_to("lm_cemetery"),
+				"Search the catacombs under Greyholm's mausoleum. Look for a cracked wall - knock on it.",
+				"Edwin's locket is back where it belongs. Bless you, dear.", "I'll find your locket.")
+		"hale":
+			if Game.quest_state("castle") == "inactive":
+				_quest_line(npc, "castle", "Captain Hale, Hearthvale watch. A bandit lord calling himself Varn has holed up in the ruins of Castle Varn, %s, and bleeds every caravan on the roads. Clear the keep and end him." % direction_to("lm_castle"),
+					"", "", "Consider it done.")
+			else:
+				_hale_raid_option(npc, Game.quest_state("castle") == "done")
+		"oswin":
+			ui.open_dialog(npc.display_name, "Raiders come every few days now - goblins, bones, orcs, even lizardmen out of the fen. When the horn sounds, the war band comes in through one of the gates. Stand with us!", [["I will.", func(): ui.close_dialog()]])
+		"aldo":
+			ui.open_dialog(npc.display_name, "Brother Aldo. I tend the dead at Greyholm - or I did, until the catacombs filled with risen bones. Old builders loved secret doors: a cracked wall is never just a cracked wall.", [["Thanks, Brother.", func(): ui.close_dialog()]])
+		"pip":
+			ui.open_dialog(npc.display_name, "Mum says don't go past the gates. But a pedlar told me there's a dragon in the hills! A real one! It only comes out sometimes.", [["Stay inside the walls, Pip.", func(): ui.close_dialog()]])
+
+func _hale_raid_option(npc: Actor, castle_done := false) -> void:
+	var rs := Game.quest_state("raid")
+	var txt := "Varn is dead and the roads breathe again. " if castle_done else "Varn sits on a stolen throne at the back of Castle Varn's keep - bring friends, he calls his men when wounded. "
+	if encounters and not encounters.raid.is_empty():
+		ui.open_dialog(npc.display_name, txt + "The raiders are here - to the gates!", [["Go!", func(): ui.close_dialog()]])
+		return
+	ui.open_dialog(npc.display_name, txt + "Our scouts see war bands gathering. If you're ready, I'll sound the horn and we'll meet the next one at the gate instead of waiting for it.", [["Sound the horn - I'm ready.", func():
+		if rs != "active":
+			Game.accept_bounty("raid")
+		encounters.raid_soon(12.0)
+		ui.close_dialog()], ["Not yet.", func(): ui.close_dialog()]])
 
 func _talk_elder(npc: Actor) -> void:
 	var g := Game.quest_state("goblins")
@@ -1438,6 +1596,8 @@ func _rebake_plot() -> void:
 
 # ================================================================== zones / music
 func zone_at(p: Vector3) -> String:
+	if Layout.in_interior(p):
+		return "dungeon"
 	if Layout.in_dungeon(p.x, p.z, 0.5) and Layout.cl(p).y < -1.0 and p.y < Layout.crypt_top - 1.0:
 		return "dungeon"
 	if Layout.in_safe(p) or Layout.plot_rect().grow(12).has_point(Vector2(p.x, p.z)):
@@ -1450,6 +1610,8 @@ func zone_at(p: Vector3) -> String:
 func zone_display(z: String) -> String:
 	var names := {"village": "Hearthvale", "camp": "Goblin Village", "dungeon": "Hollowmere Crypt", "bearcave": "Bear Cave",
 		"trolls": "Troll Camp", "werewolves": "Moonfell Hollow"}
+	if z == "dungeon" and landmarks and landmarks.inside != "":
+		return String(Landmarks.PLANS[landmarks.inside]["title"])
 	if names.has(z):
 		return names[z]
 	if z.begins_with("biome_"):
@@ -1593,12 +1755,21 @@ func _slow_tick() -> void:
 		a.visible = not far
 
 # ================================================================== save state
+## Saving inside a landmark interior puts you back at its door on load (interiors are built on entry).
+func _save_pos() -> Array:
+	var sp := player.global_position
+	if landmarks and Layout.in_interior(sp):
+		var o := landmarks.outside_point()
+		if o != Vector3.INF:
+			sp = o
+	return [sp.x, sp.y, sp.z]
+
 func get_save_state() -> Dictionary:
 	var comp := []
 	for c in companions:
 		comp.append({"hp": (c as Actor).hp, "mana": (c as Actor).mana})
 	return {
-		"player": [player.global_position.x, player.global_position.y, player.global_position.z, player.hp, player.mana, player.face_yaw],
+		"player": _save_pos() + [player.hp, player.mana, player.face_yaw],
 		"companions": comp,
 		"formation": formation, "behavior": party_behavior,
 		"house": build.serialize(),
@@ -1615,7 +1786,10 @@ func apply_save_state(d: Dictionary) -> void:
 	player.mana = min(float(p[4]), player.max_mana)
 	player.face_yaw = float(p[5])
 	set_formation(d.get("formation", "wedge"))
-	set_behavior(d.get("behavior", "aggressive"))
+	party_behavior = d.get("behavior", "aggressive")
+	for c in companions:
+		Party.apply(c as Actor)   # v0.5: each companion keeps their own stance and gear
+	party_changed.emit()
 	var comp: Array = d.get("companions", [])
 	for i in min(comp.size(), companions.size()):
 		var c := companions[i] as Actor

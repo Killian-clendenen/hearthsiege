@@ -170,6 +170,9 @@ const BASES := {
 	# ---- v0.4: carried lights (click in the pack, or press L, to light / put away)
 	"torch": {"name": "Torch", "slot": "", "stackable": true, "material": true, "value": 2, "light": {"range": 11.0, "energy": 1.8, "color": Color(1.0, 0.62, 0.3), "flicker": true}},
 	"lantern": {"name": "Lantern", "slot": "", "material": true, "value": 35, "light": {"range": 15.0, "energy": 2.0, "color": Color(1.0, 0.8, 0.5), "flicker": false}},
+	# v0.5 quest items
+	"heirloom_locket": {"name": "Hessa's Heirloom Locket", "slot": "", "material": true, "quest_item": true, "value": 0},
+	"lost_ledger": {"name": "Tobin's Lost Ledger", "slot": "", "material": true, "quest_item": true, "value": 0},
 	"everglow": {"name": "Everglow Orb", "slot": "", "material": true, "value": 120, "light": {"range": 20.0, "energy": 2.4, "color": Color(0.62, 0.78, 1.0), "flicker": false, "magic": true}},
 }
 
@@ -219,6 +222,22 @@ const QUEST_DEFS := {
 		"desc": "Grub's raiders were fleeing something. Beneath the northern crags lies the old crypt of Hollowmere, and its dead have begun to stir. Descend and destroy the Bone Warden.",
 		"objectives": [["warden", "Destroy the Bone Warden", 1]],
 		"reward": {"gold": 300, "item": "legendary", "xp": 250}},
+	# ---- v0.5 world quests
+	"rescue": {"title": "Lost in the Fen", "giver": "Marta",
+		"desc": "Marta's daughter Tamsin went gathering by Mossback Cave and never came back. Lizardmen drag captives into that cave. Find her and set her free.",
+		"objectives": [["rescue", "Free Tamsin in Mossback Cave", 1]], "reward": {"gold": 200, "item": "rare", "xp": 200}},
+	"locket": {"title": "The Widow's Locket", "giver": "Old Hessa",
+		"desc": "Hessa buried her husband in Greyholm Cemetery with her locket around his neck. Grave robbers took it down into the catacombs. Old crypts like that often have hidden rooms - search the cracked walls.",
+		"objectives": [["locket", "Find the heirloom locket in Greyholm Catacombs", 1]], "reward": {"gold": 140, "item": "rare", "xp": 160}},
+	"ledger": {"title": "Tobin's Ledger", "giver": "Tobin the Trader",
+		"desc": "Tobin left his ledger - every debt in Hearthvale - in the cellar of the Abandoned Farmstead when goblins chased him off. The cellar hatch is hidden behind the pantry wall.",
+		"objectives": [["ledger", "Recover the ledger from the Abandoned Farmstead", 1]], "reward": {"gold": 120, "xp": 100}},
+	"castle": {"title": "The Bandit Lord", "giver": "Captain Hale",
+		"desc": "A bandit lord has taken the ruins of Castle Varn and taxes every road with steel. Storm the keep and bring him down.",
+		"objectives": [["bandit_lord", "Defeat the Bandit Lord in Castle Varn Keep", 1]], "reward": {"gold": 350, "item": "legendary", "xp": 300}},
+	"raid": {"title": "Hold the Line", "giver": "Captain Hale", "repeat": true,
+		"desc": "Scouts report a war band marching on Hearthvale. Stand with the guards at the gate and drive the raiders off.",
+		"objectives": [["raid", "Repel the raid on Hearthvale", 1]], "reward": {"gold": 150, "xp": 150}},
 	# ---- Hearthvale quest board (v0.3): bounties you accept at the board in the square
 	"b_wolves": {"title": "Wolf Cull", "giver": "Quest Board", "board": true, "repeat": true,
 		"desc": "Shepherds report wolf packs creeping out of the dens in the woods. Thin them out.",
@@ -289,6 +308,7 @@ func _setup_input() -> void:
 	_key("level_down", [KEY_PAGEDOWN])
 	_key("jump", [KEY_SPACE])
 	_key("light", [KEY_L])
+	_key("party", [KEY_P])
 	for i in 8:
 		_key("hot_%d" % (i + 1), [KEY_1 + i])
 
@@ -514,6 +534,8 @@ func can_equip(it: Dictionary) -> bool:
 # ---------------------------------------------------------------- inventory
 func add_item(it: Dictionary) -> bool:
 	var b := base_of(it)
+	if b.get("quest_item", false) and world and world.get("landmarks") != null:
+		world.get("landmarks").on_item_picked(it["base"])
 	if b.get("stackable", false):
 		for i in INV_SIZE:
 			var s = inventory[i]
@@ -906,6 +928,17 @@ func apply_save(d: Dictionary) -> Dictionary:
 		for k in quests[q]["progress"]:
 			quests[q]["progress"][k] = int(quests[q]["progress"][k])
 	flags = d["flags"]
+	# v0.5: companion gear and packs are items too
+	if flags.has("party"):
+		for nm in flags["party"]:
+			var pd: Dictionary = flags["party"][nm]
+			for sl in pd["gear"]:
+				if pd["gear"][sl] != null:
+					pd["gear"][sl] = _fix_item(pd["gear"][sl])
+			var pk: Array = pd["pack"]
+			for i in pk.size():
+				if pk[i] != null:
+					pk[i] = _fix_item(pk[i])
 	time_of_day = float(d["time"])
 	day = int(d["day"])
 	var r: Array = d["respawn"]

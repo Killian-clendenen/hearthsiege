@@ -3,6 +3,7 @@ class_name Creatures
 ## trolls, werewolves and their human "hermit" form, goblin guards/scouts, deer, stags and birds).
 
 const WILD_TYPES := ["deer", "stag", "bird"]
+const DRAGON_SCALE := 1.3   # Quaternius "Dragon Evolved" (CC0); set from its measured size
 
 ## Crafting materials dropped on death: [base, min, max, chance]
 const DROPS := {
@@ -19,6 +20,16 @@ const DROPS := {
 	"skeleton_warrior": [["bone", 1, 2, 0.6]],
 	"skeleton_archer": [["bone", 1, 1, 0.5], ["feather", 1, 2, 0.4]],
 	"skeleton_mage": [["bone", 1, 1, 0.5]],
+	# v0.5
+	"orc_raider": [["hide", 1, 1, 0.5], ["iron_ore", 1, 2, 0.3]],
+	"lizardman": [["hide", 1, 2, 0.6], ["raw_meat", 1, 1, 0.3]],
+	"lizard_shaman": [["moonpetal", 1, 1, 0.5], ["emerald", 1, 1, 0.12]],
+	"bandit": [["leather", 1, 1, 0.3]],
+	"bandit_archer": [["feather", 1, 2, 0.5]],
+	"cultist": [["bone", 1, 1, 0.3], ["sapphire", 1, 1, 0.08]],
+	"ogre": [["bone", 2, 4, 1.0], ["hide", 2, 3, 1.0], ["raw_meat", 2, 3, 0.8]],
+	"giant": [["bone", 3, 5, 1.0], ["iron_ore", 2, 4, 1.0], ["ruby", 1, 1, 0.5]],
+	"dragon": [["ruby", 1, 2, 1.0], ["emerald", 1, 2, 1.0], ["sapphire", 1, 2, 1.0], ["bone", 4, 6, 1.0], ["silver_ingot", 2, 3, 1.0]],
 }
 
 static func is_wild(type: String) -> bool:
@@ -175,6 +186,97 @@ static func configure(a: Actor, type: String) -> void:
 			eye.omni_range = 6.0
 			eye.position = Vector3(0, 4.2, 0.4)
 			a.add_child(eye)
+		# ---- v0.5: raiders, bandits, cultists and the big wandering threats
+		"orc_raider":
+			a.display_name = "Orc Raider"
+			a.setup_model("res://assets/chars/orc.glb", 0.6)
+			a.height = 2.2
+			a.radius = 0.6
+			a.max_hp = 115; a.armor = 5; a.dmg_min = 10; a.dmg_max = 15; a.walk_speed = 2.3; a.run_speed = 5.4
+			a.attack_range = 1.9; a.attack_interval = 1.5; a.level = 4; a.xp_value = 48; a.aggro_range = 14.0
+			a.gold_drop = Vector2i(6, 18); a.loot_level = 3; a.stagger_resist = 0.2
+			_tint(a, Color(0.85, 0.95, 0.8))
+		"lizardman", "lizard_shaman":
+			a.display_name = "Lizardman" if type == "lizardman" else "Lizardman Shaman"
+			a.setup_model("res://assets/chars/goblin.glb", 0.95)
+			a.height = 1.9
+			a.radius = 0.5
+			a.max_hp = 82; a.armor = 3; a.dmg_min = 8; a.dmg_max = 12; a.walk_speed = 2.4; a.run_speed = 5.8
+			a.attack_range = 1.7; a.attack_interval = 1.3; a.level = 3; a.xp_value = 34; a.aggro_range = 13.0
+			a.gold_drop = Vector2i(3, 10); a.loot_level = 3
+			if type == "lizard_shaman":
+				a.max_hp = 64; a.attack_kind = "magic"; a.projectile = "dark_spark"; a.attack_range = 12.0; a.attack_interval = 2.1
+				a.xp_value = 40
+				_tint(a, Color(0.45, 0.75, 1.0))
+			else:
+				_tint(a, Color(0.45, 0.95, 0.5))
+		"bandit", "bandit_archer":
+			a.display_name = "Bandit" if type == "bandit" else "Bandit Archer"
+			if type == "bandit":
+				a.setup_model("res://assets/chars/Rogue_Hooded.glb", 0.8, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Throwable"])
+				a.set_weapon_model(Assets.model_path("weapons", "dagger"))
+				a.max_hp = 80; a.dmg_min = 8; a.dmg_max = 13; a.attack_range = 1.7; a.attack_interval = 1.1
+			else:
+				a.setup_model("res://assets/chars/Rogue.glb", 0.8, ["Knife_Offhand", "Knife", "2H_Crossbow", "Throwable"])
+				a.max_hp = 60; a.dmg_min = 7; a.dmg_max = 11
+				a.attack_kind = "ranged"; a.projectile = "bolt"; a.attack_range = 14.0; a.attack_interval = 2.0
+			a.armor = 3; a.walk_speed = 2.4; a.run_speed = 5.8; a.level = 3; a.xp_value = 36; a.aggro_range = 15.0
+			a.gold_drop = Vector2i(8, 24); a.loot_level = 3
+			_tint(a, Color(0.7, 0.6, 0.55))
+		"bandit_lord":
+			a.display_name = "Varn the Bandit Lord"
+			a.setup_model("res://assets/chars/Knight.glb", 1.0, ["1H_Sword_Offhand", "Badge_Shield", "Round_Shield", "Spike_Shield", "1H_Sword"])
+			a.set_weapon_model(Assets.model_path("weapons", "sword_2handed"))
+			a.height = 2.5
+			a.max_hp = 700; a.armor = 10; a.dmg_min = 16; a.dmg_max = 25; a.walk_speed = 2.4; a.run_speed = 5.2
+			a.attack_range = 2.3; a.attack_interval = 1.6; a.level = 6; a.xp_value = 420; a.aggro_range = 14.0; a.leash = 40.0
+			a.gold_drop = Vector2i(150, 250); a.loot_level = 5; a.loot_boost = 0.8; a.is_boss = true; a.stagger_resist = 0.8
+			_tint(a, Color(0.55, 0.45, 0.45))
+		"cultist", "cult_leader":
+			a.display_name = "Ashen Cultist" if type == "cultist" else "Morvane the Ashen"
+			a.setup_model("res://assets/chars/Mage.glb", 0.8 if type == "cultist" else 0.95, ["Spellbook", "Spellbook_open", "2H_Staff"])
+			a.set_weapon_model(Assets.model_path("weapons", "staff"))
+			a.max_hp = 66; a.armor = 2; a.dmg_min = 9; a.dmg_max = 14; a.walk_speed = 2.0; a.run_speed = 4.6
+			a.attack_kind = "magic"; a.projectile = "dark_spark"; a.attack_range = 13.0; a.attack_interval = 2.2
+			a.level = 4; a.xp_value = 40; a.aggro_range = 15.0; a.gold_drop = Vector2i(6, 20); a.loot_level = 3
+			if type == "cult_leader":
+				a.max_hp = 360; a.armor = 5; a.dmg_min = 16; a.dmg_max = 24; a.projectile = "fireball"; a.xp_value = 200
+				a.gold_drop = Vector2i(60, 120); a.loot_level = 4; a.loot_boost = 0.6
+			_tint(a, Color(0.5, 0.32, 0.42))
+		"ogre":
+			a.display_name = "Ogre"
+			a.setup_model("res://assets/chars/orc.glb", 1.15)
+			a.height = 4.0
+			a.radius = 1.1
+			a.max_hp = 520; a.armor = 6; a.dmg_min = 20; a.dmg_max = 30; a.walk_speed = 1.8; a.run_speed = 4.2
+			a.attack_range = 2.8; a.attack_interval = 2.2; a.level = 5; a.xp_value = 180; a.aggro_range = 14.0
+			a.gold_drop = Vector2i(20, 50); a.loot_level = 4; a.loot_boost = 0.3; a.stagger_resist = 0.6
+			_tint(a, Color(0.9, 0.75, 0.6))
+		"giant":
+			a.display_name = "Hill Giant"
+			a.setup_model("res://assets/chars/Barbarian.glb", 2.3, ["1H_Axe_Offhand", "Barbarian_Round_Shield", "1H_Axe", "Mug"])
+			a.set_weapon_model(Assets.model_path("weapons", "axe_2handed"))
+			a.height = 5.2
+			a.radius = 1.4
+			a.max_hp = 1200; a.armor = 9; a.dmg_min = 26; a.dmg_max = 40; a.walk_speed = 2.0; a.run_speed = 4.4
+			a.attack_range = 3.6; a.attack_interval = 2.4; a.level = 7; a.xp_value = 450; a.aggro_range = 16.0; a.leash = 50.0
+			a.gold_drop = Vector2i(80, 160); a.loot_level = 5; a.loot_boost = 0.7; a.is_boss = true; a.stagger_resist = 1.0
+			_tint(a, Color(0.85, 0.78, 0.7))
+		"dragon":
+			a.display_name = "Emberwing the Drake"
+			a.setup_model("res://assets/creatures/dragon.glb", DRAGON_SCALE)
+			a.height = 4.5
+			a.radius = 2.0
+			a.max_hp = 2400; a.armor = 12; a.dmg_min = 30; a.dmg_max = 46; a.walk_speed = 2.4; a.run_speed = 6.0
+			a.attack_kind = "magic"; a.projectile = "fireball"; a.attack_range = 14.0; a.attack_interval = 2.6
+			a.level = 9; a.xp_value = 1200; a.aggro_range = 22.0; a.leash = 70.0
+			a.gold_drop = Vector2i(400, 700); a.loot_level = 6; a.loot_boost = 1.0; a.is_boss = true; a.stagger_resist = 1.0
+			var glow := OmniLight3D.new()
+			glow.light_color = Color(1.0, 0.45, 0.2)
+			glow.light_energy = 2.0
+			glow.omni_range = 9.0
+			glow.position = Vector3(0, 3.0, 1.0)
+			a.add_child(glow)
 	a.hp = a.max_hp
 	if type == "skeleton" or type == "skeleton_warrior" or type == "boss":
 		a.stagger_resist = max(a.stagger_resist, 0.15)

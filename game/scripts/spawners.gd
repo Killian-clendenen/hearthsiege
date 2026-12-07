@@ -157,6 +157,8 @@ func _spot(s: Dictionary, i: int) -> Vector3:
 		var a := i * TAU / float(s["count"])
 		return c + Vector3(cos(a), 0, sin(a)) * float(s["ring"])
 	var sp: float = s["spread"]
+	if s.get("interior", false):
+		return c + Vector3(randf_range(-sp, sp), 0.3, randf_range(-sp, sp))
 	for k in 12:
 		var p := c + Vector3(randf_range(-sp, sp), 0, randf_range(-sp, sp))
 		if s.get("crypt", false):

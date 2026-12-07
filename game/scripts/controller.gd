@@ -258,7 +258,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			Game.notify.emit("Formation: " + world.formation.capitalize(), Color(0.8, 0.9, 1.0))
 			Audio.play("ui_switch_002", -6.0, 0.0)
 		elif e.is_action("behavior"):
-			var bs := ["aggressive", "defensive", "passive"]
+			var bs := ["aggressive", "defensive", "passive", "hold"]
 			world.set_behavior(bs[(bs.find(world.party_behavior) + 1) % bs.size()])
 			Game.notify.emit("Party stance: " + world.party_behavior.capitalize(), Color(0.8, 0.9, 1.0))
 			Audio.play("ui_switch_002", -6.0, 0.0)

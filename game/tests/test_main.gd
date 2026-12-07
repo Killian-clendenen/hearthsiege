@@ -964,6 +964,232 @@ func run(m) -> void:
 		b4 = world.build
 		ok(b4.homesite_lots.size() == nlots + 1 and (b4.homesite_lots[-1] as BuildSystem.BuildLot).pieces.size() == 2, "homesite and its pieces restored")
 		ok(absf(world.terrain.height_at(hs4.x, hs4.z) - hh) < 0.05, "levelled ground restored")
+	# ---- v0.5: landmarks, interiors, secrets, quests, encounters, raids, followers
+	print("[v0.5 world]")
+	var lm5: Landmarks = world.landmarks
+	var n_lm := 0
+	for k5 in ["castle", "cemetery", "cave", "farmstead", "cottage", "grove"]:
+		if not Layout.poi("lm_" + k5).is_empty():
+			n_lm += 1
+	ok(n_lm >= 5, "landmarks placed in the world (%d of 6)" % n_lm)
+	ok(lm5.sites.size() >= 4, "landmark doors built (%d)" % lm5.sites.size())
+	var cast5 := Layout.poi("lm_castle")
+	var road_ok5 := false
+	if not cast5.is_empty():
+		road_ok5 = Layout.road_dist(cast5["pos"].x, cast5["pos"].z) < float(cast5["r"]) + 12.0
+	ok(road_ok5, "a road leads to the castle")
+	# into the catacombs
+	ok(lm5.sites.has("catacombs"), "the cemetery has a way down into the catacombs")
+	Game.start_quest("locket")
+	lm5.enter("catacombs", false)
+	await secs(0.3)
+	world.spawners.tick()
+	var pp5 := world.player.global_position
+	ok(Layout.in_interior(pp5) and lm5.inside == "catacombs", "entered the catacombs interior")
+	ok(absf(pp5.y) < 1.2, "standing on the catacombs floor (y %.2f)" % pp5.y)
+	ok(world.zone == "dungeon", "interiors are dark like the crypt")
+	ok(await nav_ready_here(), "navigation ready inside")
+	var int_en5 := 0
+	for o5 in get_tree().get_nodes_in_group("enemies"):
+		if (o5 as Actor).group_id == "int_catacombs" and not (o5 as Actor).dead:
+			int_en5 += 1
+	ok(int_en5 >= 5, "the catacombs are guarded (%d undead)" % int_en5)
+	for o5 in get_tree().get_nodes_in_group("enemies"):
+		if (o5 as Actor).group_id == "int_catacombs":
+			(o5 as Actor).queue_free()
+	var sw5: Landmarks.SecretWall = lm5.secret_walls.get("catacombs")
+	ok(sw5 != null and not sw5.is_open and sw5.is_in_group("interactable"), "a cracked wall hides something")
+	var secret_c := lm5.cell_pos("catacombs", 7.5, 10.5)
+	var map5 := world.get_world_3d().navigation_map
+	await secs(1.5)
+	var path_before := NavigationServer3D.map_get_path(map5, world.player.global_position, secret_c, true)
+	var reach_before := path_before.size() > 0 and Vector2(path_before[-1].x - secret_c.x, path_before[-1].z - secret_c.z).length() < 2.0
+	ok(not reach_before, "the secret room can't be reached before the wall opens")
+	sw5.open()
+	ok(Game.flags.get("secret_catacombs", false) and sw5.cs.disabled, "searching the wall opens a hidden passage")
+	await wait_until(func(): return not world.navs.tiles.values().any(func(t): return t["dirty"] or t["baking"]), 20.0)
+	await secs(0.5)
+	var path_after := NavigationServer3D.map_get_path(map5, world.player.global_position, secret_c, true)
+	var reach_after := path_after.size() > 0 and Vector2(path_after[-1].x - secret_c.x, path_after[-1].z - secret_c.z).length() < 2.0
+	ok(reach_after, "the secret room is reachable on foot afterwards")
+	var locket5: LootDrop = null
+	for o5 in get_tree().get_nodes_in_group("loot"):
+		if o5 is LootDrop and (o5 as LootDrop).item.get("base", "") == "heirloom_locket":
+			locket5 = o5
+	ok(locket5 != null and locket5.global_position.distance_to(secret_c) < 6.0, "Hessa's locket lies in the secret room")
+	if locket5:
+		locket5.interact(world.player)
+	ok(Game.quest_state("locket") == "done", "picking up the locket completes 'The Widow's Locket'")
+	# saving inside puts you at the door on load
+	var sv5: Array = world.get_save_state()["player"]
+	ok(float(sv5[0]) < 1000.0, "saving inside an interior stores the outside door")
+	lm5.leave(false)
+	await secs(0.2)
+	ok(not Layout.in_interior(world.player.global_position) and lm5.inside == "", "left the catacombs")
+	ok(world.player.global_position.distance_to(lm5.sites["catacombs"]["stand"]) < 4.0, "back outside at the mausoleum door")
+	# rescue
+	Game.start_quest("rescue")
+	lm5.enter("cave", false)
+	await secs(0.3)
+	var cap5: Actor = null
+	for o5 in get_tree().get_nodes_in_group("npcs"):
+		if is_instance_valid(o5) and (o5 as Actor).get_meta("talk", "") == "captive":
+			cap5 = o5
+	ok(cap5 != null and Layout.in_interior(cap5.global_position), "Tamsin is held captive in Mossback Cave")
+	ok(lm5.secret_walls.has("cave"), "the cave has a hidden pool too")
+	if cap5:
+		lm5.free_captive(cap5)
+	await secs(0.1)
+	ok(Game.quest_state("rescue") == "done" and world.npcs.has("tamsin") and Layout.in_safe(world.npcs["tamsin"].global_position, 0.0), "freed Tamsin: quest done and she's home in Hearthvale")
+	lm5.leave(false)
+	await secs(0.2)
+	# the castle keep and its lord
+	Game.start_quest("castle")
+	lm5.enter("keep", false)
+	await secs(0.3)
+	world.spawners.tick()
+	var lord5: Actor = null
+	for o5 in get_tree().get_nodes_in_group("enemies"):
+		if (o5 as Actor).enemy_type == "bandit_lord" and not (o5 as Actor).dead:
+			lord5 = o5
+	ok(lord5 != null, "Varn the Bandit Lord waits in the keep")
+	var portal_before := Game.flags.get("boss_dead", false)
+	if lord5:
+		lord5.take_damage(99999.0, world.player, "melee")
+	await secs(0.3)
+	ok(Game.quest_state("castle") == "done", "killing Varn completes 'The Bandit Lord'")
+	ok(Game.flags.get("boss_dead", false) == portal_before, "...without touching the crypt warden's state")
+	for o5 in get_tree().get_nodes_in_group("enemies"):
+		if (o5 as Actor).group_id == "int_keep":
+			(o5 as Actor).queue_free()
+	lm5.leave(false)
+	await secs(0.2)
+	# the farmhouse ledger
+	Game.start_quest("ledger")
+	lm5.ensure_built("farmhouse")
+	Game.add_item(Game.make_item("lost_ledger", 3))
+	ok(Game.quest_state("ledger") == "done", "recovering Tobin's ledger completes his quest")
+	# new creatures
+	var ws5 := wild_spot()
+	await go(ws5)
+	var types5 := ["orc_raider", "lizardman", "lizard_shaman", "bandit", "bandit_archer", "bandit_lord", "cultist", "cult_leader", "ogre", "giant", "dragon"]
+	var made5 := 0
+	for t5 in types5:
+		var e5 := world.make_enemy(t5, ws5 + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)), "t5", true)
+		if e5.model != null and e5.max_hp > 0 and e5.display_name != "":
+			made5 += 1
+		e5.queue_free()
+	ok(made5 == types5.size(), "all %d new creature types build (%d)" % [types5.size(), made5])
+	# wandering encounters
+	var enc5: Encounters = world.encounters
+	var kinds5 := ["merchant", "healer", "lost_child", "pilgrim", "bandits", "cultists", "ogres", "giant", "dragon"]
+	var spawned5 := 0
+	for k5 in kinds5:
+		var e6: Dictionary = enc5.spawn(k5, world.ground_point(ws5 + Vector3(20, 0, 0)))
+		if not e6.is_empty() and (e6["actors"].size() + e6["npcs"].size()) > 0:
+			spawned5 += 1
+	ok(spawned5 == kinds5.size(), "every encounter type spawns (%d of %d)" % [spawned5, kinds5.size()])
+	var child5: Actor = null
+	for e7 in enc5.active:
+		if e7["kind"] == "lost_child":
+			child5 = e7["npcs"][0]
+		elif e7["kind"] != "lost_child":
+			for a7 in e7["actors"] + e7["npcs"]:
+				if is_instance_valid(a7):
+					(a7 as Node).queue_free()
+	ok(child5 != null, "a lost child wanders the wilds")
+	var gold5 := Game.gold
+	if child5:
+		child5.follow_target = world.player
+		child5.ai_enabled = true
+		await go(Layout.VILLAGE + Vector3(4, 0, 12))
+		child5.place_at(world.ground_point(Layout.VILLAGE + Vector3(6, 0, 12)))
+		await secs(2.5)
+	ok(int(Game.flags.get("children_saved", 0)) == 1 and Game.gold >= gold5 + 80, "walking the child home pays a reward")
+	# village raid
+	Game.accept_bounty("raid")
+	var r5: Dictionary = enc5.start_raid("orcs")
+	ok(r5["actors"].size() >= 4, "a raid war band appears (%d)" % r5["actors"].size())
+	var lead5: Actor = r5["actors"][0]
+	var d05 := Layout.v2(lead5.global_position).distance_to(Layout.v2(Layout.VILLAGE))
+	await wait_until(func(): return world.navs.is_ready_at(lead5.global_position), 20.0)
+	await secs(9.0)
+	var d15 := Layout.v2(lead5.global_position).distance_to(Layout.v2(Layout.VILLAGE))
+	ok(d15 < d05 - 6.0, "raiders march on the village (%.0f m -> %.0f m)" % [d05, d15])
+	for a8 in r5["actors"]:
+		if is_instance_valid(a8) and not (a8 as Actor).dead:
+			(a8 as Actor).take_damage(99999.0, world.player, "melee")
+	await secs(2.0)
+	ok(enc5.raid.is_empty() and int(Game.flags.get("raids_won", 0)) >= 1, "beating every raider breaks the raid")
+	ok(Game.quest_state("raid") == "done", "Captain Hale's 'Hold the Line' completes")
+	ok(int(Game.flags.get("next_raid_day", 0)) > Game.day, "the next raid is a few days away")
+	# followers: gear, pack, stance, style
+	var bryn5: Actor = world.companions[0]
+	var axe5 := Game.make_item("greataxe", 1)
+	var xb5 := Game.make_item("crossbow", 0)
+	Game.add_item(axe5)
+	Game.add_item(xb5)
+	Game.add_item(Game.make_item("potion_health", 0, 2))
+	var max_before5 := bryn5.dmg_max
+	var arm_before5 := bryn5.armor
+	var ia := Game.inventory.find(axe5)
+	ok(ia >= 0 and Party.equip(bryn5, ia), "give Bryn a great axe")
+	ok(bryn5.dmg_max > max_before5 + 5.0, "Bryn hits harder with it (%.0f -> %.0f)" % [max_before5, bryn5.dmg_max])
+	Game.add_item(Game.make_item("mail", 0))
+	var im := -1
+	for i5 in Game.INV_SIZE:
+		if Game.inventory[i5] != null and Game.inventory[i5]["base"] == "mail":
+			im = i5
+	ok(im >= 0 and Party.equip(bryn5, im) and bryn5.armor > arm_before5, "armour raises Bryn's armour (%d -> %d)" % [int(arm_before5), int(bryn5.armor)])
+	var ip := -1
+	for i5 in Game.INV_SIZE:
+		if Game.inventory[i5] != null and Game.inventory[i5]["base"] == "potion_health":
+			ip = i5
+	ok(ip >= 0 and Party.give(bryn5, ip), "hand Bryn health potions")
+	bryn5.hp = bryn5.max_hp * 0.2
+	ok(Party.maybe_drink(bryn5) and bryn5.hp > bryn5.max_hp * 0.3, "Bryn drinks one when badly hurt")
+	var ix := Game.inventory.find(xb5)
+	ok(ix >= 0 and Party.equip(bryn5, ix), "give Bryn a crossbow too")
+	Party.set_style(bryn5, "ranged")
+	ok(bryn5.attack_kind == "ranged" and bryn5.attack_range > 10.0, "ranged style: Bryn shoots")
+	Party.set_style(bryn5, "melee")
+	ok(bryn5.attack_kind == "melee", "melee style: back to the axe")
+	Party.set_stance(bryn5, "hold")
+	ok(bryn5.behavior == "hold" and bryn5.hold_pos != Vector3.INF, "Bryn holds position")
+	var hold5 := bryn5.hold_pos
+	await go(world.player.global_position + Vector3(25, 0, 0))
+	await secs(3.0)
+	ok(bryn5.flat_dist(hold5) < 4.0, "and stays there when you walk off (%.1f m)" % bryn5.flat_dist(hold5))
+	Party.set_stance(bryn5, "aggressive")
+	Party.set_style(world.companions[1], "melee")
+	world.ui.open_window("party")
+	await secs(0.2)
+	ok(world.ui.windows["party"].visible and world.ui.pw_gear["weapon"].item != null, "the party window shows Bryn's gear")
+	world.ui.close_window("party")
+	# the hidden grove
+	var gr5 := Layout.poi("lm_grove")
+	ok(not gr5.is_empty() and gr5["name"] == "" and UIW.markers().all(func(m): return m[4] != "grove"), "the hidden grove is not on the map")
+	if not gr5.is_empty():
+		await go(gr5["pos"] + Vector3(4, 0, 4))
+		await secs(1.0)
+		ok(Game.flags.get("found_grove", false) and gr5["name"] != "", "walking into the grove discovers it")
+		lm5.shrine.interact(world.player)
+		ok(Game.buff_left("blessed") > 0.0, "the shrine blesses the party")
+	# save / reload keeps follower gear, secrets and quest state
+	Party.set_style(bryn5, "ranged")
+	ok(Game.save_game(), "save (v0.5 state)")
+	var d5 := Game.read_save()
+	var wd5 := Game.apply_save(d5)
+	await main.build_world(wd5, true)
+	world = main.world
+	var b5r: Actor = world.companions[0]
+	ok(Party.data("Bryn")["gear"]["weapon"] != null and b5r.attack_kind == "ranged", "follower gear and style restored")
+	ok(Game.quest_state("rescue") == "done" and world.npcs.has("tamsin"), "Tamsin is still home after loading")
+	world.landmarks.enter("catacombs", false)
+	await secs(0.3)
+	ok(world.landmarks.secret_walls["catacombs"].is_open, "the opened secret wall stays open")
+	world.landmarks.leave(false)
+	await secs(0.2)
 	# ---- 15. death + respawn
 	print("[death]")
 	var pl := world.player

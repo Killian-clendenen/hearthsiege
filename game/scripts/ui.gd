@@ -252,6 +252,8 @@ func open_window(id: String) -> void:
 			_refresh_character()
 		"quests":
 			_refresh_quests()
+		"party":
+			_refresh_party()
 
 func close_window(id: String) -> void:
 	if windows.has(id) and windows[id].visible:
@@ -521,6 +523,14 @@ func hide_boss() -> void:
 	boss_frame.visible = false
 	boss_ref = null
 
+## v0.5: fade to black, run `mid` (e.g. move the party into an interior), fade back in.
+func fade_through(mid: Callable) -> void:
+	var tw := fade.create_tween()
+	tw.tween_property(fade, "color:a", 1.0, 0.45)
+	tw.tween_callback(mid)
+	tw.tween_interval(0.35)
+	tw.tween_property(fade, "color:a", 0.0, 0.7)
+
 func fade_sleep(night: bool) -> void:
 	var tw := fade.create_tween()
 	tw.tween_property(fade, "color:a", 1.0, 1.0)
@@ -694,6 +704,7 @@ func _build_windows() -> void:
 	_build_inventory()
 	_build_character()
 	_build_quest_log()
+	_build_party()
 	_build_chest()
 	_build_shop()
 	_build_crafting()
@@ -818,6 +829,182 @@ func _refresh_inventory() -> void:
 		_refresh_shop()
 	if windows.has("crafting") and windows["crafting"].visible:
 		_refresh_crafting()
+	if windows.has("party") and windows["party"].visible:
+		_refresh_party()
+
+# --------------------------------------------------------------- v0.5: party (followers)
+var party_sel := 0
+var pw_gear := {}
+var pw_pack: Array = []
+var pw_inv: Array = []
+var pw_stats: RichTextLabel
+var pw_tabs: Array = []
+var pw_stance := {}
+var pw_style := {}
+
+func _build_party() -> void:
+	var v := _window("party", "Party  -  Followers", Vector2(1120, 650))
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	v.add_child(tabs)
+	for i in 2:
+		var ii := i
+		var b := _button(["Bryn", "Elara"][i], func():
+			party_sel = ii
+			_refresh_party(), 150)
+		tabs.add_child(b)
+		pw_tabs.append(b)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 22)
+	v.add_child(h)
+	# gear + stats
+	var left := VBoxContainer.new()
+	left.custom_minimum_size = Vector2(330, 0)
+	h.add_child(left)
+	left.add_child(_label("Equipment", 20, "title", Color(0.9, 0.78, 0.55)))
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 4)
+	left.add_child(g)
+	for s in Party.SLOTS:
+		var box := VBoxContainer.new()
+		var sl := UIW.ItemSlot.new(78)
+		sl.placeholder = Party.SLOT_NAMES[s].split(" ")[0]
+		sl.tip_owner = self
+		var sn: String = s
+		sl.on_left = func(_i): _party_unequip(sn)
+		sl.on_right = func(_i): _party_unequip(sn)
+		box.add_child(sl)
+		var lab := _label(Party.SLOT_NAMES[s], 13, "body", Color(0.7, 0.62, 0.5))
+		lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(lab)
+		g.add_child(box)
+		pw_gear[s] = sl
+	left.add_child(_label("Their pack (they drink healing potions when hurt)", 14, "body", Color(0.75, 0.68, 0.55)))
+	var pk := HBoxContainer.new()
+	pk.add_theme_constant_override("separation", 6)
+	left.add_child(pk)
+	for i in Party.PACK:
+		var sl2 := UIW.ItemSlot.new(62)
+		sl2.index = i
+		sl2.tip_owner = self
+		sl2.on_left = func(ix): _party_take(ix)
+		sl2.on_right = func(ix): _party_take(ix)
+		pk.add_child(sl2)
+		pw_pack.append(sl2)
+	pw_stats = _rich(true)
+	pw_stats.add_theme_font_size_override("normal_font_size", 16)
+	left.add_child(pw_stats)
+	# tactics
+	var mid := VBoxContainer.new()
+	mid.custom_minimum_size = Vector2(250, 0)
+	mid.add_theme_constant_override("separation", 6)
+	h.add_child(mid)
+	mid.add_child(_label("Stance", 20, "title", Color(0.9, 0.78, 0.55)))
+	for st in Party.STANCES:
+		var sst: String = st
+		var b2 := _button(Party.STANCE_NAMES[st], func(): _party_stance(sst), 240)
+		mid.add_child(b2)
+		pw_stance[st] = b2
+	mid.add_child(_label("Fighting style", 20, "title", Color(0.9, 0.78, 0.55)))
+	for st in Party.STYLES:
+		var sst2: String = st
+		var b3 := _button(st.capitalize(), func(): _party_style(sst2), 240)
+		mid.add_child(b3)
+		pw_style[st] = b3
+	var tip := _rich(true)
+	tip.add_theme_font_size_override("normal_font_size", 14)
+	tip.text = "[color=#a89880]Aggressive: attack anything near you.\nDefensive: only fight what attacks the party.\nFollow: never fight, just keep up.\nHold position: stay put and guard this spot (10 m).\nRanged: use the ranged weapon and keep distance; Melee: close in.[/color]"
+	mid.add_child(tip)
+	# your pack
+	var right := VBoxContainer.new()
+	h.add_child(right)
+	right.add_child(_label("Your pack  -  click to hand over", 20, "title", Color(0.9, 0.78, 0.55)))
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	right.add_child(grid)
+	for i in Game.INV_SIZE:
+		var sl3 := UIW.ItemSlot.new(56)
+		sl3.index = i
+		sl3.tip_owner = self
+		sl3.on_left = func(ix): _party_give(ix)
+		sl3.on_right = func(ix): _party_give(ix)
+		grid.add_child(sl3)
+		pw_inv.append(sl3)
+	right.add_child(_label("Weapons, shields, helmets and armour are equipped;\npotions and food go into their pack.", 14, "body", Color(0.65, 0.58, 0.48)))
+
+func _party_actor() -> Actor:
+	if world == null or world.companions.size() <= party_sel:
+		return null
+	return world.companions[party_sel]
+
+func _party_unequip(s: String) -> void:
+	var a := _party_actor()
+	if a and Party.unequip(a, s):
+		Audio.play("cloth1", -4.0)
+	_refresh_party()
+
+func _party_take(i: int) -> void:
+	var a := _party_actor()
+	if a:
+		Party.take(a, i)
+	_refresh_party()
+
+func _party_give(i: int) -> void:
+	var a := _party_actor()
+	if a == null or Game.inventory[i] == null:
+		return
+	if Party.slot_for(Game.inventory[i]) != "":
+		if Party.equip(a, i):
+			Audio.play("drawKnife1", -4.0)
+	elif not Party.give(a, i):
+		notify("%s can't use that." % a.display_name, Color(1, 0.6, 0.4))
+	_refresh_party()
+
+func _party_stance(st: String) -> void:
+	var a := _party_actor()
+	if a:
+		Party.set_stance(a, st)
+		if st == "hold":
+			a.hold_pos = a.global_position
+		Audio.play("ui_switch_002", -6.0, 0.0)
+	_refresh_party()
+
+func _party_style(st: String) -> void:
+	var a := _party_actor()
+	if a:
+		Party.set_style(a, st)
+		Audio.play("ui_switch_002", -6.0, 0.0)
+	_refresh_party()
+
+func _refresh_party() -> void:
+	if pw_stats == null:
+		return
+	var a := _party_actor()
+	if a == null:
+		return
+	for i in pw_tabs.size():
+		pw_tabs[i].modulate = Color(1.0, 0.85, 0.45) if i == party_sel else Color(0.75, 0.72, 0.68)
+	var d := Party.data(a.display_name)
+	for s in Party.SLOTS:
+		var it = d["gear"][s]
+		pw_gear[s].set_item(it, icons.item_icon(it) if it != null else null)
+	for i in Party.PACK:
+		var it2 = d["pack"][i]
+		pw_pack[i].set_item(it2, icons.item_icon(it2) if it2 != null else null)
+	for i in Game.INV_SIZE:
+		var it3 = Game.inventory[i]
+		pw_inv[i].set_item(it3, icons.item_icon(it3) if it3 != null else null)
+	for st in pw_stance:
+		pw_stance[st].modulate = Color(1.0, 0.85, 0.45) if d["stance"] == st else Color(0.75, 0.72, 0.68)
+	for st in pw_style:
+		pw_style[st].modulate = Color(1.0, 0.85, 0.45) if d["style"] == st else Color(0.75, 0.72, 0.68)
+	var kind_txt: String = {"melee": "Melee", "ranged": "Crossbow", "magic": "Magic bolts"}.get(a.attack_kind, a.attack_kind)
+	pw_stats.text = "[color=#f0c870]%s[/color]  level %d\n[color=#c8b898]Health[/color] %d / %d   [color=#c8b898]Armour[/color] %d\n[color=#c8b898]Damage[/color] %d-%d (%s, range %.0f m)" % [
+		a.display_name, a.level, int(a.hp), int(a.max_hp), int(a.armor), int(a.dmg_min), int(a.dmg_max), kind_txt, a.attack_range]
 
 # --------------------------------------------------------------- character
 func _build_character() -> void:
@@ -1616,7 +1803,8 @@ Space: jump   ·   F: interact with the nearest thing   ·   Alt: show all loot 
 [b][color=#f0c870]Camera[/color][/b]
 Q / E or middle-mouse drag: orbit   ·   Mouse wheel: zoom
 [b][color=#f0c870]Party[/color][/b]
-G: cycle formation (Wedge / Line / Column)   ·   T: cycle stance (Aggressive / Defensive / Passive)
+G: cycle formation (Wedge / Line / Column)   ·   T: cycle stance (Aggressive / Defensive / Passive / Hold)
+P: party window - give Bryn and Elara weapons, armour and potions; set each one's stance and melee / ranged style
 [b][color=#f0c870]Windows[/color][/b]
 I or Tab: inventory   ·   K: character & skills   ·   J: quest log   ·   M: map   ·   Esc: pause
 F5: quick save   ·   F9: quick load
@@ -1630,6 +1818,10 @@ iron needs a bronze pickaxe, silver and gems an iron one. Smelt ore at a Smelter
 [b][color=#f0c870]Living off the land[/color][/b]
 Hunt deer, stags and birds for meat, leather, bone and feathers. Pick herbs, berries, mushrooms, vegetables and apples.
 Click your hearth or a campfire to cook meals with timed buffs. Brew potions on the bench's Alchemy tab. Plant a Garden Bed (Outdoors tab).
+[b][color=#f0c870]Exploring[/color][/b]
+Castles, cemeteries, caves and abandoned houses have interiors: click their door to go in (and the EXIT door to leave).
+Search cracked walls for secret rooms. Some places are on no map until you find them. Wanderers, good and bad, roam the roads,
+and every few days a war band raids Hearthvale - or ask Captain Hale to sound the horn.
 Stuck? Esc → Unstuck. The crypt has stairs back up, and a portal opens when the Warden falls."""
 
 func _build_help() -> void:
@@ -1931,6 +2123,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		toggle_window("character")
 	elif e.is_action("quests"):
 		toggle_window("quests")
+	elif e.is_action("party"):
+		toggle_window("party")
 	elif e.is_action("map"):
 		map_root.visible = not map_root.visible
 		Audio.play("bookOpen" if map_root.visible else "bookClose", -6.0)

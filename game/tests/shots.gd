@@ -35,6 +35,11 @@ func cam(yaw_deg: float, pitch_deg: float, dist: float) -> void:
 	r.snap()
 
 ## Teleport the party (streams vegetation/navmesh/spawners around the new spot).
+## Camera behind the hero, looking towards a world point.
+func camat(target: Vector3, pitch_deg: float, dist: float) -> void:
+	var d := world.player.global_position - target
+	cam(rad_to_deg(atan2(d.x, d.z)), pitch_deg, dist)
+
 func go(at: Vector3, yaw: float = PI) -> void:
 	var p := world.player
 	p.stop()
@@ -387,6 +392,162 @@ func run(m, d: String) -> void:
 		await frames(8)
 		await shot("25_everglow_night")
 		world.player.toggle_light("everglow")
+	# ---- v0.5: landmarks, interiors, secrets, raids, wandering threats, the party window
+	var lm: Landmarks = world.landmarks
+	if want("30_castle") and lm.sites.has("keep"):
+		Game.time_of_day = 16.5
+		world._update_daylight(0.0, true)
+		var st: Dictionary = lm.sites["keep"]
+		var od := Basis(Vector3.UP, float(st["yaw"])) * Vector3(0, 0, 1)
+		var at: Vector3 = st["stand"] + od * 30.0
+		await go(at, float(st["yaw"]) + PI)
+		clear_hostiles(60.0)
+		camat(st["poi"]["pos"], -22, 30)
+		await secs(2.0)
+		await frames(10)
+		await shot("30_castle")
+	if want("31_cemetery") and lm.sites.has("catacombs"):
+		Game.time_of_day = 18.9
+		world._update_daylight(0.0, true)
+		var st2: Dictionary = lm.sites["catacombs"]
+		var od2 := Basis(Vector3.UP, float(st2["yaw"])) * Vector3(0, 0, 1)
+		await go(st2["stand"] + od2 * 14.0, float(st2["yaw"]) + PI)
+		clear_hostiles(60.0)
+		camat(st2["stand"], -30, 22)
+		await secs(2.0)
+		await frames(10)
+		await shot("31_cemetery")
+	if want("32_catacombs") or want("33_secret_room"):
+		lm.enter("catacombs", false)
+		await secs(1.0)
+		world.spawners.tick()
+		await go(lm.cell_pos("catacombs", 1.0, 6.2), 0.0)
+		freeze_ai(true)
+		cam(200, -52, 17)
+		await secs(2.0)
+		await frames(10)
+		if want("32_catacombs"):
+			await shot("32_catacombs")
+		freeze_ai(false)
+		clear_hostiles(200.0)
+		lm.secret_walls["catacombs"].open()
+		await secs(1.8)
+		await go(lm.cell_pos("catacombs", 7.0, 9.2), 0.0)
+		cam(180, -50, 13)
+		await secs(1.5)
+		await frames(10)
+		if want("33_secret_room"):
+			await shot("33_secret_room")
+		lm.leave(false)
+		await secs(0.5)
+	if want("34_cave_captive"):
+		lm.enter("cave", false)
+		await secs(1.0)
+		world.spawners.tick()
+		await go(lm.cell_pos("cave", 6.0, 6.0), PI * 0.5)
+		freeze_ai(true)
+		cam(250, -45, 14)
+		await secs(2.0)
+		await frames(10)
+		await shot("34_cave_captive")
+		freeze_ai(false)
+		lm.leave(false)
+		await secs(0.5)
+	if want("39_keep_throne"):
+		lm.enter("keep", false)
+		await secs(1.0)
+		world.spawners.tick()
+		await go(lm.cell_pos("keep", 1.0, 9.0), 0.0)
+		freeze_ai(true)
+		cam(190, -40, 16)
+		await secs(2.0)
+		await frames(10)
+		await shot("39_keep_throne")
+		freeze_ai(false)
+		clear_hostiles(300.0)
+		lm.leave(false)
+		await secs(0.5)
+	if want("35_party_window"):
+		for it in [["greataxe", 2], ["crossbow", 1], ["mail", 1], ["helm", 1], ["potion_health", 0]]:
+			Game.add_item(Game.make_item(it[0], it[1], 3 if it[0] == "potion_health" else 1))
+		var bryn: Actor = world.companions[0]
+		for base in ["greataxe", "crossbow", "mail", "helm"]:
+			for i in Game.INV_SIZE:
+				if Game.inventory[i] != null and Game.inventory[i]["base"] == base:
+					Party.equip(bryn, i)
+					break
+		for i in Game.INV_SIZE:
+			if Game.inventory[i] != null and Game.inventory[i]["base"] == "potion_health":
+				Party.give(bryn, i)
+				break
+		Game.time_of_day = 11.0
+		world._update_daylight(0.0, true)
+		await go(Layout.VILLAGE + Vector3(4, 0, 12), PI)
+		cam(30, -35, 12)
+		main.ui.party_sel = 0
+		main.ui.open_window("party")
+		await secs(1.0)
+		await frames(6)
+		await shot("35_party_window")
+		main.ui.close_window("party")
+	if want("36_raid"):
+		Game.time_of_day = 17.5
+		world._update_daylight(0.0, true)
+		var r: Dictionary = world.encounters.start_raid("orcs")
+		var gate: Vector3 = Layout.VILLAGE + Vector3(Layout.GATES[0][1].x, 0, Layout.GATES[0][1].y) * 0.75
+		await go(gate, 0.0)
+		var kr := 0
+		for a in r["actors"]:
+			(a as Actor).place_at(world.ground_point(gate + Vector3(-6 + kr * 2.5, 0, -9 - (kr % 2) * 2.0)))
+			(a as Actor).face_yaw = 0.0
+			kr += 1
+		freeze_ai(true)
+		cam(160, -32, 16)
+		await secs(2.0)
+		await frames(10)
+		await shot("36_raid")
+		freeze_ai(false)
+		for a in r["actors"]:
+			if is_instance_valid(a):
+				(a as Actor).queue_free()
+		world.encounters.raid = {}
+	if want("37_dragon") or want("38_giant"):
+		Game.time_of_day = 12.0
+		world._update_daylight(0.0, true)
+		var ws := Vector3.INF
+		for rd in Layout.roads:
+			for pt in (rd["pts"] as PackedVector2Array):
+				var q := Vector3(pt.x, 0, pt.y)
+				if Layout.v2(q).distance_to(Layout.v2(Layout.VILLAGE)) > 150 and Layout.biome_at(q.x, q.z) == 0:
+					ws = q
+					break
+			if ws != Vector3.INF:
+				break
+		if ws == Vector3.INF:
+			ws = Layout.VILLAGE + Vector3(150, 0, 0)
+		await go(ws, 0.0)
+		clear_hostiles(80.0)
+		if want("37_dragon"):
+			var ed: Dictionary = world.encounters.spawn("dragon", world.ground_point(ws + Vector3(0, 0, 13)))
+			freeze_ai(true)
+			cam(200, -20, 17)
+			await secs(2.0)
+			await frames(10)
+			await shot("37_dragon")
+			for a in ed.get("actors", []):
+				(a as Node).queue_free()
+			freeze_ai(false)
+		if want("38_giant"):
+			var e2: Dictionary = world.encounters.spawn("giant", world.ground_point(ws + Vector3(-3, 0, 12)))
+			var e3: Dictionary = world.encounters.spawn("ogres", world.ground_point(ws + Vector3(6, 0, 10)))
+			freeze_ai(true)
+			cam(200, -24, 18)
+			await secs(2.0)
+			await frames(10)
+			await shot("38_giant")
+			for a in e2.get("actors", []) + e3.get("actors", []):
+				(a as Node).queue_free()
+			freeze_ai(false)
 	# ---- crypt: stairs down + back up
 	Game.time_of_day = 12.0
 	world._update_daylight(0.0, true)
