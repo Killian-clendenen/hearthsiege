@@ -2,10 +2,18 @@
 
 *Defend the vale. Build a home.*
 
-**Version 0.3.0**
+**Version 0.3.1**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.3.1 (bug fixes)
+
+- **Loot is always reachable:** drops land on the nearest walkable ground (never on top of rocks, the bear-cave hill or walls), you can pick loot up from further away (3 m), and if the hero can't get any closer to something they reach a little further instead of getting stuck.
+- **No more climbing dens:** the bear-cave hill has a steep collider and creatures can't step or hop up onto rocks and den geometry.
+- **Readable quest board:** its own fixed-size window with one card per bounty (title, task, reward, progress) and a Take button.
+- **Map labels don't overlap:** place names are laid out so they never cover each other.
+- **Big night fights are clearer:** when several enemies close in after dark, a "battle light" lifts the ambient light, widens the hero's glow and thins the night fog.
 
 ## What's new in 0.3.0
 
