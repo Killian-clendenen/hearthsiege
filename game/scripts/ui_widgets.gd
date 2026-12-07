@@ -210,8 +210,10 @@ static func place_labels(ents: Array, bounds: Rect2) -> Array:
 		var anchor: Vector2 = ents[i][1]
 		var sz: Vector2 = ents[i][2]
 		sz.y = float(ents[i][3]) * 1.1
-		var slots := [Vector2(-sz.x * 0.5, 2), Vector2(-sz.x * 0.5, -sz.y - 16), Vector2(12, -sz.y * 0.5),
-			Vector2(-sz.x - 12, -sz.y * 0.5), Vector2(-sz.x * 0.5, sz.y + 4), Vector2(-sz.x * 0.5, -2 * sz.y - 18)]
+		var slots := []
+		for dy in [2.0, -sz.y - 16.0, sz.y + 6.0, -2.0 * sz.y - 20.0, 2.0 * sz.y + 10.0, -3.0 * sz.y - 24.0]:
+			for dx in [0.0, sz.x * 0.6, -sz.x * 0.6]:
+				slots.append(Vector2(-sz.x * 0.5 + dx, dy))
 		for o in slots:
 			var r := Rect2(anchor + o, sz)
 			if not bounds.encloses(r):
