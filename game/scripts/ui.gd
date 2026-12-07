@@ -1612,7 +1612,7 @@ Left-click ground: move (hold to keep walking)   ·   W A S D: move
 Left-click enemy: attack   ·   Left-click NPC / loot / chest / door: interact
 Right-click: cast the selected spell (Fireball or Heal) at the cursor
 1-4: Power Strike, Volley, Fireball, Healing Light   ·   5-6: health / mana potion
-Space: jump (works while walking or clicking)   ·   F: interact with the nearest thing   ·   Alt: show all loot names
+Space: jump   ·   F: interact with the nearest thing   ·   Alt: show all loot names   ·   L: light / put away a torch, lantern or Everglow Orb
 [b][color=#f0c870]Camera[/color][/b]
 Q / E or middle-mouse drag: orbit   ·   Mouse wheel: zoom
 [b][color=#f0c870]Party[/color][/b]
@@ -1620,10 +1620,13 @@ G: cycle formation (Wedge / Line / Column)   ·   T: cycle stance (Aggressive / 
 [b][color=#f0c870]Windows[/color][/b]
 I or Tab: inventory   ·   K: character & skills   ·   J: quest log   ·   M: map   ·   Esc: pause
 F5: quick save   ·   F9: quick load
-[b][color=#f0c870]Building (on your plot)[/color][/b]
+[b][color=#f0c870]Building (your plot, its yard, and homesites)[/color][/b]
 B: build mode   ·   Left-click: place   ·   Right-click / X: remove (full refund)
 R: rotate   ·   PgUp / PgDn: build on upper / ground floor   ·   1-8: pick from the current tab
-Click a tree to chop wood and a big rock to mine stone (Woodcutting / Mining level up with use).
+Outdoor pieces (smelter, forge, campfire, torch post...) go anywhere within 24 m of a home. With an Iron Shovel, stake a Homesite
+(Outdoors tab) out in the wilds: it clears trees and rocks and levels a 20 x 20 m plot for a new home.
+Click a tree to chop wood and a big rock to mine stone. Ore veins hold copper, tin, coal, iron, silver and gems -
+iron needs a bronze pickaxe, silver and gems an iron one. Smelt ore at a Smelter, then forge gear and tools at the Forge.
 [b][color=#f0c870]Living off the land[/color][/b]
 Hunt deer, stags and birds for meat, leather, bone and feathers. Pick herbs, berries, mushrooms, vegetables and apples.
 Click your hearth or a campfire to cook meals with timed buffs. Brew potions on the bench's Alchemy tab. Plant a Garden Bed (Outdoors tab).
