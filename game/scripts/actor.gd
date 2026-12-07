@@ -127,6 +127,9 @@ var cur_anim := ""
 # ------------------------------------------------------------------ setup
 func setup_model(path: String, scale_: float, hide_meshes: Array = []) -> void:
 	model_path = path
+	if path.begins_with("human:"):
+		# KayKit chibis were placed at 0.8; the v0.6 humans are real-size at 1.0
+		scale_ = scale_ / 0.8 * Humans.scale_of(path.substr(6))
 	model_scale = scale_
 	model = Assets.inst(path)
 	model.scale = Vector3.ONE * scale_
@@ -165,38 +168,39 @@ func _find_anim(cands: Array) -> String:
 
 func _resolve_anims() -> void:
 	var table := {
+		# (v0.6: the trailing names are the Universal Animation Library's, used by the human models)
 		"idle": ["Idle", "Unarmed_Idle", "Idle_Loop", "Flying_Idle"],
-		"combat_idle": ["2H_Melee_Idle", "Idle_Combat", "Idle"],
+		"combat_idle": ["2H_Melee_Idle", "Idle_Combat", "Sword_Idle", "Idle", "Idle_Loop"],
 		"walk": ["Walking_A", "Walk", "Walking_D_Skeletons", "Walk_Loop", "Flying_Idle"],
-		"run": ["Running_A", "Gallop", "Run", "Running_B", "Walk", "Fast_Flying"],
-		"attack1": ["1H_Melee_Attack_Chop", "Attack", "Weapon", "Punch", "Bite_Front", "Headbutt"],
-		"attack2": ["1H_Melee_Attack_Slice_Diagonal", "Attack", "Weapon", "Punch"],
-		"attack3": ["1H_Melee_Attack_Slice_Horizontal", "Attack", "Weapon"],
-		"attack2h": ["2H_Melee_Attack_Chop", "Attack", "Weapon"],
-		"attack2h_b": ["2H_Melee_Attack_Slice", "Attack", "Weapon"],
-		"spin": ["2H_Melee_Attack_Spin", "Attack", "Weapon"],
-		"stab": ["1H_Melee_Attack_Stab", "Attack"],
-		"shoot": ["1H_Ranged_Shoot", "Attack"],
-		"shoot2h": ["2H_Ranged_Shoot", "1H_Ranged_Shoot", "Attack"],
-		"cast": ["Spellcast_Shoot", "Attack", "Headbutt"],
-		"cast_raise": ["Spellcast_Raise", "Spellcast_Shoot", "Attack"],
-		"summon": ["Spellcast_Summon", "Spellcast_Long", "Spellcast_Raise"],
-		"hit": ["Hit_A", "HitRecieve", "HitReact", "Idle_HitReact_Left"],
-		"hit2": ["Hit_B", "HitRecieve", "HitReact", "Idle_HitReact_Right"],
-		"death": ["Death_A", "Death"],
-		"death2": ["Death_B", "Death_C_Skeletons", "Death"],
+		"run": ["Running_A", "Gallop", "Run", "Running_B", "Jog_Fwd", "Walk", "Fast_Flying"],
+		"attack1": ["1H_Melee_Attack_Chop", "Attack", "Weapon", "Punch", "Bite_Front", "Headbutt", "Sword_Attack"],
+		"attack2": ["1H_Melee_Attack_Slice_Diagonal", "Attack", "Weapon", "Punch", "Sword_Attack"],
+		"attack3": ["1H_Melee_Attack_Slice_Horizontal", "Attack", "Weapon", "Punch_Cross", "Sword_Attack"],
+		"attack2h": ["2H_Melee_Attack_Chop", "Attack", "Weapon", "Sword_Attack"],
+		"attack2h_b": ["2H_Melee_Attack_Slice", "Attack", "Weapon", "Sword_Attack"],
+		"spin": ["2H_Melee_Attack_Spin", "Attack", "Weapon", "Sword_Attack"],
+		"stab": ["1H_Melee_Attack_Stab", "Attack", "Punch_Jab", "Sword_Attack"],
+		"shoot": ["1H_Ranged_Shoot", "Attack", "Pistol_Shoot"],
+		"shoot2h": ["2H_Ranged_Shoot", "1H_Ranged_Shoot", "Attack", "Pistol_Shoot"],
+		"cast": ["Spellcast_Shoot", "Attack", "Headbutt", "Spell_Simple_Shoot"],
+		"cast_raise": ["Spellcast_Raise", "Spellcast_Shoot", "Attack", "Spell_Simple_Shoot"],
+		"summon": ["Spellcast_Summon", "Spellcast_Long", "Spellcast_Raise", "Spell_Simple_Shoot"],
+		"hit": ["Hit_A", "HitRecieve", "HitReact", "Idle_HitReact_Left", "Hit_Chest"],
+		"hit2": ["Hit_B", "HitRecieve", "HitReact", "Idle_HitReact_Right", "Hit_Head"],
+		"death": ["Death_A", "Death", "Death01"],
+		"death2": ["Death_B", "Death_C_Skeletons", "Death", "Death01"],
 		"interact": ["Interact", "PickUp"],
-		"pickup": ["PickUp", "Interact"],
+		"pickup": ["PickUp", "Interact", "PickUp_Table"],
 		"use": ["Use_Item", "Interact"],
-		"cheer": ["Cheer"],
+		"cheer": ["Cheer", "Dance"],
 		"taunt": ["Taunt_Longer", "Taunt", "Cheer"],
 		"awaken": ["Skeletons_Awaken_Floor", "Spawn_Ground_Skeletons", "Spawn_Ground"],
 		"dormant": ["Skeletons_Inactive_Floor_Pose", "Lie_Pose"],
 		"spawn": ["Spawn_Ground_Skeletons", "Spawn_Ground"],
-		"sit": ["Sit_Chair_Idle", "Sit_Floor_Idle"],
-		"talk": ["Idle_B", "Cheer", "Idle"],
+		"sit": ["Sit_Chair_Idle", "Sit_Floor_Idle", "Sitting_Idle"],
+		"talk": ["Idle_B", "Cheer", "Idle_Talking", "Idle"],
 		"lie": ["Lie_Idle", "Lie_Pose"],
-		"block": ["Blocking", "Block"],
+		"block": ["Blocking", "Block", "Sword_Idle"],
 		"eat": ["Eating"],
 		"jump": ["Jump_Full_Short", "Jump_Start", "Jump", "Gallop_Jump", "Jump_Idle"],
 		"fly": ["Jump", "Walk"],
@@ -308,18 +312,33 @@ func _ready() -> void:
 			anim.seek(randf() * 1.5, true)
 
 # ------------------------------------------------------------------ equipment visuals
+const HAND_ALIAS := {"handslot.r": "hand_r", "handslot.l": "hand_l"}
+
 func attach(bone: String, path: String, prev: BoneAttachment3D) -> BoneAttachment3D:
 	if prev != null:
 		prev.queue_free()
 	if path == "" or skel == null:
 		return null
+	var grip := Transform3D.IDENTITY
 	if skel.find_bone(bone) == -1:
-		return null
+		# v0.6 humans (UE-style rig) have no KayKit hand slots: hold props in the hands instead
+		var alt: String = HAND_ALIAS.get(bone, "")
+		if alt == "" or skel.find_bone(alt) == -1:
+			return null
+		bone = alt
+		grip = Humans.grip(alt == "hand_r")
 	var ba := BoneAttachment3D.new()
 	ba.bone_name = bone
 	skel.add_child(ba)
 	var m := Assets.inst(path)
-	ba.add_child(m)
+	if grip != Transform3D.IDENTITY:
+		var g := Node3D.new()
+		g.name = "Grip"
+		g.transform = grip
+		ba.add_child(g)
+		g.add_child(m)
+	else:
+		ba.add_child(m)
 	return ba
 
 func set_weapon_model(path: String) -> void:

@@ -100,21 +100,21 @@ func spawn(kind: String, at := Vector3.INF) -> Dictionary:
 	var grp := "enc_%d" % Engine.get_process_frames()
 	match kind:
 		"merchant":
-			var n := _npc("Wandering Pedlar", "res://assets/chars/Rogue.glb", c, "peddler")
+			var n := _npc("Wandering Pedlar", "human:peddler", c, "peddler")
 			e["npcs"].append(n)
 			var mule := Assets.model("hex", "sack")
 			mule.position = Vector3(0.9, 0.0, -0.4)
 			n.add_child(mule)
 		"healer":
-			e["npcs"].append(_npc("Sister Iona", "res://assets/chars/Mage.glb", c, "healer"))
+			e["npcs"].append(_npc("Sister Iona", "human:healer", c, "healer"))
 		"lost_child":
-			var ch := _npc("Lost Child", "res://assets/chars/Rogue.glb", c, "lost_child")
-			ch.scale = Vector3.ONE * 0.62
+			var ch := _npc("Lost Child", "human:child", c, "lost_child")
+			ch.scale = Vector3.ONE * 0.85
 			ch.height = 1.3
 			e["npcs"].append(ch)
 		"pilgrim":
 			for i in 2:
-				var pn := _npc(["Pilgrim Ansel", "Pilgrim Brida"][i], "res://assets/chars/Rogue_Hooded.glb", c + Vector3(i * 1.6, 0, 0), "pilgrim")
+				var pn := _npc(["Pilgrim Ansel", "Pilgrim Brida"][i], "human:pilgrim", c + Vector3(i * 1.6, 0, 0), "pilgrim")
 				pn.leash = 6.0
 				pn.ai_enabled = true
 				e["npcs"].append(pn)

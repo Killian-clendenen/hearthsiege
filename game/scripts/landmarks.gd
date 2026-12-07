@@ -540,7 +540,7 @@ func ensure_built(iid: String) -> Node3D:
 		l.reparent(root)
 	if plan.has("captive") and not Game.flags.get("pell_freed", false):
 		var cp: Array = plan["captive"]
-		var a := world._npc("Tamsin", "res://assets/chars/Rogue.glb", cell_pos(iid, cp[0] - 0.5, cp[1] - 0.5) - Vector3(world.ox, 0, world.oz), PI, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"], 0.0)
+		var a := world._npc("Tamsin", "human:tamsin", cell_pos(iid, cp[0] - 0.5, cp[1] - 0.5) - Vector3(world.ox, 0, world.oz), PI, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"], 0.0)
 		a.set_meta("talk", "captive")
 		a.play("sit", 0.0, 1.0, true)
 		a.reparent(root)

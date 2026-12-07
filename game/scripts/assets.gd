@@ -12,6 +12,8 @@ static func scene(path: String) -> PackedScene:
 	return _scenes[path]
 
 static func inst(path: String) -> Node3D:
+	if path.begins_with("human:"):
+		return Humans.build(path.substr(6))
 	return scene(path).instantiate()
 
 static func model(dir: String, name: String) -> Node3D:

@@ -17,6 +17,10 @@ const ABILITIES := {
 var power_ready := false
 var regen_acc := 0.0
 
+const HOOD := "Male_Ranger_Head_Hood"
+const PAULDRON := "Male_Ranger_Acc_Pauldron"
+const BRACER := "Male_Ranger_Arms_Bracer"
+
 func _init() -> void:
 	kind = "player"
 	team = Team.PARTY
@@ -27,7 +31,7 @@ func _init() -> void:
 	run_speed = 6.4
 
 func setup() -> void:
-	setup_model("res://assets/chars/Knight.glb", 0.8, ["1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "1H_Sword", "2H_Sword"])
+	setup_model("human:hero", 0.8)
 	refresh_stats(true)
 	refresh_gear()
 	Game.equipment_changed.connect(refresh_gear)
@@ -58,16 +62,18 @@ func refresh_gear() -> void:
 	else:
 		set_offhand_model("")
 	var h = Game.equipment["helmet"]
-	set_mesh_visible("Knight_Helmet", h != null)
+	# v0.6 human hero: a helmet shows as the hood, body armour as the pauldron and bracers
+	set_mesh_visible(HOOD, h != null)
 	var a = Game.equipment["armor"]
-	set_mesh_visible("Knight_Cape", a != null and Game.base_of(a).get("visual", "") == "cape")
+	set_mesh_visible(PAULDRON, a != null)
+	set_mesh_visible(BRACER, a != null)
 	# v0.4: bronze / iron / steel gear shows its metal
 	if model:
-		Assets.untint(model, ["Knight_Helmet", "Knight_Body"])
+		Assets.untint(model, [HOOD, PAULDRON, BRACER])
 		if h != null and Game.base_of(h).has("tint"):
-			Assets.tint(model, Game.base_of(h)["tint"], ["Knight_Helmet"])
+			Assets.tint(model, Game.base_of(h)["tint"], [HOOD])
 		if a != null and Game.base_of(a).has("tint"):
-			Assets.tint(model, Game.base_of(a)["tint"], ["Knight_Body"])
+			Assets.tint(model, Game.base_of(a)["tint"], [PAULDRON, BRACER])
 	if w != null and attach_r and Game.base_of(w).has("tint"):
 		Assets.tint(attach_r, Game.base_of(w)["tint"])
 	if s != null and attach_l and Game.base_of(s).has("tint"):

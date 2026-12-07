@@ -634,10 +634,10 @@ func _build_village_prefab() -> void:
 	for s in lamp_spots:
 		_lamp_post(s.x, s.y)
 	# NPCs
-	npcs["elder"] = _npc("Elder Maren", "res://assets/chars/Rogue_Hooded.glb", Vector3(-20, 0, -7.2), PI, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"], 0.0)
-	npcs["tobin"] = _npc("Tobin the Trader", "res://assets/chars/Rogue.glb", Vector3(12, 0, -6.2), PI, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"], 0.0)
-	npcs["guard"] = _npc("Guard Aldric", "res://assets/chars/Knight.glb", Vector3(4.5, 0, -30), PI * 0.9, ["1H_Sword_Offhand", "Badge_Shield", "Round_Shield", "Spike_Shield", "2H_Sword"], 0.0)
-	npcs["villager"] = _npc("Villager Pell", "res://assets/chars/Barbarian.glb", Vector3(-4, 0, 6), 0.4, ["1H_Axe_Offhand", "Barbarian_Round_Shield", "1H_Axe", "2H_Axe", "Barbarian_Hat"], 5.0)
+	npcs["elder"] = _npc("Elder Maren", "human:elder", Vector3(-20, 0, -7.2), PI, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"], 0.0)
+	npcs["tobin"] = _npc("Tobin the Trader", "human:trader", Vector3(12, 0, -6.2), PI, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"], 0.0)
+	npcs["guard"] = _npc("Guard Aldric", "human:guard", Vector3(4.5, 0, -30), PI * 0.9, ["1H_Sword_Offhand", "Badge_Shield", "Round_Shield", "Spike_Shield", "2H_Sword"], 0.0)
+	npcs["villager"] = _npc("Villager Pell", "human:villager", Vector3(-4, 0, 6), 0.4, ["1H_Axe_Offhand", "Barbarian_Round_Shield", "1H_Axe", "2H_Axe", "Barbarian_Hat"], 5.0)
 	npcs["elder"].set_meta("talk", "elder")
 	npcs["tobin"].set_meta("talk", "tobin")
 	npcs["guard"].set_meta("talk", "guard")
@@ -648,17 +648,17 @@ func _build_village_prefab() -> void:
 	quest_board.position.y = ground_height(quest_board.position)
 	quest_board.rotation.y = atan2(-6.5, -6.0)   # face the well
 	add_child(quest_board)
-	npcs["hunter"] = _npc("Hunter Wren", "res://assets/chars/Rogue.glb", Vector3(-6, 0, -12), 0.3, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Throwable"], 0.0)
+	npcs["hunter"] = _npc("Hunter Wren", "human:hunter", Vector3(-6, 0, -12), 0.3, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Throwable"], 0.0)
 	npcs["hunter"].set_meta("talk", "hunter")
 	# v0.5: more villagers
 	var hide_r := ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"]
 	var more := [
-		["marta", "Marta", "res://assets/chars/Rogue.glb", Vector3(-12, 0, 2.5), 0.6, 0.0, true],
-		["hessa", "Old Hessa", "res://assets/chars/Rogue_Hooded.glb", Vector3(9, 0, 11), -2.4, 0.0, true],
-		["hale", "Captain Hale", "res://assets/chars/Knight.glb", Vector3(-1.5, 0, -27), PI * 1.1, 0.0, true],
-		["oswin", "Farmer Oswin", "res://assets/chars/Barbarian.glb", Vector3(19, 0, 24), 0.0, 4.0, false],
-		["aldo", "Brother Aldo", "res://assets/chars/Mage.glb", Vector3(-14, 0, -3), 1.2, 3.0, false],
-		["pip", "Pip", "res://assets/chars/Rogue.glb", Vector3(3, 0, 11), 2.0, 7.0, false],
+		["marta", "Marta", "human:marta", Vector3(-12, 0, 2.5), 0.6, 0.0, true],
+		["hessa", "Old Hessa", "human:hessa", Vector3(9, 0, 11), -2.4, 0.0, true],
+		["hale", "Captain Hale", "human:captain", Vector3(-1.5, 0, -27), PI * 1.1, 0.0, true],
+		["oswin", "Farmer Oswin", "human:farmer", Vector3(19, 0, 24), 0.0, 4.0, false],
+		["aldo", "Brother Aldo", "human:monk", Vector3(-14, 0, -3), 1.2, 3.0, false],
+		["pip", "Pip", "human:child", Vector3(3, 0, 11), 2.0, 7.0, false],
 	]
 	for m in more:
 		var hide: Array = hide_r
@@ -739,7 +739,7 @@ func _npc(name_: String, path: String, pos: Vector3, yaw: float, hide: Array, wa
 
 ## Tamsin, back home beside her mother after the rescue.
 func spawn_freed_captive() -> void:
-	var t := _npc("Tamsin", "res://assets/chars/Rogue.glb", Layout.VILLAGE + Vector3(-10.5, 0, 4.0) - Vector3(ox, 0, oz), 0.8, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"], 2.0)
+	var t := _npc("Tamsin", "human:tamsin", Layout.VILLAGE + Vector3(-10.5, 0, 4.0) - Vector3(ox, 0, oz), 0.8, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"], 2.0)
 	t.set_meta("talk", "tamsin")
 	npcs["tamsin"] = t
 
@@ -904,7 +904,7 @@ func _spawn_party() -> void:
 	bryn.kind = "companion"
 	bryn.team = Actor.Team.PARTY
 	bryn.display_name = "Bryn"
-	bryn.setup_model("res://assets/chars/Barbarian.glb", 0.8, ["1H_Axe_Offhand", "Barbarian_Round_Shield", "1H_Axe", "2H_Axe", "Mug"])
+	bryn.setup_model("human:bryn", 0.8, ["1H_Axe_Offhand", "Barbarian_Round_Shield", "1H_Axe", "2H_Axe", "Mug"])
 	bryn.set_weapon_model(Assets.model_path("weapons", "axe_1handed"))
 	bryn.set_offhand_model(Assets.model_path("weapons", "shield_round_color"))
 	bryn.max_hp = 170; bryn.hp = 170; bryn.armor = 9; bryn.dmg_min = 7; bryn.dmg_max = 12; bryn.attack_interval = 1.3
@@ -913,7 +913,7 @@ func _spawn_party() -> void:
 	elara.kind = "companion"
 	elara.team = Actor.Team.PARTY
 	elara.display_name = "Elara"
-	elara.setup_model("res://assets/chars/Mage.glb", 0.8, ["Spellbook", "Spellbook_open", "1H_Wand", "2H_Staff"])
+	elara.setup_model("human:elara", 0.8, ["Spellbook", "Spellbook_open", "1H_Wand", "2H_Staff"])
 	elara.set_weapon_model(Assets.model_path("weapons", "staff"))
 	elara.max_hp = 100; elara.hp = 100; elara.armor = 3; elara.dmg_min = 6; elara.dmg_max = 10; elara.attack_interval = 1.5
 	elara.attack_kind = "magic"; elara.projectile = "spark"; elara.attack_range = 13.0

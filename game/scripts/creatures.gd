@@ -114,7 +114,7 @@ static func configure(a: Actor, type: String) -> void:
 			a.display_name = "Pale Hermit"
 			a.kind = "npc"
 			a.team = Actor.Team.NEUTRAL
-			a.setup_model("res://assets/chars/Rogue_Hooded.glb", 0.78, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"])
+			a.setup_model("human:hermit", 0.78, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"])
 			a.height = 2.0
 			a.max_hp = 230
 			a.leash = 8.0
@@ -213,11 +213,12 @@ static func configure(a: Actor, type: String) -> void:
 		"bandit", "bandit_archer":
 			a.display_name = "Bandit" if type == "bandit" else "Bandit Archer"
 			if type == "bandit":
-				a.setup_model("res://assets/chars/Rogue_Hooded.glb", 0.8, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Throwable"])
+				a.setup_model("human:bandit", 0.8)
 				a.set_weapon_model(Assets.model_path("weapons", "dagger"))
 				a.max_hp = 80; a.dmg_min = 8; a.dmg_max = 13; a.attack_range = 1.7; a.attack_interval = 1.1
 			else:
-				a.setup_model("res://assets/chars/Rogue.glb", 0.8, ["Knife_Offhand", "Knife", "2H_Crossbow", "Throwable"])
+				a.setup_model("human:bandit_archer", 0.8)
+				a.set_weapon_model(Assets.model_path("weapons", "crossbow_1handed"))
 				a.max_hp = 60; a.dmg_min = 7; a.dmg_max = 11
 				a.attack_kind = "ranged"; a.projectile = "bolt"; a.attack_range = 14.0; a.attack_interval = 2.0
 			a.armor = 3; a.walk_speed = 2.4; a.run_speed = 5.8; a.level = 3; a.xp_value = 36; a.aggro_range = 15.0
@@ -225,7 +226,7 @@ static func configure(a: Actor, type: String) -> void:
 			_tint(a, Color(0.7, 0.6, 0.55))
 		"bandit_lord":
 			a.display_name = "Varn the Bandit Lord"
-			a.setup_model("res://assets/chars/Knight.glb", 1.0, ["1H_Sword_Offhand", "Badge_Shield", "Round_Shield", "Spike_Shield", "1H_Sword"])
+			a.setup_model("human:bandit_lord", 0.8)
 			a.set_weapon_model(Assets.model_path("weapons", "sword_2handed"))
 			a.height = 2.5
 			a.max_hp = 700; a.armor = 10; a.dmg_min = 16; a.dmg_max = 25; a.walk_speed = 2.4; a.run_speed = 5.2
@@ -234,7 +235,7 @@ static func configure(a: Actor, type: String) -> void:
 			_tint(a, Color(0.55, 0.45, 0.45))
 		"cultist", "cult_leader":
 			a.display_name = "Ashen Cultist" if type == "cultist" else "Morvane the Ashen"
-			a.setup_model("res://assets/chars/Mage.glb", 0.8 if type == "cultist" else 0.95, ["Spellbook", "Spellbook_open", "2H_Staff"])
+			a.setup_model("human:" + type, 0.8 if type == "cultist" else 0.88)
 			a.set_weapon_model(Assets.model_path("weapons", "staff"))
 			a.max_hp = 66; a.armor = 2; a.dmg_min = 9; a.dmg_max = 14; a.walk_speed = 2.0; a.run_speed = 4.6
 			a.attack_kind = "magic"; a.projectile = "dark_spark"; a.attack_range = 13.0; a.attack_interval = 2.2
@@ -254,7 +255,7 @@ static func configure(a: Actor, type: String) -> void:
 			_tint(a, Color(0.9, 0.75, 0.6))
 		"giant":
 			a.display_name = "Hill Giant"
-			a.setup_model("res://assets/chars/Barbarian.glb", 2.3, ["1H_Axe_Offhand", "Barbarian_Round_Shield", "1H_Axe", "Mug"])
+			a.setup_model("human:giant", 2.1)
 			a.set_weapon_model(Assets.model_path("weapons", "axe_2handed"))
 			a.height = 5.2
 			a.radius = 1.4
