@@ -44,17 +44,17 @@ func setup(ore_: String, id: int, pos: Vector3, yaw: float) -> void:
 	var col: Color = ORES[ore]["col"]
 	var r := RandomNumberGenerator.new()
 	r.seed = id * 7919 + 13
-	for i in 7:
+	for i in 9:
 		var m := MeshInstance3D.new()
 		var b := BoxMesh.new()
-		b.size = Vector3(r.randf_range(0.18, 0.32), r.randf_range(0.35, 0.7), r.randf_range(0.18, 0.32))
+		b.size = Vector3(r.randf_range(0.28, 0.45), r.randf_range(0.6, 1.1), r.randf_range(0.28, 0.45))
 		m.mesh = b
 		var c := col
 		if ore == "gems":
 			c = [Color(0.9, 0.1, 0.2), Color(0.15, 0.3, 0.95), Color(0.1, 0.8, 0.35)][i % 3]
-		m.material_override = Assets.flat(c, 0.25 if ore != "coal" else 0.9, 0.0 if ore in ["coal", "iron_ore", "tin_ore"] else 0.6)
-		var a := i * TAU / 7.0 + r.randf() * 0.5
-		m.position = Vector3(cos(a) * r.randf_range(0.55, 1.0), r.randf_range(0.35, 1.0), sin(a) * r.randf_range(0.55, 1.0))
+		m.material_override = Assets.flat(c, 0.25 if ore != "coal" else 0.9, 0.15 if ore in ["coal", "iron_ore", "tin_ore"] else 0.8)
+		var a := i * TAU / 9.0 + r.randf() * 0.4
+		m.position = Vector3(cos(a) * r.randf_range(1.0, 1.45), r.randf_range(0.5, 1.5), sin(a) * r.randf_range(1.0, 1.45))
 		m.rotation = Vector3(r.randf_range(-0.6, 0.6), r.randf() * TAU, r.randf_range(-0.6, 0.6))
 		crystals.add_child(m)
 	position = pos
