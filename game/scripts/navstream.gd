@@ -16,8 +16,18 @@ var stopping := false     # set before the world is freed so no new bakes start
 var ready_tiles := 0
 var _box_cache := {}
 
+const IKEY := 10000         # interiors (x > 1000) bake as one region each: key (IKEY + n, 0)
+
 func tile_of(p: Vector3) -> Vector2i:
+	if p.x > 1000.0:
+		return Vector2i(IKEY + int(round((p.x - Landmarks.IX) / 420.0)), 0)
 	return Vector2i(int(floor(p.x / TILE)), int(floor(p.z / TILE)))
+
+## Ground rectangle a tile covers (an interior key covers its whole interior).
+func tile_rect(t: Vector2i) -> Rect2:
+	if t.x >= IKEY:
+		return Rect2(Landmarks.IX + (t.x - IKEY) * 420.0 - 60.0, -60.0, 180.0, 180.0)
+	return Rect2(t.x * TILE, t.y * TILE, TILE, TILE)
 
 func _ready() -> void:
 	var map := world.get_world_3d().navigation_map
@@ -34,8 +44,12 @@ func update(p: Vector3) -> void:
 		return
 	var c := tile_of(p)
 	var want := []
+	if c.x >= IKEY:
+		want.append(c)
 	for dx in range(-RADIUS, RADIUS + 1):
 		for dz in range(-RADIUS, RADIUS + 1):
+			if c.x >= IKEY:
+				break
 			want.append(Vector2i(c.x + dx, c.y + dz))
 	want.sort_custom(func(a, b): return (a - c).length_squared() < (b - c).length_squared())
 	for t in want:
@@ -54,7 +68,7 @@ func update(p: Vector3) -> void:
 ## Marks tiles overlapping a rectangle for rebaking (after building on the plot).
 func invalidate(r: Rect2) -> void:
 	for t in tiles:
-		var tr := Rect2(t.x * TILE - BORDER, t.y * TILE - BORDER, TILE + BORDER * 2, TILE + BORDER * 2)
+		var tr := tile_rect(t).grow(BORDER)
 		if tr.intersects(r):
 			tiles[t]["dirty"] = true
 
@@ -67,11 +81,24 @@ func _start_tile(t: Vector2i) -> void:
 	nm.agent_height = 2.0
 	nm.agent_max_climb = 0.5
 	nm.agent_max_slope = 46.0
-	nm.border_size = BORDER
-	nm.filter_baking_aabb = AABB(Vector3(t.x * TILE, -60, t.y * TILE), Vector3(TILE, 160, TILE))
+	# interiors: border 0 so tile seams through rooms stay walkable
+	var rr := tile_rect(t)
+	# an interior is baked whole, so it needs no border for seams
+	nm.border_size = 0.0 if t.x >= IKEY else BORDER
+	nm.filter_baking_aabb = AABB(Vector3(rr.position.x, -60, rr.position.y), Vector3(rr.size.x, 160, rr.size.y))
 	nr.navigation_mesh = nm
 	world.add_child(nr)
 	tiles[t] = {"region": nr, "baking": false, "dirty": true, "baked": false}
+	if t.x >= IKEY:
+		# an interior was usually built this very frame: let its bodies reach the physics space
+		tiles[t]["baking"] = true
+		busy += 1
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		busy -= 1
+		if not tiles.has(t) or tiles[t]["region"] != nr:
+			return
+		tiles[t]["baking"] = false
 	_bake(t)
 
 func _bake(t: Vector2i) -> void:
@@ -100,10 +127,11 @@ func _box(size: Vector3) -> Array:
 
 func build_source(t: Vector2i) -> NavigationMeshSourceGeometryData3D:
 	var src := NavigationMeshSourceGeometryData3D.new()
-	var x0 := t.x * TILE - BORDER - 2.0
-	var z0 := t.y * TILE - BORDER - 2.0
-	var x1 := (t.x + 1) * TILE + BORDER + 2.0
-	var z1 := (t.y + 1) * TILE + BORDER + 2.0
+	var rs := tile_rect(t)
+	var x0 := rs.position.x - BORDER - 2.0
+	var z0 := rs.position.y - BORDER - 2.0
+	var x1 := rs.end.x + BORDER + 2.0
+	var z1 := rs.end.y + BORDER + 2.0
 	var st := Layout.STEP
 	var i0 := clampi(int(floor((x0 - Layout.X_MIN) / st)), 0, Layout.N - 1)
 	var i1 := clampi(int(ceil((x1 - Layout.X_MIN) / st)), 0, Layout.N - 1)

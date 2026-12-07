@@ -1416,11 +1416,11 @@ func talk(npc: Actor) -> void:
 			ui.open_dialog(npc.display_name, "Fine day! If you're building, rocks give stone and any tree gives timber - and the more you chop and mine, the more you get. Twisted trees give hardwood; dark rocks sometimes hide gems. Steps outside a door help you up onto a floor, and Space jumps.", [["Good to know", func(): ui.close_dialog()]])
 		"marta", "hessa", "hale", "oswin", "aldo", "pip", "tamsin", "captive":
 			_talk_v05(npc, who)
+		"hunter":
+			ui.open_dialog(npc.display_name, "Deer graze in the meadows and bolt when you get close - a bow helps. Pigeons take off if you rush them. Meat goes on the fire (use your hearth or a campfire), and leather, bone and feathers make hunter's leathers, bone tools and bolts at a crafting bench. Herbs, berries and mushrooms grow all over - the moonpetal in Moonfell Hollow glows at night.", [["Thanks, Wren", func(): ui.close_dialog()]])
 		_:
 			if encounters:
 				encounters.talk(npc, who)
-		"hunter":
-			ui.open_dialog(npc.display_name, "Deer graze in the meadows and bolt when you get close - a bow helps. Pigeons take off if you rush them. Meat goes on the fire (use your hearth or a campfire), and leather, bone and feathers make hunter's leathers, bone tools and bolts at a crafting bench. Herbs, berries and mushrooms grow all over - the moonpetal in Moonfell Hollow glows at night.", [["Thanks, Wren", func(): ui.close_dialog()]])
 
 func _quest_line(npc: Actor, q: String, offer: String, active: String, done: String, accept: String, on_accept := Callable()) -> void:
 	var st := Game.quest_state(q)

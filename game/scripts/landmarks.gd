@@ -428,15 +428,12 @@ func ensure_built(iid: String) -> Node3D:
 			xf[f].append(Transform3D(Basis(Vector3.UP, (abs(hash(c * 3)) % 4) * PI * 0.5), o + Vector3(c.x * CELL + 2, 0.02, c.y * CELL + 2)))
 		for f in xf:
 			Assets.scatter(root, Assets.model_path("dungeon", f), xf[f], false)
-	for r in plan["rooms"]:
-		var sx: float = (r[2] - r[0]) * CELL
-		var sz: float = (r[3] - r[1]) * CELL
-		var ctr := o + Vector3(r[0] * CELL + sx * 0.5, -0.25, r[1] * CELL + sz * 0.5)
+	# one floor slab per 4 m cell: small pieces bake into navmesh tiles cleanly
+	var fm: Material = floor_mat if floor_mat else Assets.flat(Color(0.2, 0.2, 0.2))
+	for c in cells.keys():
+		var slab := _box(root, Vector3(CELL + 0.02, 0.5, CELL + 0.02), o + Vector3(c.x * CELL + 2, -0.27, c.y * CELL + 2), fm, true)
 		if style == "crypt":
-			_box(root, Vector3(sx, 0.5, sz), ctr + Vector3(0, -0.02, 0), Assets.flat(Color(0.2, 0.2, 0.2)), true).visible = false
-		else:
-			_box(root, Vector3(sx, 0.5, sz), ctr, floor_mat, true)
-	_box(root, Vector3(CELL, 0.5, CELL), cell_pos(iid, sc.x, sc.y) + Vector3(0, -0.25, 0), floor_mat if floor_mat else Assets.flat(Color(0.25, 0.24, 0.22)), true)
+			slab.visible = false
 	# walls on every open edge (the secret cell gets walls too, plus its sliding stone)
 	var dirs := [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
 	var crypt_walls := ["wall", "wall", "wall_cracked", "wall", "wall_pillar"]
@@ -446,14 +443,7 @@ func ensure_built(iid: String) -> Node3D:
 		for dv in dirs:
 			var nb: Vector2i = c + dv
 			if cells.has(nb):
-				if c == sc or nb == sc:
-					# the secret cell only connects back to its room, through the secret wall
-					var from := Vector2i(sec["from"][0], sec["from"][1])
-					var other: Vector2i = nb if c == sc else c
-					if other == sc + from:
-						continue
-				else:
-					continue
+				continue   # open between cells (the secret cell's room side is closed by the SecretWall)
 			var center := o + Vector3(c.x * CELL + 2, 0, c.y * CELL + 2)
 			var e := center + Vector3(dv.x, 0, dv.y) * 2.0
 			var lyaw := 0.0 if dv.y != 0 else PI * 0.5
@@ -532,6 +522,7 @@ func ensure_built(iid: String) -> Node3D:
 		sw.yaw = 0.0 if from.y != 0 else PI * 0.5
 		sw.inward = Vector3(from.x, 0, from.y)
 		sw.style = style
+		sw.build()
 		root.add_child(sw)
 		sw.global_position = edge
 		sw.setup(Game.flags.get("secret_" + iid, false))
@@ -760,7 +751,9 @@ class SecretWall extends StaticBody3D:
 	var is_open := false
 	var vis: Node3D
 	var cs: CollisionShape3D
-	func setup(already: bool) -> void:
+	## Shapes are made before the wall enters the tree, so the physics space (and so the
+	## navmesh bake that queries it) sees them the same frame the interior is built.
+	func build() -> void:
 		collision_layer = 1 | 8
 		collision_mask = 0
 		rotation.y = yaw
@@ -782,6 +775,7 @@ class SecretWall extends StaticBody3D:
 			mi.position.y = Landmarks.WALL_H * 0.5
 			vis.add_child(mi)
 		add_child(vis)
+	func setup(already: bool) -> void:
 		if already:
 			_set_open()
 		else:

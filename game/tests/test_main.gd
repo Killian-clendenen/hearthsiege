@@ -226,6 +226,10 @@ func run(m) -> void:
 	for l in get_tree().get_nodes_in_group("loot"):
 		if l is LootDrop and (l as LootDrop).item.get("base", "") == "bone" and l.global_position.distance_to(bear.global_position) < 4.0:
 			bones = true
+	if not bones:
+		for l in get_tree().get_nodes_in_group("loot"):
+			if l is LootDrop:
+				print("    loot ", (l as LootDrop).item.get("base", "gold"), " at ", l.global_position.distance_to(bear.global_position))
 	ok(bones, "bears drop bone (plus meat and leather)")
 	for l in get_tree().get_nodes_in_group("loot"):
 		l.queue_free()
@@ -975,9 +979,15 @@ func run(m) -> void:
 	ok(lm5.sites.size() >= 4, "landmark doors built (%d)" % lm5.sites.size())
 	var cast5 := Layout.poi("lm_castle")
 	var road_ok5 := false
-	if not cast5.is_empty():
-		road_ok5 = Layout.road_dist(cast5["pos"].x, cast5["pos"].z) < float(cast5["r"]) + 12.0
-	ok(road_ok5, "a road leads to the castle")
+	var rd5 := 99.0
+	if lm5.sites.has("keep"):
+		var ksite: Dictionary = lm5.sites["keep"]
+		var kdir := Basis(Vector3.UP, float(ksite["yaw"])) * Vector3(0, 0, 1)
+		for kk in range(30, 50, 2):
+			var kp: Vector3 = cast5["pos"] + kdir * float(kk)
+			rd5 = minf(rd5, Layout.road_dist(kp.x, kp.z))
+		road_ok5 = rd5 < 8.0
+	ok(road_ok5, "a road leads up to the castle gate (%.1f m)" % rd5)
 	# into the catacombs
 	ok(lm5.sites.has("catacombs"), "the cemetery has a way down into the catacombs")
 	Game.start_quest("locket")
@@ -1011,7 +1021,7 @@ func run(m) -> void:
 	await secs(0.5)
 	var path_after := NavigationServer3D.map_get_path(map5, world.player.global_position, secret_c, true)
 	var reach_after := path_after.size() > 0 and Vector2(path_after[-1].x - secret_c.x, path_after[-1].z - secret_c.z).length() < 2.0
-	ok(reach_after, "the secret room is reachable on foot afterwards")
+	ok(reach_after, "the secret room is reachable on foot afterwards (path end %s, target %s)" % [str(path_after[-1]) if path_after.size() > 0 else "none", str(secret_c)])
 	var locket5: LootDrop = null
 	for o5 in get_tree().get_nodes_in_group("loot"):
 		if o5 is LootDrop and (o5 as LootDrop).item.get("base", "") == "heirloom_locket":
@@ -1053,7 +1063,7 @@ func run(m) -> void:
 		if (o5 as Actor).enemy_type == "bandit_lord" and not (o5 as Actor).dead:
 			lord5 = o5
 	ok(lord5 != null, "Varn the Bandit Lord waits in the keep")
-	var portal_before := Game.flags.get("boss_dead", false)
+	var portal_before: bool = Game.flags.get("boss_dead", false)
 	if lord5:
 		lord5.take_damage(99999.0, world.player, "melee")
 	await secs(0.3)
@@ -1157,7 +1167,7 @@ func run(m) -> void:
 	Party.set_stance(bryn5, "hold")
 	ok(bryn5.behavior == "hold" and bryn5.hold_pos != Vector3.INF, "Bryn holds position")
 	var hold5 := bryn5.hold_pos
-	await go(world.player.global_position + Vector3(25, 0, 0))
+	world.player.place_at(world.ground_point(world.player.global_position + Vector3(25, 0, 0)))
 	await secs(3.0)
 	ok(bryn5.flat_dist(hold5) < 4.0, "and stays there when you walk off (%.1f m)" % bryn5.flat_dist(hold5))
 	Party.set_stance(bryn5, "aggressive")
