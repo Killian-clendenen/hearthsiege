@@ -79,6 +79,8 @@ func build_world(quick: bool = false) -> void:
 	add_child(build)
 	_build_water()
 	_build_plot()
+	for hs in Game.flags.get("homesites", []):
+		build.add_homesite_lot(hs)
 	_build_village()
 	PoiBuilder.build_all(self, rng)
 	veg = Vegetation.new()
@@ -87,6 +89,7 @@ func build_world(quick: bool = false) -> void:
 	veg.quick = quick
 	add_child(veg)
 	veg.build_static(rng)
+	_build_ore_veins()
 	PoiBuilder.build_forage(self, rng)
 	_build_ambient_particles()
 	navs = NavStream.new()
@@ -103,6 +106,66 @@ func build_world(quick: bool = false) -> void:
 	Game.graphics_changed.connect(apply_graphics)
 	Game.quest_changed.connect(_on_quest_changed)
 	_update_daylight(0.0, true)
+
+# ------------------------------------------------------------------ v0.4: ore veins
+var ore_veins: Array = []
+
+## Seeded ore veins: copper, tin and coal close to Hearthvale; iron further out; silver beside the
+## bear cave, troll camp and crypt; gem veins far out in the wilds.
+func _build_ore_veins() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = Game.world_seed * 977 + 41
+	var vc := Vector2(Layout.VILLAGE.x, Layout.VILLAGE.z)
+	var plan := []
+	for o in ["copper_ore", "tin_ore", "coal", "copper_ore", "tin_ore", "coal"]:
+		plan.append([o, vc, 60.0, 130.0])
+	for i in 5:
+		plan.append(["iron_ore", vc, 130.0, 260.0])
+	for o in ["coal", "copper_ore", "tin_ore", "coal"]:
+		plan.append([o, vc, 120.0, 300.0])
+	for k in ["bearcave", "trolls", "crypt"]:
+		var qs := Layout.pois_of(k)
+		if not qs.is_empty():
+			var q: Dictionary = qs[0]
+			plan.append(["silver_ore", Vector2(q["pos"].x, q["pos"].z), float(q["r"]) * 0.75 + 9.0, float(q["r"]) * 0.75 + 30.0])
+	for i in 3:
+		plan.append(["gems", vc, 200.0, 330.0])
+	var id := 0
+	for pl in plan:
+		var placed := false
+		for tries in 60:
+			var a := r.randf() * TAU
+			var d := r.randf_range(pl[2], pl[3])
+			var c: Vector2 = pl[1]
+			var x := c.x + cos(a) * d
+			var z := c.y + sin(a) * d
+			if x < Layout.X_MIN + 30 or x > Layout.X_MAX - 30 or z < Layout.Z_MIN + 30 or z > Layout.Z_MAX - 30:
+				continue
+			if not clear_spot(x, z, 3.0, 6.0):
+				continue
+			var on_site := false
+			for hs in Game.flags.get("homesites", []):
+				if Rect2(float(hs["x"]), float(hs["z"]), float(hs["size"]), float(hs["size"])).grow(Terrain.BLEND + 3.0).has_point(Vector2(x, z)):
+					on_site = true
+			if on_site:
+				continue
+			var h := terrain.height_at(x, z)
+			if h < Layout.WATER_Y + 0.4 or terrain.normal_at(x, z).y < 0.85:
+				continue
+			var crowded := false
+			for n in grid_near(Vector3(x, h, z), 4.0):
+				if (n as Node3D).global_position.distance_to(Vector3(x, h, z)) < 3.5:
+					crowded = true
+					break
+			if crowded:
+				continue
+			var v := OreVein.new()
+			v.setup(pl[0], id, Vector3(x, h - 0.15, z), r.randf() * TAU)
+			add_child(v)
+			ore_veins.append(v)
+			placed = true
+			break
+		id += 1
 
 func ground_height(p: Vector3) -> float:
 	return terrain.height_at(p.x, p.z)
@@ -1149,7 +1212,7 @@ func enemies_near(p: Vector3, r: float) -> bool:
 	return false
 
 func sleep_in_bed(bed: BuildPiece) -> void:
-	if bed.lot != build.player_lot:
+	if not bed.lot.editable:
 		Game.notify.emit("This isn't your bed.", Color(1, 0.6, 0.4))
 		return
 	if enemies_near(bed.global_position, 30.0):
@@ -1184,7 +1247,7 @@ func sleep_in_bed(bed: BuildPiece) -> void:
 		get_tree().create_timer(1.2).timeout.connect(finish)
 
 func open_chest(c: BuildPiece) -> void:
-	if c.lot != build.player_lot:
+	if not c.lot.editable:
 		Game.notify.emit("That chest isn't yours.", Color(1, 0.6, 0.4))
 		return
 	Audio.play_at("creak1", c.global_position, -2.0)
@@ -1298,6 +1361,77 @@ func bake_navigation() -> void:
 func request_nav_rebake() -> void:
 	nav_dirty = true
 	nav_dirty_t = 0.6
+
+## v0.4: a shovel-levelled homesite - flatten the ground, clear trees and rocks (you keep some of
+## the timber and stone), add an editable lot, and rebake navigation + grass around it.
+func make_homesite(c: Vector3) -> BuildSystem.BuildLot:
+	var r := build.homesite_rect(c)
+	var h := 0.0
+	var n := 0
+	for i in 5:
+		for j in 5:
+			h += terrain.height_at(r.position.x + r.size.x * i / 4.0, r.position.y + r.size.y * j / 4.0)
+			n += 1
+	h = snappedf(h / n, 0.05)
+	var cleared := clear_resources(r.grow(Terrain.BLEND + 1.0))
+	terrain.flatten(r, h)
+	var hs := {"x": r.position.x, "z": r.position.y, "size": r.size.x, "h": h}
+	if not Game.flags.has("homesites"):
+		Game.flags["homesites"] = []
+	Game.flags["homesites"].append(hs)
+	var lot := build.add_homesite_lot(hs)
+	# re-seat everything standing in the levelled area
+	for o in get_tree().get_nodes_in_group("actors"):
+		var a := o as Actor
+		if r.grow(Terrain.BLEND).has_point(Vector2(a.global_position.x, a.global_position.z)):
+			a.global_position = ground_point(a.global_position + Vector3.UP * 3.0) + Vector3.UP * 0.1
+	for l in get_children():
+		if l is LootDrop and r.grow(Terrain.BLEND).has_point(Vector2(l.global_position.x, l.global_position.z)):
+			l.global_position = ground_point(l.global_position + Vector3.UP * 3.0)
+	if navs:
+		navs.invalidate(r.grow(Terrain.BLEND + 4.0))
+	if veg:
+		veg.reset_stream()
+		veg.stream(player.global_position, 0, true)
+	Fx.dust(Vector3(c.x, h + 0.5, c.z), 40)
+	Audio.play_at("mine", Vector3(c.x, h, c.z), 2.0)
+	Game.notify.emit("Homesite levelled%s. Build your new home inside the stakes!" % ("" if cleared.is_empty() else " (cleared %s)" % ", ".join(cleared)), Color(0.7, 1.0, 0.6))
+	Game.flags["homesites_made"] = int(Game.flags.get("homesites_made", 0)) + 1
+	return lot
+
+## Removes trees and rocks in a rectangle for good (as if harvested). Returns a short summary.
+func clear_resources(rect: Rect2) -> Array:
+	var c3 := Vector3(rect.get_center().x, 0, rect.get_center().y)
+	var nt := 0
+	var nr := 0
+	for o in grid_near(c3, rect.size.length() * 0.5 + 2.0):
+		if not (o is ResourceNode) or not rect.has_point(Vector2(o.global_position.x, o.global_position.z)):
+			continue
+		var rn := o as ResourceNode
+		if rn is OreVein:
+			continue
+		var data := _res_data(rn)
+		data["alive"] = false
+		var key := "harvested_trees" if rn.kind == "tree" else "harvested_rocks"
+		if not Game.flags.has(key):
+			Game.flags[key] = []
+		Game.flags[key].append(rn.index)
+		_set_inst(data, Transform3D(Basis().scaled(Vector3.ZERO), data["pos"]))
+		if rn.kind == "tree":
+			nt += 1
+		else:
+			nr += 1
+		rn.queue_free()
+	if nt > 0:
+		Game.add_resources(nt * 2, 0)
+	if nr > 0:
+		Game.add_resources(0, nr * 2)
+	var out := []
+	if nt > 0:
+		out.append("%d trees" % nt)
+	if nr > 0:
+		out.append("%d rocks" % nr)
+	return out
 
 func _rebake_plot() -> void:
 	navs.invalidate(Layout.plot_rect().grow(3.0))
@@ -1468,6 +1602,7 @@ func get_save_state() -> Dictionary:
 		"companions": comp,
 		"formation": formation, "behavior": party_behavior,
 		"house": build.serialize(),
+		"homesite_pieces": build.homesite_lots.map(func(l): return build.serialize(l)),
 		"lot_origin": [build.player_lot.origin.x, build.player_lot.origin.y, build.player_lot.origin.z],
 		"seed": Game.world_seed,
 	}
@@ -1491,6 +1626,9 @@ func apply_save_state(d: Dictionary) -> void:
 	# (v0.1 saves have no lot_origin; their plot corner was (30, 0.47, -8))
 	var lo: Array = d.get("lot_origin", [30.0, 0.47, -8.0] if not d.has("seed") else [build.player_lot.origin.x, build.player_lot.origin.y, build.player_lot.origin.z])
 	build.deserialize(d.get("house", []), build.player_lot.origin - Vector3(float(lo[0]), float(lo[1]), float(lo[2])))
+	var hp_arr: Array = d.get("homesite_pieces", [])
+	for i in mini(hp_arr.size(), build.homesite_lots.size()):
+		build.deserialize(hp_arr[i], Vector3.ZERO, build.homesite_lots[i])
 	if not d.has("seed"):
 		# a v0.1 save: the world has changed shape, start at the village with the house kept
 		player.global_position = ground_point(Layout.PLAYER_START) + Vector3.UP * 0.1

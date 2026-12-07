@@ -51,6 +51,8 @@ func _make(entry: Array) -> Node3D:
 		if b.has("model"):
 			var m := Assets.model("weapons", b["model"])
 			root.add_child(m)
+			if b.has("tint"):
+				Assets.tint(m, b["tint"])
 			m.rotation = Vector3(0, 0, deg_to_rad(-40.0)) if b["slot"] == "weapon" else Vector3(0, deg_to_rad(25.0), 0)
 			if b["slot"] == "weapon" and b["kind"] == "ranged":
 				m.rotation = Vector3(deg_to_rad(60), deg_to_rad(90), 0)
@@ -90,7 +92,8 @@ func _make(entry: Array) -> Node3D:
 			pass
 		elif id.begins_with("potion"):
 			var col: Color = {"potion_health": Color(0.95, 0.15, 0.15), "potion_mana": Color(0.2, 0.45, 1.0), "potion_greater": Color(0.6, 0.02, 0.1),
-				"potion_mending": Color(0.25, 0.9, 0.35), "potion_clarity": Color(0.7, 0.85, 1.0)}.get(id, Color(0.9, 0.5, 0.2))
+				"potion_mending": Color(0.25, 0.9, 0.35), "potion_clarity": Color(0.7, 0.85, 1.0), "potion_stoneskin": Color(0.6, 0.58, 0.5),
+				"potion_might": Color(1.0, 0.3, 0.05), "potion_swift": Color(0.85, 0.9, 0.95), "potion_regen": Color(0.4, 0.6, 0.15)}.get(id, Color(0.9, 0.5, 0.2))
 			var body := MeshInstance3D.new()
 			var bs := SphereMesh.new()
 			bs.radius = 0.5
@@ -224,7 +227,94 @@ func _extra_item(id: String, root: Node3D) -> bool:
 			for mi in m.find_children("*", "MeshInstance3D", true, false):
 				(mi as MeshInstance3D).material_override = _mat(Color(0.35, 0.75, 0.38))
 		return true
+	var bb: Dictionary = Game.BASES.get(id, {})
+	if bb.has("ore"):
+		_prim(root, _sph(0.55, 6), Color(0.42, 0.4, 0.38), Vector3.ZERO, Vector3(0.3, 0.5, 0), Vector3(1.2, 0.8, 1.0))
+		for k in 5:
+			var a := k * TAU / 5.0
+			var bx := BoxMesh.new()
+			bx.size = Vector3(0.22, 0.3, 0.22)
+			_prim(root, bx, bb["ore"], Vector3(cos(a) * 0.4, 0.25 + 0.1 * (k % 2), sin(a) * 0.35), Vector3(0.4, a, 0.3), Vector3.ONE, 0.0 if id == "coal" else 0.4)
+		return true
+	if bb.has("ingot"):
+		for k in 2:
+			var bx2 := BoxMesh.new()
+			bx2.size = Vector3(1.2, 0.32, 0.5)
+			var mi := _prim(root, bx2, bb["ingot"], Vector3(0, k * 0.34, (k - 0.5) * 0.2), Vector3(0, 0.3 * k, 0))
+			(mi.material_override as StandardMaterial3D).metallic = 0.9
+			(mi.material_override as StandardMaterial3D).roughness = 0.3
+		return true
+	if bb.has("gem"):
+		_prim(root, _sph(0.5, 5), bb["gem"], Vector3.ZERO, Vector3(0.3, 0.4, 0), Vector3(0.9, 1.3, 0.9), 1.2)
+		return true
+	if bb.has("tool") and bb.has("tint"):
+		var tc: Color = bb["tint"]
+		_prim(root, _cyl(0.06, 0.06, 1.6), Color(0.55, 0.38, 0.22), Vector3.ZERO, Vector3(0, 0, -0.6))
+		var hd := BoxMesh.new()
+		match String(bb["tool"]):
+			"mining":
+				hd.size = Vector3(1.2, 0.14, 0.14)
+			"woodcutting":
+				hd.size = Vector3(0.75, 0.4, 0.1)
+			_:
+				hd.size = Vector3(0.5, 0.6, 0.06)
+		var hm := _prim(root, hd, tc, Vector3(0.42, 0.62, 0) if bb["tool"] != "digging" else Vector3(-0.42, -0.62, 0), Vector3(0, 0, -0.6))
+		(hm.material_override as StandardMaterial3D).metallic = 0.85
+		(hm.material_override as StandardMaterial3D).roughness = 0.3
+		return true
+	if bb.has("tint") and bb.get("slot", "") == "helmet":
+		var kh := Assets.inst("res://assets/chars/Knight.glb")
+		_only_meshes(kh, ["Knight_Helmet"])
+		kh.rotation.y = 0.5
+		root.add_child(kh)
+		Assets.tint(kh, bb["tint"])
+		return true
+	if bb.has("tint") and bb.get("slot", "") == "armor":
+		var kb := Assets.inst("res://assets/chars/Knight.glb")
+		_only_meshes(kb, ["Knight_Body"] + (["Knight_Cape"] if bb.get("visual", "") == "cape" else []))
+		kb.rotation.y = 2.6
+		root.add_child(kb)
+		Assets.tint(kb, bb["tint"], ["Knight_Body"])
+		return true
+	if id in ["silver_ring", "silver_amulet"]:
+		var t := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.32 if id == "silver_ring" else 0.55
+		tm.outer_radius = 0.42 if id == "silver_ring" else 0.62
+		t.mesh = tm
+		t.material_override = _mat(Color(0.9, 0.92, 0.98), 0.0, 1.0, 0.2)
+		t.rotation = Vector3(deg_to_rad(70), 0, deg_to_rad(20))
+		root.add_child(t)
+		_prim(root, _sph(0.15 if id == "silver_ring" else 0.2), Color(0.9, 0.1, 0.2) if id == "silver_ring" else Color(0.15, 0.3, 0.95), Vector3(0, 0.42, 0.1) if id == "silver_ring" else Vector3(0, -0.62, 0.1), Vector3.ZERO, Vector3.ONE, 1.2)
+		return true
 	match id:
+		"torch":
+			var tor := Assets.model("dungeon", "torch_lit")
+			tor.rotation = Vector3(0, 0, deg_to_rad(-30))
+			root.add_child(tor)
+		"lantern":
+			_prim(root, _cyl(0.3, 0.38, 0.7), Color(1.0, 0.8, 0.45), Vector3(0, 0.35, 0), Vector3.ZERO, Vector3.ONE, 2.0)
+			var lb := BoxMesh.new()
+			lb.size = Vector3(0.9, 0.1, 0.9)
+			_prim(root, lb, Color(0.2, 0.2, 0.22), Vector3(0, 0.0, 0))
+			_prim(root, lb, Color(0.2, 0.2, 0.22), Vector3(0, 0.75, 0), Vector3.ZERO, Vector3(0.7, 1, 0.7))
+			var tor2 := TorusMesh.new()
+			tor2.inner_radius = 0.16
+			tor2.outer_radius = 0.22
+			_prim(root, tor2, Color(0.2, 0.2, 0.22), Vector3(0, 0.98, 0), Vector3(PI * 0.5, 0, 0))
+		"everglow":
+			_prim(root, _sph(0.5), Color(0.62, 0.78, 1.0), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 3.0)
+			_prim(root, _sph(0.7), Color(0.62, 0.78, 1.0, 0.3), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, 0.5)
+		"meat_pie", "apple_pie":
+			_prim(root, _cyl(0.7, 0.6, 0.3), Color(0.82, 0.58, 0.3))
+			_prim(root, _cyl(0.62, 0.62, 0.06), Color(0.7, 0.45, 0.2) if id == "meat_pie" else Color(0.85, 0.7, 0.35), Vector3(0, 0.17, 0))
+			root.rotation.x = 0.6
+		"roast_veg":
+			_bowl(root, Color(0.85, 0.5, 0.15))
+		"pumpkin_soup":
+			_bowl(root, Color(0.95, 0.55, 0.1))
+		"miners_breakfast":
+			_bowl(root, Color(0.6, 0.4, 0.25))
 		"raw_meat", "roast_meat":
 			var col := Color(0.75, 0.2, 0.2) if id == "raw_meat" else Color(0.5, 0.28, 0.12)
 			_prim(root, _sph(0.5), col, Vector3.ZERO, Vector3.ZERO, Vector3(1.2, 0.8, 0.9))

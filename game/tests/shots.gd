@@ -284,6 +284,109 @@ func run(m, d: String) -> void:
 		await frames(8)
 		await shot("20_quest_board")
 		main.ui.close_board()
+	# ---- v0.4: smelter + forge in the yard, metal gear, a carried torch at dusk
+	if want("21_forge_yard") or want("22_forge_ui"):
+		var yard := world.ground_point(lot.origin + Vector3(lot.w * 4.0 + 5.0, 0, 8.0))
+		b.place("smelter", {"pos": yard, "yaw": -PI * 0.5})
+		b.place("forge", {"pos": world.ground_point(yard + Vector3(0.5, 0, 5.0)), "yaw": -PI * 0.5})
+		b.place("torch_post", {"pos": world.ground_point(yard + Vector3(-2.5, 0, 2.5)), "yaw": 0.0})
+		for it in [["iron_mail", 1], ["steel_helm", 1], ["iron_sword", 1], ["torch", 3], ["lantern", 1], ["everglow", 1],
+				["copper_ore", 8], ["tin_ore", 4], ["iron_ore", 10], ["coal", 12], ["silver_ore", 4], ["bronze_ingot", 6], ["iron_ingot", 10], ["steel_ingot", 6], ["silver_ingot", 2], ["ruby", 1], ["sapphire", 1], ["bronze_pick", 1], ["iron_shovel", 1]]:
+			Game.add_item(Game.make_item(it[0], 0, it[1]))
+		for base in ["iron_mail", "steel_helm", "iron_sword"]:
+			for i in Game.INV_SIZE:
+				if Game.inventory[i] != null and Game.inventory[i]["base"] == base:
+					Game.equip_from_inventory(i)
+					break
+		Game.equipment["shield"] = null
+		Game.equipment_changed.emit()
+		world.player.toggle_light("torch")
+		Game.time_of_day = 19.4
+		world._update_daylight(0.0, true)
+		await go(yard + Vector3(-3.5, 0, 2.0), PI * 0.6)
+		cam(250, -30, 13)
+		await secs(1.5)
+		await frames(8)
+		if want("21_forge_yard"):
+			await shot("21_forge_yard")
+		var fpc: BuildPiece = null
+		for pc in lot.pieces.values():
+			if pc.def_id == "forge":
+				fpc = pc
+		main.ui.open_crafting(fpc)
+		main.ui.craft_tab = "Armour"
+		main.ui._refresh_crafting()
+		await frames(6)
+		if want("22_forge_ui"):
+			await shot("22_forge_ui")
+		main.ui.close_window("crafting")
+		world.player.toggle_light("torch")
+	# ---- v0.4: ore vein out in the wilds
+	if want("23_ore_vein"):
+		var vein: OreVein = null
+		for v in world.ore_veins:
+			if (v as OreVein).ore == "silver_ore":
+				vein = v
+		if vein == null and not world.ore_veins.is_empty():
+			vein = world.ore_veins[0]
+		if vein:
+			Game.time_of_day = 11.0
+			world._update_daylight(0.0, true)
+			await go(vein.global_position + Vector3(2.6, 0, 2.6), PI * 1.25)
+			clear_hostiles(40.0)
+			freeze_ai(true)
+			cam(45, -28, 9)
+			await secs(1.5)
+			await frames(8)
+			await shot("23_ore_vein")
+			freeze_ai(false)
+	# ---- v0.4: a levelled homesite out in the wilds with a new cottage going up
+	if want("24_homesite"):
+		var hs := Vector3.INF
+		for ring in [140.0, 170.0, 200.0, 230.0]:
+			for k in 24:
+				var a := k * TAU / 24.0
+				var c := b.homesite_center(Layout.VILLAGE + Vector3(cos(a) * ring, 0, sin(a) * ring))
+				c.y = Layout.height(c.x, c.z)
+				if b.homesite_reason(c) == "":
+					hs = c
+					break
+			if hs != Vector3.INF:
+				break
+		if hs != Vector3.INF:
+			Game.time_of_day = 15.5
+			world._update_daylight(0.0, true)
+			await go(hs + Vector3(0, 0, 14), PI)
+			var hl: BuildSystem.BuildLot = world.make_homesite(hs)
+			await frames(4)
+			for i in 3:
+				for j in 2:
+					b.place("foundation", {"i": 1 + i, "j": 1 + j, "level": 0}, hl)
+			for i in 3:
+				b.place("stone_wall" if i != 1 else "window_wall", {"i": 1 + i, "j": 1, "side": 0, "level": 0}, hl)
+			for j in 2:
+				b.place("wall", {"i": 1, "j": 1 + j, "side": 1, "level": 0}, hl)
+			b.place("campfire", {"pos": world.ground_point(hs + Vector3(4.0, 0, 9.0)), "yaw": 0.0}, hl)
+			b.place("torch_post", {"pos": world.ground_point(hs + Vector3(-6.0, 0, 9.0)), "yaw": 0.0}, hl)
+			await go(hs + Vector3(2.0, 0, 13.0), PI)
+			clear_hostiles(60.0)
+			cam(20, -42, 34)
+			await secs(2.0)
+			await frames(10)
+			await shot("24_homesite")
+	# ---- v0.4: the Everglow Orb lights the woods at night
+	if want("25_everglow_night"):
+		Game.add_item(Game.make_item("everglow", 0, 1))
+		world.player.toggle_light("everglow")
+		Game.time_of_day = 23.0
+		world._update_daylight(0.0, true)
+		await go(Layout.VILLAGE + Vector3(70, 0, 60), PI)
+		clear_hostiles(40.0)
+		cam(30, -35, 14)
+		await secs(1.5)
+		await frames(8)
+		await shot("25_everglow_night")
+		world.player.toggle_light("everglow")
 	# ---- crypt: stairs down + back up
 	Game.time_of_day = 12.0
 	world._update_daylight(0.0, true)

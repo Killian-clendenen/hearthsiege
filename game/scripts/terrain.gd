@@ -5,6 +5,7 @@ extends Node3D
 ## ground-control texture (r forest dirt, g road, b paving, a rock).
 
 const CHUNK := 32
+const BLEND := 8.0            # metres of slope blended around a levelled homesite
 
 var w: int
 var d: int
@@ -17,7 +18,11 @@ var step := Layout.STEP
 func build() -> void:
 	w = Layout.N
 	d = Layout.N
-	heights = Layout.heights
+	# v0.4: start from the generated heights and re-level every homesite the player has dug
+	heights = Layout.heights_orig.duplicate() if Layout.heights_orig.size() == w * d else Layout.heights.duplicate()
+	for hs in Game.flags.get("homesites", []):
+		_flatten_heights(Rect2(float(hs["x"]), float(hs["z"]), float(hs["size"]), float(hs["size"])), float(hs["h"]), BLEND)
+	Layout.heights = heights
 	control_img = Layout.control
 	control_tex = ImageTexture.create_from_image(control_img)
 	_make_material()
@@ -142,6 +147,48 @@ func _chunk(x0: int, z0: int, x1: int, z1: int) -> void:
 	mi.mesh = m
 	mi.name = "Chunk_%d_%d" % [x0, z0]
 	add_child(mi)
+
+## v0.4: level a rectangle to height h with a smooth ramp of `blend` metres around it.
+func _flatten_heights(r: Rect2, h: float, blend: float) -> Rect2i:
+	var i0 := clampi(int(floor((r.position.x - blend - Layout.X_MIN) / step)), 0, w - 1)
+	var i1 := clampi(int(ceil((r.end.x + blend - Layout.X_MIN) / step)), 0, w - 1)
+	var j0 := clampi(int(floor((r.position.y - blend - Layout.Z_MIN) / step)), 0, d - 1)
+	var j1 := clampi(int(ceil((r.end.y + blend - Layout.Z_MIN) / step)), 0, d - 1)
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var x := Layout.X_MIN + i * step
+			var z := Layout.Z_MIN + j * step
+			var dx := maxf(maxf(r.position.x - x, x - r.end.x), 0.0)
+			var dz := maxf(maxf(r.position.y - z, z - r.end.y), 0.0)
+			var dist := sqrt(dx * dx + dz * dz)
+			if dist > blend:
+				continue
+			var t := 1.0 - smoothstep(0.0, blend, dist)
+			var k := j * w + i
+			heights[k] = lerpf(heights[k], h, t)
+	return Rect2i(i0, j0, i1 - i0, j1 - j0)
+
+## Levels a homesite in the live world: heights, the render chunks it touches and the collider.
+func flatten(r: Rect2, h: float) -> void:
+	var g := _flatten_heights(r, h, BLEND)
+	Layout.heights = heights
+	var cx := 0
+	while cx < w - 1:
+		var cz := 0
+		while cz < d - 1:
+			var cr := Rect2i(cx, cz, CHUNK, CHUNK)
+			if cr.grow(1).intersects(g):
+				var old := get_node_or_null("Chunk_%d_%d" % [cx, cz])
+				if old:
+					old.name = "old_chunk"
+					old.queue_free()
+				_chunk(cx, cz, mini(cx + CHUNK, w - 1), mini(cz + CHUNK, d - 1))
+			cz += CHUNK
+		cx += CHUNK
+	var body := get_node_or_null("TerrainBody")
+	if body:
+		var hs := (body.get_child(0) as CollisionShape3D).shape as HeightMapShape3D
+		hs.map_data = heights
 
 func _build_collision() -> void:
 	var body := StaticBody3D.new()

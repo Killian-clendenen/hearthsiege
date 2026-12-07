@@ -11,7 +11,7 @@ signal notify(text: String, color: Color)
 signal skill_level_up(skill: String, level: int)
 signal graphics_changed
 
-const VERSION := "0.3.1"
+const VERSION := "0.4.0"
 const SAVE_PATH := "user://hearthsiege_save.json"
 const SETTINGS_PATH := "user://settings.cfg"
 const INV_SIZE := 40
@@ -119,10 +119,67 @@ const BASES := {
 	"herbal_tea": {"name": "Herbal Tea", "slot": "", "consumable": true, "stackable": true, "food": true, "mana": 30, "buff": ["focused", "Focused", 240, {"mana_regen": 3.0}], "value": 10},
 	"mushroom_soup": {"name": "Mushroom Soup", "slot": "", "consumable": true, "stackable": true, "food": true, "heal": 20, "mana": 20, "buff": ["earthy", "Earthy", 240, {"max_mana": 30.0, "mana_regen": 1.5}], "value": 12},
 	"hunters_feast": {"name": "Hunter's Feast", "slot": "", "consumable": true, "stackable": true, "food": true, "heal": 80, "buff": ["feast", "Feasted", 420, {"max_hp": 60.0, "hp_regen": 3.0, "xp_pct": 10.0}], "value": 40},
+	# ---- v0.4: more meals
+	"meat_pie": {"name": "Meat Pie", "slot": "", "consumable": true, "stackable": true, "food": true, "heal": 50, "buff": ["pie", "Pie-full", 360, {"max_hp": 30.0, "armor": 3.0}], "value": 20},
+	"apple_pie": {"name": "Apple Pie", "slot": "", "consumable": true, "stackable": true, "food": true, "heal": 25, "buff": ["sweet", "Sweet Tooth", 300, {"xp_pct": 20.0, "mana_regen": 1.0}], "value": 18},
+	"roast_veg": {"name": "Roast Vegetables", "slot": "", "consumable": true, "stackable": true, "food": true, "heal": 35, "buff": ["hale", "Hale", 300, {"hp_regen": 2.0, "max_mana": 20.0}], "value": 12},
+	"pumpkin_soup": {"name": "Pumpkin Soup", "slot": "", "consumable": true, "stackable": true, "food": true, "heal": 30, "mana": 30, "buff": ["warm", "Warmed", 300, {"hp_regen": 1.5, "mana_regen": 1.5}], "value": 14},
+	"miners_breakfast": {"name": "Miner's Breakfast", "slot": "", "consumable": true, "stackable": true, "food": true, "heal": 40, "buff": ["miner", "Hearty Miner", 420, {"max_hp": 25.0, "xp_pct": 10.0, "armor": 2.0}], "value": 22},
+	# ---- v0.4: more alchemy
+	"potion_stoneskin": {"name": "Stoneskin Draught", "slot": "", "consumable": true, "stackable": true, "buff": ["stoneskin", "Stoneskin", 150, {"armor": 10.0}], "value": 30},
+	"potion_might": {"name": "Elixir of Might", "slot": "", "consumable": true, "stackable": true, "buff": ["might", "Might", 120, {"dmg_pct": 25.0}], "value": 45},
+	"potion_swift": {"name": "Quicksilver Tonic", "slot": "", "consumable": true, "stackable": true, "buff": ["swift", "Swift", 120, {"speed_pct": 20.0}], "value": 40},
+	"potion_regen": {"name": "Troll-blood Tonic", "slot": "", "consumable": true, "stackable": true, "heal": 40, "buff": ["trollblood", "Troll Blood", 60, {"hp_regen": 10.0}], "value": 38},
+	# ---- v0.4: ores, fuel, gems and ingots
+	"copper_ore": {"name": "Copper Ore", "slot": "", "stackable": true, "material": true, "value": 4, "ore": Color(0.85, 0.45, 0.2)},
+	"tin_ore": {"name": "Tin Ore", "slot": "", "stackable": true, "material": true, "value": 4, "ore": Color(0.78, 0.8, 0.82)},
+	"iron_ore": {"name": "Iron Ore", "slot": "", "stackable": true, "material": true, "value": 7, "ore": Color(0.55, 0.32, 0.25)},
+	"silver_ore": {"name": "Silver Ore", "slot": "", "stackable": true, "material": true, "value": 14, "ore": Color(0.9, 0.92, 0.98)},
+	"coal": {"name": "Coal", "slot": "", "stackable": true, "material": true, "value": 3, "ore": Color(0.08, 0.08, 0.09)},
+	"ruby": {"name": "Ruby", "slot": "", "stackable": true, "material": true, "value": 60, "gem": Color(0.9, 0.1, 0.2)},
+	"sapphire": {"name": "Sapphire", "slot": "", "stackable": true, "material": true, "value": 60, "gem": Color(0.15, 0.3, 0.95)},
+	"emerald": {"name": "Emerald", "slot": "", "stackable": true, "material": true, "value": 60, "gem": Color(0.1, 0.8, 0.35)},
+	"copper_ingot": {"name": "Copper Ingot", "slot": "", "stackable": true, "material": true, "value": 10, "ingot": Color(0.85, 0.45, 0.22)},
+	"bronze_ingot": {"name": "Bronze Ingot", "slot": "", "stackable": true, "material": true, "value": 12, "ingot": Color(0.75, 0.55, 0.25)},
+	"iron_ingot": {"name": "Iron Ingot", "slot": "", "stackable": true, "material": true, "value": 18, "ingot": Color(0.5, 0.5, 0.52)},
+	"steel_ingot": {"name": "Steel Ingot", "slot": "", "stackable": true, "material": true, "value": 30, "ingot": Color(0.72, 0.76, 0.82)},
+	"silver_ingot": {"name": "Silver Ingot", "slot": "", "stackable": true, "material": true, "value": 34, "ingot": Color(0.92, 0.93, 0.97)},
+	# ---- v0.4: metal weapons and armour (bronze < iron < steel; silver for the undead)
+	"bronze_sword": {"name": "Bronze Sword", "slot": "weapon", "kind": "melee", "model": "sword_1handed", "dmg": [8, 13], "speed": 1.0, "value": 40, "tint": Color(0.8, 0.55, 0.25)},
+	"iron_sword": {"name": "Iron Sword", "slot": "weapon", "kind": "melee", "model": "sword_1handed", "dmg": [10, 16], "speed": 1.0, "value": 60, "tint": Color(0.55, 0.56, 0.6), "req": {"melee": 2}},
+	"iron_waraxe": {"name": "Iron War Axe", "slot": "weapon", "kind": "melee", "model": "axe_1handed", "dmg": [12, 19], "speed": 0.9, "value": 66, "tint": Color(0.55, 0.56, 0.6), "req": {"melee": 2}},
+	"steel_sword": {"name": "Steel Longsword", "slot": "weapon", "kind": "melee", "model": "sword_1handed", "dmg": [14, 21], "speed": 1.0, "value": 95, "tint": Color(0.82, 0.86, 0.92), "req": {"melee": 3}},
+	"steel_greatsword": {"name": "Steel Greatsword", "slot": "weapon", "kind": "melee", "model": "sword_2handed", "dmg": [22, 33], "speed": 0.72, "two_handed": true, "value": 140, "tint": Color(0.82, 0.86, 0.92), "req": {"melee": 5}},
+	"silver_dagger": {"name": "Silver Dagger", "slot": "weapon", "kind": "melee", "model": "dagger", "dmg": [8, 12], "speed": 1.45, "value": 80, "tint": Color(0.95, 0.95, 1.0), "mods": {"dmg_pct": 10}},
+	"bronze_helm": {"name": "Bronze Helm", "slot": "helmet", "armor": 5, "value": 30, "visual": "helmet", "tint": Color(0.8, 0.55, 0.25)},
+	"iron_greathelm": {"name": "Iron Greathelm", "slot": "helmet", "armor": 7, "value": 46, "visual": "helmet", "tint": Color(0.55, 0.56, 0.6)},
+	"steel_helm": {"name": "Steel Helm", "slot": "helmet", "armor": 10, "value": 80, "visual": "helmet", "tint": Color(0.82, 0.86, 0.92), "req": {"melee": 3}},
+	"bronze_cuirass": {"name": "Bronze Cuirass", "slot": "armor", "armor": 9, "value": 50, "tint": Color(0.8, 0.55, 0.25)},
+	"iron_mail": {"name": "Iron Chainmail", "slot": "armor", "armor": 13, "value": 75, "visual": "cape", "tint": Color(0.55, 0.56, 0.6), "req": {"melee": 2}},
+	"steel_plate": {"name": "Steel Plate", "slot": "armor", "armor": 18, "value": 130, "visual": "cape", "tint": Color(0.82, 0.86, 0.92), "req": {"melee": 4}},
+	"iron_shield": {"name": "Iron-bound Shield", "slot": "shield", "model": "shield_badge", "armor": 9, "value": 50, "tint": Color(0.55, 0.56, 0.6)},
+	"silver_ring": {"name": "Silver Ring", "slot": "ring", "value": 60, "mods": {"mana": 15}},
+	"silver_amulet": {"name": "Silver Amulet", "slot": "amulet", "value": 80, "mods": {"hp": 25}},
+	# ---- v0.4: metal tools (tier: bone 1, bronze 2, iron 3, steel 4)
+	"bronze_pick": {"name": "Bronze Pickaxe", "slot": "", "tool": "mining", "tier": 2, "value": 30, "material": true, "tint": Color(0.8, 0.55, 0.25)},
+	"iron_pick": {"name": "Iron Pickaxe", "slot": "", "tool": "mining", "tier": 3, "value": 50, "material": true, "tint": Color(0.55, 0.56, 0.6)},
+	"steel_pick": {"name": "Steel Pickaxe", "slot": "", "tool": "mining", "tier": 4, "value": 90, "material": true, "tint": Color(0.82, 0.86, 0.92)},
+	"bronze_hatchet": {"name": "Bronze Hatchet", "slot": "", "tool": "woodcutting", "tier": 2, "value": 30, "material": true, "tint": Color(0.8, 0.55, 0.25)},
+	"iron_woodaxe": {"name": "Iron Woodaxe", "slot": "", "tool": "woodcutting", "tier": 3, "value": 50, "material": true, "tint": Color(0.55, 0.56, 0.6)},
+	"iron_shovel": {"name": "Iron Shovel", "slot": "", "tool": "digging", "tier": 3, "value": 40, "material": true, "tint": Color(0.55, 0.56, 0.6)},
+	# ---- v0.4: carried lights (click in the pack, or press L, to light / put away)
+	"torch": {"name": "Torch", "slot": "", "stackable": true, "material": true, "value": 2, "light": {"range": 11.0, "energy": 1.8, "color": Color(1.0, 0.62, 0.3), "flicker": true}},
+	"lantern": {"name": "Lantern", "slot": "", "material": true, "value": 35, "light": {"range": 15.0, "energy": 2.0, "color": Color(1.0, 0.8, 0.5), "flicker": false}},
+	"everglow": {"name": "Everglow Orb", "slot": "", "material": true, "value": 120, "light": {"range": 20.0, "energy": 2.4, "color": Color(0.62, 0.78, 1.0), "flicker": false, "magic": true}},
 }
 
+## Which tier a tool base belongs to (bone tools are tier 1).
+static func tool_tier_of(b: Dictionary) -> int:
+	return int(b.get("tier", 1))
+
 ## Short labels for buff stats (HUD tooltips).
-const BUFF_LABELS := {"hp_regen": "+%.1f health/s", "mana_regen": "+%.1f mana/s", "max_hp": "+%d max health", "max_mana": "+%d max mana", "xp_pct": "+%d%% skill XP"}
+const BUFF_LABELS := {"hp_regen": "+%.1f health/s", "mana_regen": "+%.1f mana/s", "max_hp": "+%d max health", "max_mana": "+%d max mana", "xp_pct": "+%d%% skill XP",
+	"armor": "+%d armour", "dmg_pct": "+%d%% damage", "speed_pct": "+%d%% attack speed"}
 
 const PREFIXES := [
 	{"name": "Keen", "mod": "dmg_pct", "v": [10, 25], "slots": ["weapon"]},
@@ -231,6 +288,7 @@ func _setup_input() -> void:
 	_key("level_up", [KEY_PAGEUP])
 	_key("level_down", [KEY_PAGEDOWN])
 	_key("jump", [KEY_SPACE])
+	_key("light", [KEY_L])
 	for i in 8:
 		_key("hot_%d" % (i + 1), [KEY_1 + i])
 
@@ -401,8 +459,14 @@ func item_tooltip(it: Dictionary) -> String:
 			kind += " (two-handed)"
 	elif b["slot"] != "":
 		kind = (b["slot"] as String).capitalize()
+	elif b.has("tool") and b["tool"] == "digging":
+		kind = "Tool: carry it to stake Homesites (Build > Outdoors) - levels ground, clears trees and rocks"
 	elif b.has("tool"):
-		kind = "Tool (carry it: +1 %s yield, faster)" % SKILL_NAMES[b["tool"]]
+		var tt := tool_tier_of(b)
+		kind = "%s tool, tier %d (carry it: +%d %s yield, faster%s)" % [["", "Bone", "Bronze", "Iron", "Steel"][tt], tt, tt, SKILL_NAMES[b["tool"]],
+			(", mines iron" if tt == 2 else (", mines silver and gems" if tt >= 3 else "")) if b["tool"] == "mining" else ""]
+	elif b.has("light"):
+		kind = "Light: click it in your pack (or press L) to carry it lit - %d m glow" % int(b["light"]["range"])
 	elif b.has("ammo"):
 		kind = "Ammunition (+30% crossbow damage)"
 	elif b.get("food", false) or b.has("buff"):
@@ -595,7 +659,7 @@ func armor() -> int:
 		var it = equipment[k]
 		if it != null:
 			a += int(it.get("armor", 0))
-	return a + int(gear_mod("armor"))
+	return a + int(gear_mod("armor")) + int(buff_mod("armor"))
 
 func hp_regen() -> float:
 	return 0.6 + gear_mod("regen") + buff_mod("hp_regen")
@@ -633,10 +697,29 @@ func tick_buffs() -> void:
 		stats_changed.emit()
 
 func has_tool(skill: String) -> bool:
+	return tool_tier(skill) > 0
+
+## Best tool tier in the pack for a skill: 0 none, 1 bone, 2 bronze, 3 iron, 4 steel.
+func tool_tier(skill: String) -> int:
+	var t := 0
 	for s in inventory:
 		if s != null and BASES[s["base"]].get("tool", "") == skill:
-			return true
-	return false
+			t = maxi(t, tool_tier_of(BASES[s["base"]]))
+	return t
+
+## The carried light (a base id with a "light" entry) or "" - stored in flags so saves keep it.
+func carried_light() -> String:
+	var l: String = str(flags.get("light", ""))
+	if l != "" and count_item(l) <= 0:
+		return ""
+	return l
+
+## Best light in the pack (magic > lantern > torch), or "".
+func best_light() -> String:
+	for id in ["everglow", "lantern", "torch"]:
+		if count_item(id) > 0:
+			return id
+	return ""
 
 ## Removes `n` of a stackable base from the pack. Returns false (and removes nothing) if short.
 func remove_items(base_id: String, n: int) -> bool:
@@ -658,7 +741,7 @@ func weapon_skill() -> String:
 func attack_interval() -> float:
 	var w = equipment["weapon"]
 	var spd := 1.0 if w == null else float(base_of(w)["speed"])
-	spd *= 1.0 + gear_mod("speed_pct") / 100.0 + dexterity() * 0.004
+	spd *= 1.0 + (gear_mod("speed_pct") + buff_mod("speed_pct")) / 100.0 + dexterity() * 0.004
 	return 1.15 / spd
 
 func roll_weapon_damage() -> float:
@@ -670,7 +753,7 @@ func roll_weapon_damage() -> float:
 		hi = float(w["dmg"][1])
 	var d := rng.randf_range(lo, hi)
 	var k := weapon_kind()
-	var mult := 1.0 + gear_mod("dmg_pct") / 100.0
+	var mult := 1.0 + (gear_mod("dmg_pct") + buff_mod("dmg_pct")) / 100.0
 	if k == "melee":
 		mult += (skill_level("melee") - 1) * 0.09 + strength() * 0.01
 	elif k == "ranged":

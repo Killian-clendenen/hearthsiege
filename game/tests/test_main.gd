@@ -371,7 +371,7 @@ func run(m) -> void:
 	for want_b in ["hunter_leathers", "bone_hatchet", "bolts"]:
 		var rr: Array = []
 		for r in ui.RECIPES:
-			if r[2] == want_b:
+			if r[2] == want_b and r[3] == "Crafting":
 				rr = r
 		ok(not rr.is_empty() and ui.craft(rr) and Game.count_item(want_b) >= 1, "craft %s from hunting spoils" % want_b)
 
@@ -814,6 +814,156 @@ func run(m) -> void:
 	world._update_daylight(0.0, true)
 	ok(world.combat_light == 0.0, "battle light off by day")
 
+	# ---- 14g. v0.4: mining, smelting, forging, lights, yards and homesites
+	print("[v0.4 crafting]")
+	var p4 := world.player
+	var b4 := world.build
+	var metal4 := 0
+	for k4 in Game.BASES:
+		if Game.BASES[k4].has("tint") or Game.BASES[k4].has("ingot"):
+			metal4 += 1
+	ok(metal4 >= 24, "%d metal items: ingots plus bronze/iron/steel/silver gear and tools" % metal4)
+	for o4 in ["copper_ore", "tin_ore", "iron_ore", "silver_ore", "coal", "ruby", "sapphire", "emerald"]:
+		if not Game.BASES.has(o4):
+			ok(false, "missing raw material " + o4)
+	var vk4 := {}
+	for v4 in world.ore_veins:
+		vk4[(v4 as OreVein).ore] = int(vk4.get((v4 as OreVein).ore, 0)) + 1
+	ok(world.ore_veins.size() >= 18 and vk4.has("copper_ore") and vk4.has("tin_ore") and vk4.has("coal") and vk4.has("iron_ore") and vk4.has("silver_ore") and vk4.has("gems"), "ore veins in the world %s" % JSON.stringify(vk4))
+	# iron needs a bronze pick
+	var iron4: OreVein = null
+	for v4 in world.ore_veins:
+		if (v4 as OreVein).ore == "iron_ore":
+			iron4 = v4
+			break
+	for i4 in Game.INV_SIZE:
+		var it4 = Game.inventory[i4]
+		if it4 != null and Game.BASES[it4["base"]].get("tool", "") == "mining":
+			Game.inventory[i4] = null
+	p4.harvest = null
+	iron4.interact(p4)
+	ok(p4.harvest == null and "needs" in iron4.interact_name(), "iron vein refuses a bare-handed miner (%s)" % iron4.interact_name())
+	Game.add_item(Game.make_item("bronze_pick"))
+	ok(Game.tool_tier("mining") == 2, "bronze pick is a tier-2 tool")
+	var iron_before := Game.count_item("iron_ore")
+	for i4 in 8:
+		if iron4.hp > 0:
+			iron4.hit(p4)
+	ok(Game.count_item("iron_ore") >= iron_before + 2 and iron4.is_depleted(), "mining the vein yields iron ore and works it out (%d)" % (Game.count_item("iron_ore") - iron_before))
+	# smelter + forge on the plot's yard
+	Game.add_resources(200, 200)
+	Game.add_gold(300)
+	var yard4 := b4.player_lot.origin + Vector3(b4.player_lot.w * 4.0 + 6.0, 0, 6.0)
+	yard4 = world.ground_point(yard4)
+	var sm4 := b4.place("smelter", {"pos": yard4, "yaw": 0.0, "level": 0})
+	var fg4 := b4.place("forge", {"pos": world.ground_point(yard4 + Vector3(0, 0, 5.0)), "yaw": 0.0, "level": 0})
+	if sm4 == null:
+		print("   smelter: ", b4.check(b4.player_lot, "smelter", {"pos": yard4, "yaw": 0.0, "level": 0}))
+	ok(sm4 != null and fg4 != null, "smelter and forge built in the yard beside the plot")
+	var far4 := world.ground_point(b4.player_lot.origin + Vector3(b4.player_lot.w * 4.0 + 40.0, 0, 6.0))
+	var rfar: Array = b4.check(b4.player_lot, "campfire", {"pos": far4, "yaw": 0.0, "level": 0})
+	ok(not rfar[0], "but not far out in the wilds without a homesite (%s)" % rfar[1])
+	for m4 in [["copper_ore", 6], ["tin_ore", 3], ["coal", 24], ["iron_ore", 20], ["silver_ore", 4], ["sapphire", 1], ["moonpetal", 2], ["hide", 6], ["wood", 0]]:
+		if m4[1] > 0:
+			Game.add_item(Game.make_item(m4[0], 0, m4[1]))
+	if sm4:
+		sm4.interact(p4)
+	ok(ui.windows["crafting"].visible and ui.craft_tab == "Smelting" and not ui.craft_tab_btns["Alchemy"].visible, "the smelter opens its own Smelting tab")
+	var rec4 := {}
+	for r4 in ui.RECIPES:
+		rec4[r4[2] + "|" + r4[3]] = r4
+	ok(ui.craft(rec4["bronze_ingot|Smelting"]) and Game.count_item("bronze_ingot") >= 2, "copper + tin + coal smelt into bronze")
+	for i4 in 8:
+		ui.craft(rec4["iron_ingot|Smelting"])
+	ok(Game.count_item("iron_ingot") >= 8, "iron ingots smelted (%d)" % Game.count_item("iron_ingot"))
+	ok(ui.craft(rec4["steel_ingot|Smelting"]) and Game.count_item("steel_ingot") >= 1, "iron + coal make steel")
+	ok(ui.craft(rec4["silver_ingot|Smelting"]), "silver smelted")
+	ui.craft(rec4["copper_ingot|Smelting"])
+	ui.close_window("crafting")
+	if fg4:
+		fg4.interact(p4)
+	ok(ui.windows["crafting"].visible and ui.craft_tab in ["Weapons", "Armour", "Tools"], "the forge opens Weapons / Armour / Tools")
+	ok(ui.craft(rec4["iron_sword|Weapons"]), "forge an iron sword")
+	ok(ui.craft(rec4["iron_shovel|Tools"]) and Game.tool_tier("digging") >= 1, "forge an iron shovel")
+	ok(ui.craft(rec4["lantern|Tools"]), "forge a lantern")
+	ui.close_window("crafting")
+	var sw_idx := -1
+	for i4 in Game.INV_SIZE:
+		if Game.inventory[i4] != null and Game.inventory[i4]["base"] == "iron_sword":
+			sw_idx = i4
+	ok(sw_idx >= 0 and Game.equip_from_inventory(sw_idx) and Game.equipment["weapon"]["base"] == "iron_sword", "equip the iron sword")
+	await secs(0.1)
+	var tinted4 := false
+	if p4.attach_r:
+		for mi4 in p4.attach_r.find_children("*", "MeshInstance3D", true, false):
+			if (mi4 as MeshInstance3D).material_overlay != null:
+				tinted4 = true
+	ok(tinted4, "iron gear shows its metal tint")
+	# carried lights
+	ok(p4.toggle_light("lantern") and p4.carry_light != null and p4.carry_light.omni_range >= 14.0, "carry a lit lantern")
+	p4.toggle_light("lantern")
+	await secs(0.1)
+	ok(p4.carry_light == null and Game.carried_light() == "", "put the lantern away")
+	Game.add_item(Game.make_item("torch", 0, 2))
+	ok(p4.toggle_light() and Game.carried_light() == "lantern", "L lights the best light you carry")
+	p4.toggle_light()
+	# new food and potions
+	var cook4 := 0
+	for c4 in ui.COOKING:
+		cook4 += 1
+	ok(cook4 >= 11, "%d cooking recipes" % cook4)
+	var arm4 := Game.armor()
+	Game.add_item(Game.make_item("potion_stoneskin", 0, 1))
+	p4.drink("potion_stoneskin")
+	ok(Game.armor() >= arm4 + 10, "Stoneskin Draught adds armour (%d -> %d)" % [arm4, Game.armor()])
+	# homesites
+	var hs4 := Vector3.INF
+	for ring4 in [130.0, 160.0, 190.0, 220.0, 250.0]:
+		for k4 in 24:
+			var a4 := k4 * TAU / 24.0
+			var c4 := b4.homesite_center(Layout.VILLAGE + Vector3(cos(a4) * ring4, 0, sin(a4) * ring4))
+			c4.y = Layout.height(c4.x, c4.z)
+			if b4.homesite_reason(c4) == "":
+				hs4 = c4
+				break
+		if hs4 != Vector3.INF:
+			break
+	ok(hs4 != Vector3.INF, "found a spot in the wilds for a homesite (%s)" % str(hs4))
+	if hs4 != Vector3.INF:
+		var nlots := b4.homesite_lots.size()
+		var rect4 := b4.homesite_rect(hs4)
+		var trees_before := 0
+		for o4 in world.grid_near(hs4, 20.0):
+			if o4 is ResourceNode and not (o4 is OreVein) and rect4.has_point(Vector2(o4.global_position.x, o4.global_position.z)):
+				trees_before += 1
+		var hlot: BuildSystem.BuildLot = world.make_homesite(hs4)
+		await secs(0.1)
+		var hh: float = Game.flags["homesites"][-1]["h"]
+		var flat4 := true
+		for q4 in [Vector2(0.5, 0.5), Vector2(1, 1), Vector2(19, 19), Vector2(10, 3), Vector2(3, 17)]:
+			if absf(world.terrain.height_at(rect4.position.x + q4.x, rect4.position.y + q4.y) - hh) > 0.05:
+				flat4 = false
+		ok(b4.homesite_lots.size() == nlots + 1 and hlot.editable, "a new editable homesite lot")
+		ok(flat4, "the homesite is level ground")
+		var trees_after := 0
+		for o4 in world.grid_near(hs4, 20.0):
+			if is_instance_valid(o4) and not o4.is_queued_for_deletion() and o4 is ResourceNode and not (o4 is OreVein) and rect4.has_point(Vector2(o4.global_position.x, o4.global_position.z)):
+				trees_after += 1
+		ok(trees_after == 0, "trees and rocks cleared (%d before)" % trees_before)
+		var f4 := b4.place("foundation", {"i": 1, "j": 1, "level": 0}, hlot)
+		ok(f4 != null, "build a foundation on the new homesite")
+		var cf4 := b4.place("campfire", {"pos": world.ground_point(Vector3(rect4.end.x + 5.0, 0, rect4.get_center().y)), "yaw": 0.0, "level": 0}, hlot)
+		ok(cf4 != null, "and a campfire in its yard")
+		ok(b4.lot_at(Vector3(hs4.x + 1, hs4.y, hs4.z + 1)) == hlot, "the build ghost targets the homesite you point at")
+		# save and reload: the homesite, its level ground and its pieces come back
+		ok(Game.save_game(), "save with a homesite")
+		var d4 := Game.read_save()
+		var wd4 := Game.apply_save(d4)
+		await main.build_world(wd4, true)
+		world = main.world
+		b4 = world.build
+		ok(b4.homesite_lots.size() == nlots + 1 and (b4.homesite_lots[-1] as BuildSystem.BuildLot).pieces.size() == 2, "homesite and its pieces restored")
+		ok(absf(world.terrain.height_at(hs4.x, hs4.z) - hh) < 0.05, "levelled ground restored")
 	# ---- 15. death + respawn
 	print("[death]")
 	var pl := world.player

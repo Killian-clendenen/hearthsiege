@@ -196,3 +196,25 @@ static func _cut_mat(m: Material) -> Material:
 	s.set_shader_parameter("metallic_v", b.metallic)
 	_cut_mats[b] = s
 	return s
+
+## v0.4: metal tint for crafted gear - a translucent metallic overlay on every mesh under n
+## (bronze, iron, steel, silver), so one model reads as several material tiers.
+static var _tints := {}
+static func tint(n: Node, c: Color, meshes: Array = []) -> void:
+	var key := c.to_html()
+	if not _tints.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(c.r, c.g, c.b, 0.62)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.metallic = 0.85
+		m.roughness = 0.32
+		m.metallic_specular = 0.7
+		_tints[key] = m
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		if meshes.is_empty() or mi.name in meshes:
+			(mi as MeshInstance3D).material_overlay = _tints[key]
+
+static func untint(n: Node, meshes: Array = []) -> void:
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		if meshes.is_empty() or mi.name in meshes:
+			(mi as MeshInstance3D).material_overlay = null

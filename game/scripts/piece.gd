@@ -52,12 +52,16 @@ func interact_name() -> String:
 			if garden_ready():
 				return "Harvest %s" % Game.BASES[c]["name"].to_lower()
 			return "%s growing (%d%%)" % [Game.BASES[c]["name"], int(garden_progress() * 100)]
-		"lamp", "wall_torch", "candles":
+		"smelter":
+			return "Use the smelter"
+		"forge":
+			return "Use the forge"
+		"lamp", "wall_torch", "candles", "torch_post":
 			return ("Snuff the " if lamp_light and lamp_light.visible else "Light the ") + BuildSystem.PIECES[def_id]["name"].to_lower()
 	return BuildSystem.PIECES[def_id]["name"]
 
 func is_interactive() -> bool:
-	return def_id in ["door", "bed", "bed_single", "chest", "bench", "fireplace", "lamp", "wall_torch", "candles", "garden", "campfire"]
+	return def_id in ["door", "bed", "bed_single", "chest", "bench", "fireplace", "lamp", "wall_torch", "candles", "garden", "campfire", "smelter", "forge", "torch_post"]
 
 func interact_reach() -> float:
 	return 3.0 if def_id in ["bed", "bed_single"] else 2.6
@@ -72,7 +76,7 @@ func interact(by: Actor) -> void:
 		"chest":
 			if Game.world:
 				Game.world.open_chest(self)
-		"bench":
+		"bench", "smelter", "forge":
 			if Game.world:
 				Game.world.open_crafting(self)
 		"fireplace", "campfire":
@@ -82,7 +86,7 @@ func interact(by: Actor) -> void:
 				Game.world.open_cooking(self)
 		"garden":
 			garden_use()
-		"lamp", "wall_torch", "candles":
+		"lamp", "wall_torch", "candles", "torch_post":
 			toggle_light()
 
 func toggle_light() -> void:

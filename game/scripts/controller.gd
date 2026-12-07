@@ -250,6 +250,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			if not p.dead:
 				p.jump()
 			get_viewport().set_input_as_handled()
+		elif e.is_action("light"):
+			(p as Hero).toggle_light()
 		elif e.is_action("formation"):
 			var fs := ["wedge", "line", "column"]
 			world.set_formation(fs[(fs.find(world.formation) + 1) % fs.size()])

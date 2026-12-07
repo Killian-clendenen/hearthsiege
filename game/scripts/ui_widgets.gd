@@ -242,6 +242,10 @@ static func markers() -> Array:
 		if MARK_STYLE.has(q["kind"]):
 			var st: Array = MARK_STYLE[q["kind"]]
 			out.append([q["name"] if q["name"] != "" else q["kind"], st[0], st[1], q["pos"], q["kind"]])
+	# v0.4: your homesites
+	for hs in Game.flags.get("homesites", []):
+		var hc := Vector3(float(hs["x"]) + float(hs["size"]) * 0.5, float(hs["h"]), float(hs["z"]) + float(hs["size"]) * 0.5)
+		out.append(["Homesite", "H", Color(0.7, 1.0, 0.5), hc, "homesite"])
 	return out
 
 static func draw_marker(c: CanvasItem, at: Vector2, glyph: String, col: Color, r: float) -> void:
@@ -351,7 +355,7 @@ class MapView extends Control:
 		# lots (houses)
 		for lot in w.build.lots:
 			var r := Rect2(w2m(lot.origin), Vector2(lot.w, lot.d) * 4.0 * scale_px)
-			if lot == w.build.player_lot:
+			if lot.editable:
 				draw_rect(r, Color(1.0, 0.85, 0.3, 0.7), false, 2.0)
 				var fill: int = lot.pieces.size()
 				if fill > 0:

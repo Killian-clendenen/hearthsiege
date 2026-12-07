@@ -50,6 +50,7 @@ static var DUNGEON_RECTS: Array = []
 static var pois: Array = []          # [{id, kind, name, pos, r}]
 static var roads: Array = []         # [{pts: PackedVector2Array, w: float}]
 static var heights := PackedFloat32Array()
+static var heights_orig := PackedFloat32Array()   # as generated, before any homesite levelling (v0.4)
 static var road_d := PackedFloat32Array()
 static var biome := PackedByteArray()
 static var tint := PackedColorArray()
@@ -194,6 +195,7 @@ static func generate(s: int) -> void:
 	roads.clear()
 	_place_pois(rng)
 	_build_grids(rng)
+	heights_orig = heights.duplicate()
 	generated = true
 
 static func _add_poi(id: String, kind: String, name: String, pos: Vector3, r: float) -> Dictionary:

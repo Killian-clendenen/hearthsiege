@@ -776,6 +776,9 @@ func _inv_left(i: int) -> void:
 	if b.get("consumable", false):
 		if world:
 			world.player.drink(it["base"])
+	elif b.has("light"):
+		if world:
+			world.player.toggle_light(it["base"])
 	elif b["slot"] != "":
 		if Game.equip_from_inventory(i):
 			Audio.play("drawKnife1" if b["slot"] == "weapon" else "cloth1", -4.0)
@@ -1062,7 +1065,54 @@ const RECIPES := [
 	["Stonebound Helm (Magic)", {"stone": 10, "gold": 30}, "helm", "Crafting", 1, 1],
 	["Gem-set Ring (Rare)", {"gem": 2, "gold": 20}, "ring", "Crafting", 1, 2],
 	["Tower Shield (Rare)", {"wood": 10, "stone": 12, "gold": 60}, "tower_shield", "Crafting", 1, 2],
+	# ---- v0.4: lights and more alchemy at the bench
+	["Torch ×3 (carry for light: L)", {"wood": 1, "coal": 1}, "torch", "Crafting", 3, 0],
+	["Torch ×2 (no coal)", {"wood": 2, "hide": 1}, "torch", "Crafting", 2, 0],
+	["Stoneskin Draught ×2", {"herb": 2, "bone": 1, "stone": 2}, "potion_stoneskin", "Alchemy", 2, 0],
+	["Elixir of Might", {"ruby": 1, "herb": 2, "moonpetal": 1}, "potion_might", "Alchemy", 1, 0],
+	["Quicksilver Tonic", {"silver_ore": 1, "berries": 2, "mushroom": 1}, "potion_swift", "Alchemy", 1, 0],
+	["Troll-blood Tonic ×2", {"raw_meat": 1, "moonpetal": 1, "herb": 1}, "potion_regen", "Alchemy", 2, 0],
+	["Everglow Orb (magic light)", {"silver_ingot": 1, "sapphire": 1, "moonpetal": 2}, "everglow", "Alchemy", 1, 0],
+	# ---- v0.4: the smelter
+	["Copper Ingot", {"copper_ore": 2, "coal": 1}, "copper_ingot", "Smelting", 1, 0],
+	["Bronze Ingot ×2 (copper + tin)", {"copper_ore": 2, "tin_ore": 1, "coal": 1}, "bronze_ingot", "Smelting", 2, 0],
+	["Iron Ingot", {"iron_ore": 2, "coal": 1}, "iron_ingot", "Smelting", 1, 0],
+	["Steel Ingot (iron + coal)", {"iron_ingot": 2, "coal": 2}, "steel_ingot", "Smelting", 1, 0],
+	["Silver Ingot", {"silver_ore": 2, "coal": 1}, "silver_ingot", "Smelting", 1, 0],
+	["Charcoal ×2 (burn wood)", {"wood": 4}, "coal", "Smelting", 2, 0],
+	# ---- v0.4: the forge - weapons
+	["Bronze Sword", {"bronze_ingot": 3, "wood": 1}, "bronze_sword", "Weapons", 1, 0],
+	["Iron Sword", {"iron_ingot": 3, "wood": 1}, "iron_sword", "Weapons", 1, 0],
+	["Iron War Axe", {"iron_ingot": 4, "wood": 2}, "iron_waraxe", "Weapons", 1, 0],
+	["Steel Longsword", {"steel_ingot": 3, "hide": 1}, "steel_sword", "Weapons", 1, 0],
+	["Steel Greatsword", {"steel_ingot": 5, "hide": 2}, "steel_greatsword", "Weapons", 1, 0],
+	["Silver Dagger (bane of the dead)", {"silver_ingot": 2, "iron_ingot": 1}, "silver_dagger", "Weapons", 1, 1],
+	["Iron-tipped Bolts ×30", {"iron_ingot": 1, "feather": 2, "wood": 1}, "bolts", "Weapons", 30, 0],
+	# ---- armour
+	["Bronze Helm", {"bronze_ingot": 3}, "bronze_helm", "Armour", 1, 0],
+	["Bronze Cuirass", {"bronze_ingot": 5, "hide": 2}, "bronze_cuirass", "Armour", 1, 0],
+	["Iron Greathelm", {"iron_ingot": 3, "hide": 1}, "iron_greathelm", "Armour", 1, 0],
+	["Iron Chainmail", {"iron_ingot": 6, "hide": 2}, "iron_mail", "Armour", 1, 0],
+	["Iron-bound Shield", {"iron_ingot": 4, "wood": 3}, "iron_shield", "Armour", 1, 0],
+	["Steel Helm", {"steel_ingot": 3, "hide": 1}, "steel_helm", "Armour", 1, 0],
+	["Steel Plate", {"steel_ingot": 7, "hide": 3}, "steel_plate", "Armour", 1, 0],
+	["Silver Ruby Ring (Rare)", {"silver_ingot": 1, "ruby": 1}, "silver_ring", "Armour", 1, 2],
+	["Silver Sapphire Amulet (Rare)", {"silver_ingot": 2, "sapphire": 1}, "silver_amulet", "Armour", 1, 2],
+	["Emerald Amulet (Rare)", {"silver_ingot": 1, "emerald": 2}, "amulet", "Armour", 1, 2],
+	# ---- tools and lights
+	["Bronze Pickaxe (mines iron)", {"bronze_ingot": 2, "wood": 2}, "bronze_pick", "Tools", 1, 0],
+	["Bronze Hatchet", {"bronze_ingot": 2, "wood": 2}, "bronze_hatchet", "Tools", 1, 0],
+	["Iron Pickaxe (mines silver & gems)", {"iron_ingot": 3, "wood": 2}, "iron_pick", "Tools", 1, 0],
+	["Iron Woodaxe", {"iron_ingot": 3, "wood": 2}, "iron_woodaxe", "Tools", 1, 0],
+	["Iron Shovel (levels homesites)", {"iron_ingot": 2, "wood": 2}, "iron_shovel", "Tools", 1, 0],
+	["Steel Pickaxe", {"steel_ingot": 3, "hardwood": 1}, "steel_pick", "Tools", 1, 0],
+	["Lantern", {"iron_ingot": 1, "copper_ingot": 1, "coal": 1}, "lantern", "Tools", 1, 0],
 ]
+## Which tabs each bench offers (v0.4).
+const BENCH_TABS := {"bench": ["Crafting", "Alchemy"], "smelter": ["Smelting"], "forge": ["Weapons", "Armour", "Tools"]}
+const BENCH_TITLES := {"bench": "Crafting Bench: gear, lights and potions", "smelter": "Smelter: ore and coal into ingots", "forge": "Forge & Anvil: metal weapons, armour and tools"}
+var craft_bench := "bench"
+var craft_title: Label
 
 ## Hearth / campfire meals: [result, ingredients]
 const COOKING := [
@@ -1072,6 +1122,11 @@ const COOKING := [
 	["hearty_stew", {"raw_meat": 1, "carrot": 1, "turnip": 1}],
 	["berry_tart", {"berries": 3, "wheat": 1, "apple": 1}],
 	["hunters_feast", {"raw_meat": 2, "pumpkin": 1, "apple": 1, "herb": 1}],
+	["meat_pie", {"raw_meat": 1, "wheat": 1, "carrot": 1}],
+	["apple_pie", {"apple": 2, "wheat": 1, "berries": 1}],
+	["roast_veg", {"carrot": 1, "turnip": 1, "pumpkin": 1}],
+	["pumpkin_soup", {"pumpkin": 1, "herb": 1, "mushroom": 1}],
+	["miners_breakfast", {"raw_meat": 1, "mushroom": 1, "apple": 1, "wheat": 1}],
 ]
 var craft_tab := "Crafting"
 var craft_tab_btns := {}
@@ -1104,10 +1159,11 @@ static func cost_text(cost: Dictionary) -> String:
 	return ", ".join(cs)
 
 func _build_crafting() -> void:
-	var v := _window("crafting", "Crafting Bench", Vector2(600, 700), Vector2(70, 100))
-	v.add_child(_label("Timber, stone, hunting spoils and herbs become gear, tools and potions.", 15, "body", Color(0.7, 0.62, 0.5)))
+	var v := _window("crafting", "Crafting", Vector2(600, 700), Vector2(70, 100))
+	craft_title = _label("Timber, stone, hunting spoils and herbs become gear, tools and potions.", 16, "body", Color(0.85, 0.75, 0.55))
+	v.add_child(craft_title)
 	var tabs := HBoxContainer.new()
-	for t in ["Crafting", "Alchemy"]:
+	for t in ["Crafting", "Alchemy", "Smelting", "Weapons", "Armour", "Tools"]:
 		var tt: String = t
 		var b := _button(t, func():
 			craft_tab = tt
@@ -1125,7 +1181,15 @@ func _build_crafting() -> void:
 	craft_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(craft_list)
 
-func open_crafting(_b: BuildPiece) -> void:
+func open_crafting(b: BuildPiece) -> void:
+	craft_bench = b.def_id if b != null and BENCH_TABS.has(b.def_id) else "bench"
+	var tabs: Array = BENCH_TABS[craft_bench]
+	if not (craft_tab in tabs):
+		craft_tab = tabs[0]
+	for t in craft_tab_btns:
+		craft_tab_btns[t].visible = t in tabs
+	if craft_title:
+		craft_title.text = BENCH_TITLES[craft_bench]
 	open_window("crafting")
 	_refresh_crafting()
 

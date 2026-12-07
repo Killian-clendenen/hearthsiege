@@ -50,13 +50,20 @@ const PIECES := {
 	"crates": {"name": "Crates", "cat": "Decor", "kind": "free", "cost": {"wood": 2}, "desc": "Stacked supply crates.", "model": ["dungeon", "crates_stacked"]},
 	"garden": {"name": "Garden Bed", "cat": "Outdoors", "kind": "free", "outdoor": true, "cost": {"wood": 4}, "desc": "Plant carrots, turnips, pumpkins, wheat or herbs (seeds or one of the crop). Harvest when grown.", "size": Vector3(2.6, 0.5, 1.5)},
 	"campfire": {"name": "Campfire", "cat": "Outdoors", "kind": "free", "outdoor": true, "cost": {"wood": 3, "stone": 2}, "desc": "Cook meals outdoors. Works like the hearth.", "size": Vector3(1.6, 1.0, 1.6)},
+	"smelter": {"name": "Smelter", "cat": "Outdoors", "kind": "free", "outdoor": true, "cost": {"stone": 14, "wood": 4}, "desc": "A clay-and-stone furnace. Smelt ore into ingots, with coal as fuel.", "size": Vector3(2.0, 2.8, 2.0)},
+	"forge": {"name": "Forge & Anvil", "cat": "Outdoors", "kind": "free", "outdoor": true, "cost": {"stone": 10, "wood": 6, "gold": 40}, "desc": "Hammer ingots into weapons, armour, tools and lanterns.", "size": Vector3(2.8, 1.4, 1.6)},
+	"torch_post": {"name": "Torch Post", "cat": "Outdoors", "kind": "free", "outdoor": true, "cost": {"wood": 2}, "desc": "A tall torch to light a yard or a path. Click to light or snuff.", "size": Vector3(0.5, 2.4, 0.5)},
+	"homesite": {"name": "Homesite Stake", "cat": "Outdoors", "kind": "free", "outdoor": true, "cost": {"wood": 10, "stone": 6}, "desc": "Needs a shovel. Clears trees and rocks and levels a 20 x 20 m plot anywhere in the wilds, so you can build a new home there.", "size": Vector3(20.0, 0.4, 20.0)},
 }
+const HOMESITE_CELLS := 5
+const YARD := 24.0            # metres around a home where outdoor pieces may go
+const MAX_HOMESITES := 4
 const ORDER := ["foundation", "timber_floor", "wall", "stone_wall", "window_wall", "door_wall", "door", "roof", "gable", "floor", "stairs",
 	"bed", "bed_single", "fireplace", "chest", "bench", "table", "table_long", "table_small", "chair", "stool", "armchair", "couch", "shelf", "shelf_plain", "cabinet",
 	"rug", "rug_oval", "lamp", "wall_torch", "candles", "picture", "books", "banner", "barrel", "keg", "crates",
-	"garden", "campfire"]
+	"garden", "campfire", "torch_post", "smelter", "forge", "homesite"]
 const CATS := ["Structure", "Furniture", "Decor", "Outdoors"]
-const LIGHTS := ["lamp", "wall_torch", "candles"]
+const LIGHTS := ["lamp", "wall_torch", "candles", "torch_post"]
 
 class BuildLot:
 	var name := ""
@@ -87,6 +94,8 @@ var ghost_slot := {}
 var ghost_ok := false
 var ghost_reason := ""
 var hover_piece: BuildPiece
+var cur_lot: BuildLot          # the lot the ghost is over (the plot or a homesite, v0.4)
+var homesite_lots: Array = []  # editable lots levelled with a shovel
 
 func _ready() -> void:
 	ghost_mat = ShaderMaterial.new()
@@ -397,6 +406,103 @@ func build_visual(id: String, vis: Node3D, body: CollisionObject3D, piece: Build
 				crops.name = "Crops"
 				vis.add_child(crops)
 				piece.crop_root = crops
+		"smelter":
+			var tower := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.62
+			cm.bottom_radius = 0.95
+			cm.height = 2.1
+			tower.mesh = cm
+			tower.material_override = mats["stone"]
+			tower.position.y = 1.05
+			vis.add_child(tower)
+			var chim := MeshInstance3D.new()
+			var cm2 := CylinderMesh.new()
+			cm2.top_radius = 0.3
+			cm2.bottom_radius = 0.42
+			cm2.height = 0.7
+			chim.mesh = cm2
+			chim.material_override = mats["cobble"]
+			chim.position.y = 2.45
+			vis.add_child(chim)
+			_box(vis, Vector3(0.62, 0.5, 0.3), Vector3(0, 0.45, 0.78), Assets.flat(Color(1.0, 0.45, 0.1), 0.5, 3.0))
+			_box(vis, Vector3(0.9, 0.12, 0.5), Vector3(0, 0.76, 0.82), mats["iron"])
+			_box(vis, Vector3(1.0, 0.12, 0.5), Vector3(0, 0.12, 0.85), mats["stone"])
+			var bag := Assets.model("hex", "sack")
+			bag.scale = Vector3.ONE * 1.6
+			bag.position = Vector3(1.1, 0, 0.2)
+			vis.add_child(bag)
+			if body:
+				_col_box(body, Vector3(1.8, 2.6, 1.8), Vector3(0, 1.3, 0))
+			if piece:
+				var f3 := Fx.fire(0.45, true, 3.0)
+				f3.position = Vector3(0, 0.45, 0.8)
+				vis.add_child(f3)
+				piece.fire_node = f3
+		"forge":
+			_box(vis, Vector3(1.4, 0.9, 1.2), Vector3(-0.6, 0.45, 0), mats["stone"])
+			_box(vis, Vector3(1.0, 0.1, 0.8), Vector3(-0.6, 0.93, 0), Assets.flat(Color(1.0, 0.35, 0.08), 0.6, 3.5))
+			_box(vis, Vector3(0.18, 1.3, 0.18), Vector3(-1.15, 1.5, -0.45), mats["cobble"])
+			# anvil on a stump
+			var stump := MeshInstance3D.new()
+			var sc := CylinderMesh.new()
+			sc.top_radius = 0.3
+			sc.bottom_radius = 0.34
+			sc.height = 0.5
+			stump.mesh = sc
+			stump.material_override = mats["timber"]
+			stump.position = Vector3(0.75, 0.25, 0)
+			vis.add_child(stump)
+			var anv := Assets.flat(Color(0.16, 0.16, 0.18), 0.35)
+			anv.metallic = 0.8
+			_box(vis, Vector3(0.28, 0.25, 0.22), Vector3(0.75, 0.62, 0), anv)
+			_box(vis, Vector3(0.7, 0.16, 0.3), Vector3(0.75, 0.82, 0), anv)
+			_box(vis, Vector3(0.22, 0.1, 0.14), Vector3(1.18, 0.84, 0), anv, Vector3(0, 0, -0.3))
+			var bucket := Assets.model("hex", "bucket_water")
+			bucket.scale = Vector3.ONE * 1.5
+			bucket.position = Vector3(1.0, 0, 0.6)
+			vis.add_child(bucket)
+			if body:
+				_col_box(body, Vector3(2.6, 1.0, 1.4), Vector3(0, 0.5, 0))
+			if piece:
+				var f4 := Fx.fire(0.4, true, 2.6)
+				f4.position = Vector3(-0.6, 0.95, 0)
+				vis.add_child(f4)
+				piece.fire_node = f4
+		"torch_post":
+			_box(vis, Vector3(0.14, 2.0, 0.14), Vector3(0, 1.0, 0), mats["timber"])
+			_box(vis, Vector3(0.4, 0.08, 0.4), Vector3(0, 0.04, 0), mats["stone"])
+			var tpm := Assets.model("dungeon", "torch")
+			tpm.position = Vector3(0, 1.95, 0)
+			tpm.scale = Vector3.ONE * 0.9
+			vis.add_child(tpm)
+			if body:
+				_col_box(body, Vector3(0.3, 2.2, 0.3), Vector3(0, 1.1, 0))
+			if piece:
+				var tl := OmniLight3D.new()
+				tl.light_color = Color(1.0, 0.62, 0.32)
+				tl.light_energy = 2.6
+				tl.omni_range = 12.0
+				tl.shadow_enabled = false
+				tl.position.y = 2.6
+				vis.add_child(tl)
+				piece.lamp_light = tl
+				var tf2 := Fx.fire(0.3, false, 2.0)
+				tf2.position = Vector3(0, 2.45, 0)
+				vis.add_child(tf2)
+				piece.fire_node = tf2
+				if piece.data.get("off", false):
+					tl.visible = false
+					tf2.visible = false
+		"homesite":
+			# survey stakes and a rope square
+			var hs := HOMESITE_CELLS * CELL * 0.5
+			for cx in [-hs, hs]:
+				for cz in [-hs, hs]:
+					_box(vis, Vector3(0.14, 1.3, 0.14), Vector3(cx, 0.65, cz), mats["timber"])
+			for e in [[Vector3(0, 1.0, -hs), Vector3(hs * 2, 0.04, 0.04)], [Vector3(0, 1.0, hs), Vector3(hs * 2, 0.04, 0.04)],
+					[Vector3(-hs, 1.0, 0), Vector3(0.04, 0.04, hs * 2)], [Vector3(hs, 1.0, 0), Vector3(0.04, 0.04, hs * 2)]]:
+				_box(vis, e[1], e[0], Assets.flat(Color(0.85, 0.75, 0.5)))
 		"campfire":
 			var ring := Node3D.new()
 			vis.add_child(ring)
@@ -540,6 +646,8 @@ func in_lot(lot: BuildLot, id: String, s: Dictionary) -> bool:
 			if s.side == 0:
 				return s.i >= 0 and s.i < lot.w and s.j >= 0 and s.j <= lot.d
 			return s.j >= 0 and s.j < lot.d and s.i >= 0 and s.i <= lot.w
+	if lot.editable and PIECES[id].get("outdoor", false):
+		return lot.contains_xz(s.pos, YARD)   # v0.4: yards - outdoor pieces around any home
 	return lot.contains_xz(s.pos)
 
 ## Full validity check for placing `id` at slot `s`. Returns [ok, reason].
@@ -548,7 +656,11 @@ func check(lot: BuildLot, id: String, s: Dictionary) -> Array:
 	if s.is_empty():
 		return [false, "Point at your plot"]
 	if not in_lot(lot, id, s):
-		return [false, "Outside your plot"]
+		return [false, "Too far from your homes (stake a homesite with a shovel to build out here)" if PIECES[id].get("outdoor", false) else "Outside your plot"]
+	if PIECES[id].get("outdoor", false) and not lot.contains_xz(s.pos):
+		var wr := wild_reason(s.pos, 2.0, true)
+		if wr != "":
+			return [false, wr]
 	if s.level > 2:
 		return [false, "Too high"]
 	var key := slot_key(id, s)
@@ -698,12 +810,16 @@ func _add_door_steps(lot: BuildLot, p: BuildPiece) -> void:
 	_col_box(p, Vector3(1.9, 0.9, 0.5), Vector3(0, t1 - 0.45, out_sign * 0.4))
 	_col_box(p, Vector3(1.9, 0.9, 0.5), Vector3(0, t2 - 0.45, out_sign * 0.88))
 
-func place(id: String, s: Dictionary) -> BuildPiece:
-	var r := check(player_lot, id, s)
+func place(id: String, s: Dictionary, lot: BuildLot = null) -> BuildPiece:
+	if lot == null:
+		lot = player_lot
+	if id == "homesite":
+		return null
+	var r := check(lot, id, s)
 	if not r[0]:
 		return null
 	Game.pay(PIECES[id]["cost"])
-	var p := spawn(player_lot, id, s)
+	var p := spawn(lot, id, s)
 	var snd := "build_wood"
 	if id in ["foundation", "timber_floor", "stone_wall", "fireplace"]:
 		snd = "mine"
@@ -718,9 +834,9 @@ func place(id: String, s: Dictionary) -> BuildPiece:
 
 ## Removes a player piece with a full refund. Returns "" or a reason it can't be removed.
 func remove(p: BuildPiece) -> String:
-	if p == null or p.lot != player_lot:
+	if p == null or not p.lot.editable:
 		return "That isn't yours to remove"
-	var lot := player_lot
+	var lot: BuildLot = p.lot
 	# would anything else lose its support?
 	for other in lot.pieces.values():
 		if other == p:
@@ -801,7 +917,7 @@ func _make_ghost() -> void:
 
 ## Computes the slot under a world hit point for the current piece.
 func slot_from_hit(pos: Vector3, normal: Vector3, collider: Object) -> Dictionary:
-	var lot := player_lot
+	var lot := cur_lot if cur_lot else player_lot
 	var local := pos - lot.origin
 	var k := kind_of(current)
 	var lvl := build_level
@@ -852,11 +968,16 @@ func update_ghost(pos: Vector3, normal: Vector3, collider: Object, valid_hit: bo
 		ghost_ok = false
 		ghost_reason = "Point at your plot"
 		return
+	cur_lot = lot_at(pos, collider)
 	ghost_slot = slot_from_hit(pos, normal, collider)
-	var r := check(player_lot, current, ghost_slot)
+	var r := check(cur_lot, current, ghost_slot)
+	if current == "homesite":
+		ghost_slot["pos"] = homesite_center(pos)
+		var why := homesite_reason(ghost_slot["pos"])
+		r = [why == "", why]
 	ghost_ok = r[0]
 	ghost_reason = r[1]
-	ghost.transform = slot_transform(player_lot, current, ghost_slot)
+	ghost.transform = slot_transform(cur_lot, current, ghost_slot)
 	ghost.visible = true
 	ghost_mat.set_shader_parameter("color", Color(0.25, 1.0, 0.45) if ghost_ok else Color(1.0, 0.25, 0.2))
 
@@ -866,7 +987,9 @@ func try_place() -> BuildPiece:
 		if ghost_reason != "":
 			Game.notify.emit(ghost_reason, Color(1, 0.5, 0.4))
 		return null
-	return place(current, ghost_slot.duplicate())
+	if current == "homesite":
+		return place_homesite(ghost_slot["pos"])
+	return place(current, ghost_slot.duplicate(), cur_lot)
 
 func _set_hover(p: BuildPiece) -> void:
 	if hover_piece == p:
@@ -915,9 +1038,11 @@ func update_cutaway(player_pos: Vector3) -> void:
 					(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if hide else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 # ------------------------------------------------------------------ save / load
-func serialize() -> Array:
+func serialize(lot: BuildLot = null) -> Array:
+	if lot == null:
+		lot = player_lot
 	var out := []
-	for p in player_lot.pieces.values():
+	for p in lot.pieces.values():
 		var bp := p as BuildPiece
 		var d := {"id": bp.def_id, "i": bp.i, "j": bp.j, "side": bp.side, "level": bp.level, "rot": bp.rot,
 			"pos": [bp.free_pos.x, bp.free_pos.y, bp.free_pos.z], "yaw": bp.free_yaw, "data": bp.data.duplicate(true)}
@@ -929,14 +1054,18 @@ func serialize() -> Array:
 	out.sort_custom(func(a, b): return order[kind_of(a["id"])] * 10 + int(a["level"]) < order[kind_of(b["id"])] * 10 + int(b["level"]))
 	return out
 
-func clear_player_lot() -> void:
-	for p in player_lot.pieces.values():
+func clear_player_lot(lot: BuildLot = null) -> void:
+	if lot == null:
+		lot = player_lot
+	for p in lot.pieces.values():
 		(p as Node).queue_free()
-	player_lot.pieces.clear()
-	player_lot.next_free = 0
+	lot.pieces.clear()
+	lot.next_free = 0
 
-func deserialize(arr: Array, shift: Vector3 = Vector3.ZERO) -> void:
-	clear_player_lot()
+func deserialize(arr: Array, shift: Vector3 = Vector3.ZERO, lot: BuildLot = null) -> void:
+	if lot == null:
+		lot = player_lot
+	clear_player_lot(lot)
 	for d in arr:
 		var pos: Array = d["pos"]
 		var fp := Vector3(pos[0], pos[1], pos[2])
@@ -948,11 +1077,120 @@ func deserialize(arr: Array, shift: Vector3 = Vector3.ZERO) -> void:
 		if data.has("items"):
 			data["items"] = Game._fix_items(data["items"])
 			(data["items"] as Array).resize(Game.CHEST_SIZE)
-		var p := spawn(player_lot, d["id"], s, data)
+		var p := spawn(lot, d["id"], s, data)
 		if p.def_id == "door" and data.get("open", false):
 			p.door_open = true
 			p.door_hinge.rotation.y = deg_to_rad(-100.0)
 	update_quest()
+
+# ------------------------------------------------------------------ v0.4: homesites
+## The editable lot under a point (the plot or a homesite); outdoor pieces use the nearest home.
+func lot_at(pos: Vector3, collider: Object = null) -> BuildLot:
+	if collider is BuildPiece and (collider as BuildPiece).lot.editable:
+		return (collider as BuildPiece).lot
+	var best: BuildLot = player_lot
+	var bd := INF
+	for lot in [player_lot] + homesite_lots:
+		var l: BuildLot = lot
+		if l.contains_xz(pos, 1.0):
+			return l
+		var c := l.origin + Vector3(l.w * CELL * 0.5, 0, l.d * CELL * 0.5)
+		var dd := Vector2(pos.x - c.x, pos.z - c.z).length()
+		if dd < bd:
+			bd = dd
+			best = l
+	return best
+
+## Why the wilds at p are off-limits for building ("" if fine): villages, landmarks, roads, the crypt.
+func wild_reason(p: Vector3, margin: float, near_village_ok := false) -> String:
+	if not near_village_ok and Layout.in_safe(p, 6.0 + margin):
+		return "Too close to Hearthvale"
+	if Layout.dungeon_dist(p.x, p.z) < 8.0 + margin:
+		return "Too close to the crypt"
+	for q in Layout.pois:
+		var k: String = q["kind"]
+		if k in ["deer", "birds", "plot", "village"]:
+			continue
+		if Vector2(p.x - q["pos"].x, p.z - q["pos"].z).length() < float(q["r"]) * 0.8 + margin:
+			return "Too close to %s" % (q["name"] if q["name"] != "" else "a landmark")
+	for lot in lots:
+		var l: BuildLot = lot
+		if not l.editable and l.contains_xz(p, 4.0 + margin):
+			return "Too close to a house"
+	return ""
+
+func homesite_center(p: Vector3) -> Vector3:
+	return Vector3(snappedf(p.x, Layout.STEP), p.y, snappedf(p.z, Layout.STEP))
+
+func homesite_rect(c: Vector3) -> Rect2:
+	var hs := HOMESITE_CELLS * CELL * 0.5
+	return Rect2(c.x - hs, c.z - hs, hs * 2.0, hs * 2.0)
+
+## Validity for staking a homesite centred at c ("" if fine).
+func homesite_reason(c: Vector3) -> String:
+	if Game.tool_tier("digging") <= 0:
+		return "You need a shovel to level a homesite (forge one from iron)"
+	if homesite_lots.size() >= MAX_HOMESITES:
+		return "You already have %d homesites" % MAX_HOMESITES
+	var r := homesite_rect(c)
+	var span := r.grow(Terrain.BLEND)
+	if c.x - span.size.x * 0.5 < Layout.X_MIN + 30.0 or c.x + span.size.x * 0.5 > Layout.X_MAX - 30.0 or c.z - span.size.y * 0.5 < Layout.Z_MIN + 30.0 or c.z + span.size.y * 0.5 > Layout.Z_MAX - 30.0:
+		return "Too close to the edge of the vale"
+	for lot in lots:
+		var l: BuildLot = lot
+		var lr := Rect2(l.origin.x, l.origin.z, l.w * CELL, l.d * CELL)
+		if lr.grow(Terrain.BLEND + 4.0).intersects(r):
+			return "Too close to another building"
+	var wr := wild_reason(c, 14.0)
+	if wr != "":
+		return wr
+	for v in get_tree().get_nodes_in_group("ore_veins"):
+		if r.grow(Terrain.BLEND + 2.0).has_point(Vector2((v as Node3D).global_position.x, (v as Node3D).global_position.z)):
+			return "An ore vein is in the way - mine somewhere else"
+	if Layout.road_dist(c.x, c.z) < 18.0:
+		return "Too close to the road"
+	var lo := INF
+	var hi := -INF
+	for i in 5:
+		for j in 5:
+			var h := Layout.height(r.position.x + r.size.x * i / 4.0, r.position.y + r.size.y * j / 4.0)
+			lo = minf(lo, h)
+			hi = maxf(hi, h)
+	if lo < Layout.WATER_Y + 0.4:
+		return "Too wet to build here"
+	if hi - lo > 7.0:
+		return "Too steep to level here"
+	if not Game.can_afford(PIECES["homesite"]["cost"]):
+		return "Not enough materials"
+	return ""
+
+## Stakes and levels a homesite (through the world: terrain, trees, rocks, navigation).
+func place_homesite(c: Vector3) -> BuildPiece:
+	var why := homesite_reason(c)
+	if why != "":
+		Game.notify.emit(why, Color(1, 0.5, 0.4))
+		return null
+	Game.pay(PIECES["homesite"]["cost"])
+	if Game.world:
+		Game.world.make_homesite(c)
+	return null
+
+## Adds the editable lot for a homesite record {x, z, size, h}.
+func add_homesite_lot(hs: Dictionary) -> BuildLot:
+	var lot := add_lot("homesite_%d" % homesite_lots.size(), Vector3(float(hs["x"]), float(hs["h"]) + FOUND_H, float(hs["z"])), HOMESITE_CELLS, HOMESITE_CELLS, true)
+	homesite_lots.append(lot)
+	var hsz := HOMESITE_CELLS * CELL
+	for p in [Vector2(0, 0), Vector2(hsz, 0), Vector2(0, hsz), Vector2(hsz, hsz)]:
+		var post := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.1
+		cm.bottom_radius = 0.13
+		cm.height = 1.3
+		post.mesh = cm
+		post.material_override = mats["timber"]
+		post.position = Vector3(lot.origin.x + p.x, lot.origin.y - FOUND_H + 0.65, lot.origin.z + p.y)
+		lot.root.add_child(post)
+	return lot
 
 # ------------------------------------------------------------------ village houses
 ## Builds a furnished house on a non-editable lot. w,d in cells (d = 1 or 2). Door on the south side.

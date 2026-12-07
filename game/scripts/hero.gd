@@ -61,7 +61,98 @@ func refresh_gear() -> void:
 	set_mesh_visible("Knight_Helmet", h != null)
 	var a = Game.equipment["armor"]
 	set_mesh_visible("Knight_Cape", a != null and Game.base_of(a).get("visual", "") == "cape")
+	# v0.4: bronze / iron / steel gear shows its metal
+	if model:
+		Assets.untint(model, ["Knight_Helmet", "Knight_Body"])
+		if h != null and Game.base_of(h).has("tint"):
+			Assets.tint(model, Game.base_of(h)["tint"], ["Knight_Helmet"])
+		if a != null and Game.base_of(a).has("tint"):
+			Assets.tint(model, Game.base_of(a)["tint"], ["Knight_Body"])
+	if w != null and attach_r and Game.base_of(w).has("tint"):
+		Assets.tint(attach_r, Game.base_of(w)["tint"])
+	if s != null and attach_l and Game.base_of(s).has("tint"):
+		Assets.tint(attach_l, Game.base_of(s)["tint"])
+	_refresh_light_prop()
 	refresh_stats(false)
+
+# ------------------------------------------------------------------ v0.4: carried lights
+var carry_light: OmniLight3D
+var carry_prop: Node3D
+var _flick_t := 0.0
+
+## Lights (or puts away) a carried light item. Returns true if a light is now lit.
+func toggle_light(base_id: String = "") -> bool:
+	if base_id == "":
+		base_id = "" if Game.carried_light() != "" else Game.best_light()
+		if base_id == "" and Game.carried_light() == "":
+			Game.notify.emit("You have no torch, lantern or light to carry. Craft one at a bench.", Color(1, 0.6, 0.4))
+			return false
+	elif Game.carried_light() == base_id:
+		base_id = ""
+	Game.flags["light"] = base_id
+	refresh_gear()
+	Audio.play("fire" if base_id == "torch" else "metalClick", -6.0)
+	if base_id != "":
+		Game.notify.emit("%s lit." % Game.BASES[base_id]["name"], Color(1, 0.85, 0.5))
+	return base_id != ""
+
+func _refresh_light_prop() -> void:
+	var lid := Game.carried_light()
+	if lid == "":
+		if carry_light:
+			carry_light.queue_free()
+			carry_light = null
+		if carry_prop:
+			carry_prop.queue_free()
+			carry_prop = null
+		return
+	var L: Dictionary = Game.BASES[lid]["light"]
+	if carry_light == null:
+		carry_light = OmniLight3D.new()
+		carry_light.shadow_enabled = false
+		carry_light.omni_attenuation = 1.1
+		carry_light.light_specular = 0.15
+		carry_light.position = Vector3(0.4, 2.1, 0.3)
+		add_child(carry_light)
+	carry_light.light_color = L["color"]
+	carry_light.light_energy = L["energy"]
+	carry_light.omni_range = L["range"]
+	carry_light.set_meta("light_id", lid)
+	if carry_prop:
+		carry_prop.queue_free()
+		carry_prop = null
+	if lid == "torch" and Game.equipment["shield"] == null and not (Game.equipment["weapon"] != null and Game.base_of(Game.equipment["weapon"]).get("two_handed", false)):
+		set_offhand_model(Assets.model_path("dungeon", "torch_lit"))
+		if attach_l:
+			for c in attach_l.get_children():
+				(c as Node3D).scale = Vector3.ONE * 0.55
+	else:
+		carry_prop = Node3D.new()
+		var mi := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.11 if lid == "everglow" else 0.09
+		sm.height = sm.radius * 2.0
+		mi.mesh = sm
+		mi.material_override = Assets.flat(L["color"], 0.3, 4.0)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		carry_prop.add_child(mi)
+		carry_prop.position = Vector3(0.55, 2.35, 0.2) if lid == "everglow" else Vector3(0.38, 1.0, 0.18)
+		add_child(carry_prop)
+
+## Light flicker and the orb's bob; called from the hero's physics tick.
+func _light_tick(delta: float) -> void:
+	if carry_light == null:
+		return
+	if Game.carried_light() == "":
+		_refresh_light_prop()
+		return
+	var lid: String = carry_light.get_meta("light_id", "")
+	var L: Dictionary = Game.BASES[lid]["light"]
+	_flick_t += delta
+	if L.get("flicker", false):
+		carry_light.light_energy = float(L["energy"]) * (0.85 + 0.15 * sin(_flick_t * 13.0) * sin(_flick_t * 7.3))
+	if carry_prop and lid == "everglow":
+		carry_prop.position.y = 2.35 + sin(_flick_t * 2.0) * 0.12
 
 func attack_anim() -> String:
 	var w = Game.equipment["weapon"]
@@ -109,6 +200,7 @@ func _on_level_up(skill: String, lvl: int) -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	_light_tick(delta)
 
 # ------------------------------------------------------------------ abilities
 func can_use(id: String) -> String:

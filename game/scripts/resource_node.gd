@@ -40,8 +40,7 @@ func interact(by: Actor) -> void:
 static func swing_time(sk: String) -> float:
 	var lvl := Game.skill_level(sk)
 	var t: float = 1.05 * max(0.55, 1.0 - 0.045 * (lvl - 1))
-	if Game.has_tool(sk):
-		t *= 0.85
+	t *= 1.0 - 0.07 * Game.tool_tier(sk)   # bone 0.93, bronze 0.86, iron 0.79, steel 0.72
 	return t
 
 func hit(by: Actor) -> void:
@@ -62,7 +61,7 @@ func hit(by: Actor) -> void:
 	if Game.world:
 		Game.world.wiggle_resource(self)
 	if hp <= 0:
-		var bonus := (lvl - 1) / 2 + (1 if Game.has_tool(sk) else 0)
+		var bonus := (lvl - 1) / 2 + Game.tool_tier(sk)
 		var n := randi_range(yield_min, yield_max) + bonus
 		var rare := ""
 		var rare_n := 0
@@ -85,6 +84,14 @@ func hit(by: Actor) -> void:
 				rare_n = 1
 			Game.add_resources(0, n)
 			Fx.number(p + Vector3.UP, "+%d stone" % n, Color(0.75, 0.78, 0.82))
+			# v0.4: ordinary rocks sometimes hold a little coal or ore
+			if rare == "" and randf() < 0.3:
+				var tier := Game.tool_tier("mining")
+				var pool := ["coal", "coal", "copper_ore", "tin_ore"]
+				if tier >= 2:
+					pool.append("iron_ore")
+				rare = pool[randi() % pool.size()]
+				rare_n = 1
 		if rare != "":
 			Game.add_item(Game.make_item(rare, 0, rare_n))
 			Fx.number(p + Vector3.UP * 1.8, "+%d %s!" % [rare_n, Game.BASES[rare]["name"]], Color(0.6, 0.9, 1.0), true)
