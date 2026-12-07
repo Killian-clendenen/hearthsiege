@@ -1,9 +1,16 @@
-HEARTHSIEGE 0.3.0  -  a Dungeon Siege-style action RPG with home building
+HEARTHSIEGE 0.3.1  -  a Dungeon Siege-style action RPG with home building
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (it's a single
 file with the game data embedded). Needs a Vulkan-capable GPU (any gaming PC
 from the last ~8 years). If it runs slowly, open Settings and pick Low.
 Saves and settings go to %APPDATA%\Godot\app_userdata\Hearthsiege\
+
+NEW IN 0.3.1 (fixes)
+- Loot always lands on walkable ground and can be picked up from further away.
+- Creatures can no longer climb onto the bear-cave hill or rocks.
+- The quest board opens a proper, readable window.
+- Map labels no longer overlap.
+- Big night fights get a "battle light" so you can see what you're fighting.
 
 NEW IN 0.3.0
 - The crypt is lit, and walls between the camera and your party fade away.
