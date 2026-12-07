@@ -1157,6 +1157,8 @@ func on_actor_died(a: Actor, killer: Actor) -> void:
 			Game.notify.emit("The Bone Warden has fallen!", Color(1.0, 0.8, 0.3))
 			shake(0.8)
 			get_tree().create_timer(2.5).timeout.connect(func(): PoiBuilder.open_exit_portal(true))
+		elif a.is_boss:
+			boss_active = false
 	elif a.kind == "companion":
 		Game.notify.emit("%s has fallen! They will recover after the fight." % a.display_name, Color(1, 0.45, 0.35))
 

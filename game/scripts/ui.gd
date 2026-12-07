@@ -38,6 +38,7 @@ var boss_frame: Control
 var boss_bar: ProgressBar
 var boss_name: Label
 var boss_ref: Actor
+var boss_fading := false
 var build_panel: PanelContainer
 var build_info: RichTextLabel
 var build_buttons := {}
@@ -513,11 +514,12 @@ func show_zone(name_: String) -> void:
 
 func show_boss(b: Actor) -> void:
 	boss_ref = b
+	boss_fading = false
 	boss_name.text = b.display_name
 	boss_frame.visible = true
 	boss_frame.modulate.a = 0.0
 	boss_frame.create_tween().tween_property(boss_frame, "modulate:a", 1.0, 0.8)
-	show_zone("The Bone Warden Awakens")
+	show_zone("The Bone Warden Awakens" if b.enemy_type == "boss" else "%s stands before you" % b.display_name)
 
 func hide_boss() -> void:
 	boss_frame.visible = false
@@ -605,11 +607,14 @@ func _process(delta: float) -> void:
 	if boss_ref and is_instance_valid(boss_ref):
 		boss_bar.max_value = boss_ref.max_hp
 		boss_bar.value = boss_ref.hp
-		if boss_ref.dead or not world.boss_active:
-			if boss_frame.visible and boss_ref.dead:
+		if boss_ref.dead:
+			if boss_frame.visible:
 				boss_frame.create_tween().tween_property(boss_frame, "modulate:a", 0.0, 2.0)
 				boss_ref = null
-	elif boss_frame.visible and boss_frame.modulate.a <= 0.01:
+				boss_fading = true
+		elif world.player and boss_ref.global_position.distance_to(world.player.global_position) > 80.0:
+			hide_boss()   # left it behind (e.g. walked out of an interior)
+	elif boss_frame.visible and (boss_frame.modulate.a <= 0.01 or not boss_fading):
 		boss_frame.visible = false
 	# zone title
 	if zone_t > 0.0:

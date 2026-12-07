@@ -402,7 +402,7 @@ func run(m, d: String) -> void:
 		var at: Vector3 = st["stand"] + od * 30.0
 		await go(at, float(st["yaw"]) + PI)
 		clear_hostiles(60.0)
-		camat(st["poi"]["pos"], -22, 30)
+		camat(st["poi"]["pos"], -34, 40)
 		await secs(2.0)
 		await frames(10)
 		await shot("30_castle")
@@ -465,6 +465,7 @@ func run(m, d: String) -> void:
 		await shot("39_keep_throne")
 		freeze_ai(false)
 		clear_hostiles(300.0)
+		main.ui.hide_boss()
 		lm.leave(false)
 		await secs(0.5)
 	if want("35_party_window"):
@@ -514,23 +515,33 @@ func run(m, d: String) -> void:
 	if want("37_dragon") or want("38_giant"):
 		Game.time_of_day = 12.0
 		world._update_daylight(0.0, true)
+		# stand on a road and put the monsters further along it, where no trees grow
 		var ws := Vector3.INF
+		var ahead := Vector3.INF
 		for rd in Layout.roads:
-			for pt in (rd["pts"] as PackedVector2Array):
-				var q := Vector3(pt.x, 0, pt.y)
+			var pts: PackedVector2Array = rd["pts"]
+			for ip in range(pts.size()):
+				var q := Vector3(pts[ip].x, 0, pts[ip].y)
 				if Layout.v2(q).distance_to(Layout.v2(Layout.VILLAGE)) > 150 and Layout.biome_at(q.x, q.z) == 0:
-					ws = q
+					for jp in range(ip + 1, pts.size()):
+						if pts[jp].distance_to(pts[ip]) > 14.0:
+							ws = q
+							ahead = Vector3(pts[jp].x, 0, pts[jp].y)
+							break
+				if ws != Vector3.INF:
 					break
 			if ws != Vector3.INF:
 				break
 		if ws == Vector3.INF:
 			ws = Layout.VILLAGE + Vector3(150, 0, 0)
+			ahead = ws + Vector3(0, 0, 14)
 		await go(ws, 0.0)
 		clear_hostiles(80.0)
+		var fwd := (ahead - ws).normalized()
 		if want("37_dragon"):
-			var ed: Dictionary = world.encounters.spawn("dragon", world.ground_point(ws + Vector3(0, 0, 13)))
+			var ed: Dictionary = world.encounters.spawn("dragon", world.ground_point(ahead))
 			freeze_ai(true)
-			cam(200, -20, 17)
+			camat(ahead, -24, 20)
 			await secs(2.0)
 			await frames(10)
 			await shot("37_dragon")
@@ -538,10 +549,10 @@ func run(m, d: String) -> void:
 				(a as Node).queue_free()
 			freeze_ai(false)
 		if want("38_giant"):
-			var e2: Dictionary = world.encounters.spawn("giant", world.ground_point(ws + Vector3(-3, 0, 12)))
-			var e3: Dictionary = world.encounters.spawn("ogres", world.ground_point(ws + Vector3(6, 0, 10)))
+			var e2: Dictionary = world.encounters.spawn("giant", world.ground_point(ahead))
+			var e3: Dictionary = world.encounters.spawn("ogres", world.ground_point(ahead - fwd * 5.0 + fwd.cross(Vector3.UP) * 4.0))
 			freeze_ai(true)
-			cam(200, -24, 18)
+			camat(ahead, -24, 18)
 			await secs(2.0)
 			await frames(10)
 			await shot("38_giant")

@@ -1200,6 +1200,14 @@ func run(m) -> void:
 	ok(world.landmarks.secret_walls["catacombs"].is_open, "the opened secret wall stays open")
 	world.landmarks.leave(false)
 	await secs(0.2)
+	# a boss left far behind does not keep its health bar on screen
+	var far_boss := world.make_enemy("giant", world.player.global_position + Vector3(0, 0, 120), "test", false)
+	far_boss.set_physics_process(false)
+	main.ui.show_boss(far_boss)
+	await secs(0.1)
+	ok(not main.ui.boss_frame.visible and main.ui.boss_ref == null, "the boss bar hides once the boss is far away")
+	far_boss.queue_free()
+	world.boss_active = false
 	# ---- 15. death + respawn
 	print("[death]")
 	var pl := world.player
