@@ -17,6 +17,15 @@ All art, audio and music below is CC0 1.0 (public domain) unless noted
   Turnip, Pumpkin, Wheat, Apple  -  Quaternius, via poly.pizza  -  CC0
 - "Dragon Evolved" (the dragon)  -  Quaternius, via poly.pizza
   (https://poly.pizza/m/LlwD0QNUPj)  -  CC0
+- People (v0.6: hero, companions, villagers, wanderers, bandits, cultists, orcs,
+  lizardfolk, ogres, the hill giant)  -  Quaternius (quaternius.com)  -  CC0:
+    Universal Base Characters [Standard] (heads, hair, the ogre body)
+      https://quaternius.itch.io/universal-base-characters
+    Modular Character Outfits - Fantasy [Standard] (peasant and ranger clothes)
+      https://quaternius.itch.io/modular-character-outfits-fantasy
+    Universal Animation Library [Standard] (all human animations)
+      https://quaternius.itch.io/universal-animation-library
+  Textures downscaled to 1024 px; the heads were cut from the base bodies; recoloured in-game.
 - "Bear"  -  Google Data Arts Team (Google Poly), via poly.pizza
   (https://poly.pizza/m/Coppphok4P)  -  CC-BY 3.0
   (https://creativecommons.org/licenses/by/3.0/). Recoloured in-game.

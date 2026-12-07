@@ -468,6 +468,61 @@ func run(m, d: String) -> void:
 		main.ui.hide_boss()
 		lm.leave(false)
 		await secs(0.5)
+	# ---- v0.6 model comparison shots (same scene in v0.5 and v0.6)
+	if want("41_village_people"):
+		Game.time_of_day = 10.5
+		world._update_daylight(0.0, true)
+		var vp := Layout.VILLAGE + Vector3(2, 0, 14)
+		await go(vp, PI)
+		var fw := Vector3(0, 0, -1)
+		var row := 0
+		for key in ["tobin", "marta", "elder", "guard", "oswin"]:
+			if world.npcs.has(key):
+				var n: Actor = world.npcs[key]
+				n.place_at(world.ground_point(vp + fw * 4.5 + Vector3(-4.0 + row * 2.0, 0, -(row % 2) * 0.8)))
+				n.face_yaw = 0.0
+				if n.model:
+					n.model.rotation.y = 0.0
+				row += 1
+		for i in world.companions.size():
+			var c: Actor = world.companions[i]
+			c.place_at(world.ground_point(vp + Vector3(-1.6 + i * 3.2, 0, 0.6)))
+		freeze_ai(true)
+		camat(vp + fw * 3.0, -18, 9.5)
+		await secs(1.5)
+		await frames(10)
+		await shot("41_village_people")
+		freeze_ai(false)
+	if want("40_lineup"):
+		Game.time_of_day = 11.0
+		world._update_daylight(0.0, true)
+		var gdir := Vector3(Layout.GATES[0][1].x, 0, Layout.GATES[0][1].y).normalized()
+		var lp := Layout.VILLAGE + gdir * (Layout.SAFE_R + 26.0)
+		await go(lp, 0.0)
+		clear_hostiles(60.0)
+		var side := gdir.cross(Vector3.UP).normalized()
+		var lineup := ["goblin", "orc_raider", "lizardman", "bandit", "cultist", "skeleton_warrior", "ogre", "giant"]
+		var made := []
+		for i in lineup.size():
+			var at: Vector3 = lp + gdir * (9.0 + (4.0 if lineup[i] in ["ogre", "giant"] else 0.0)) + side * (-10.5 + i * 3.0)
+			var e: Actor = world.make_enemy(lineup[i], world.ground_point(at), "shot", false)
+			e.face_yaw = atan2(-gdir.x, -gdir.z)
+			e.rotation.y = e.face_yaw
+			made.append(e)
+		freeze_ai(true)
+		await frames(3)
+		for e in made:
+			(e as Actor).face_yaw = atan2(-gdir.x, -gdir.z)
+			if (e as Actor).model:
+				(e as Actor).model.rotation.y = atan2(-gdir.x, -gdir.z)
+		camat(lp + gdir * 9.0, -14, 15)
+		await secs(1.5)
+		await frames(10)
+		await shot("40_lineup")
+		for e in made:
+			if is_instance_valid(e):
+				(e as Node).queue_free()
+		freeze_ai(false)
 	if want("35_party_window"):
 		for it in [["greataxe", 2], ["crossbow", 1], ["mail", 1], ["helm", 1], ["potion_health", 0]]:
 			Game.add_item(Game.make_item(it[0], it[1], 3 if it[0] == "potion_health" else 1))

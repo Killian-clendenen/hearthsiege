@@ -1,9 +1,17 @@
-HEARTHSIEGE 0.5.0  -  a Dungeon Siege-style action RPG with home building
+HEARTHSIEGE 0.6.0  -  a Dungeon Siege-style action RPG with home building
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (it's a single
 file with the game data embedded). Needs a Vulkan-capable GPU (any gaming PC
 from the last ~8 years). If it runs slowly, open Settings and pick Low.
 Saves and settings go to %APPDATA%\Godot\app_userdata\Hearthsiege\
+
+NEW IN 0.6.0 (models)
+- Real-proportioned, textured people (hero, companions, villagers, wanderers, bandits,
+  cultists, the giant) replace the chibi models; free CC0 Quaternius characters,
+  outfits and animations (see CREDITS.txt).
+- Orcs, ogres, lizardfolk and the giant each have their own look now.
+- A helmet shows as a hood and body armour as pauldron and bracers on the hero.
+- Matte, muted materials on the remaining low-poly creatures.
 
 NEW IN 0.5.0 (the world)
 - Landmarks with their own interiors (entered through a fade): Castle Varn Keep,

@@ -2,10 +2,17 @@
 
 *Defend the vale. Build a home.*
 
-**Version 0.5.0**
+**Version 0.6.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.6.0 (models)
+
+- **Real-proportioned people:** the hero, Bryn, Elara, every villager and wanderer, bandits, cultists and the hill giant are now about 1.8 m tall, textured (PBR: normal and roughness maps) human models instead of the big-headed KayKit chibis. They are built from Quaternius's free (CC0) *Universal Base Characters* and *Modular Character Outfits - Fantasy* (peasant and ranger clothes in two colourways each, tinted per character, with 4 hairstyles and beards), and animated with the CC0 *Universal Animation Library* (idle, walk, jog, sword attack, punch, crossbow shot, spellcast, hits, death, pick-up, talking, sitting).
+- **Your gear on the hero:** a helmet shows as the ranger hood, body armour as the pauldron and bracers, and bronze/iron/steel still show their metal.
+- **Monsters that look like themselves:** orcs are green-skinned raiders with axes (Chieftain Grub too), ogres are huge grey-green brutes, lizardfolk are hooded green/teal fighters and shamans, the hill giant is a giant man - no more recoloured goblins and orcs.
+- **Less plastic:** the remaining low-poly creatures (goblins, wolves, deer, trolls, werewolves, skeletons, the dragon) get matte, slightly muted materials; skeletons are bone-coloured.
 
 ## What's new in 0.5.0 (the world)
 
