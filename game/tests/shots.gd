@@ -337,10 +337,10 @@ func run(m, d: String) -> void:
 		if vein:
 			Game.time_of_day = 11.0
 			world._update_daylight(0.0, true)
-			await go(vein.global_position + Vector3(2.6, 0, 2.6), PI * 1.25)
+			await go(vein.global_position + Vector3(4.0, 0, 3.0), PI * 1.3)
 			clear_hostiles(40.0)
 			freeze_ai(true)
-			cam(45, -28, 9)
+			cam(53, -32, 11)
 			await secs(1.5)
 			await frames(8)
 			await shot("23_ore_vein")
