@@ -2,10 +2,18 @@
 
 *Defend the vale. Build a home.*
 
-**Version 0.7.0**
+**Version 0.7.1**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.7.1 (fine-tuning)
+
+- **Guards that fight:** Guard Aldric and Captain Hale charge raiders that come near the north gate, can be beaten down but never killed, and walk back to their posts afterwards.
+- **Combat feel:** your blows jolt the camera slightly and knock enemies back a touch, and the screen edges flash red when you're hurt. Kills landed by your companions now give you more skill XP (35% instead of 20%).
+- **Clearer target frame:** shows level, current/max health and a colour-coded Easy / Tough / Deadly tag compared with your level.
+- **Sword stance:** people carrying a one-handed weapon idle in a sword stance instead of holding the blade out sideways at the hip.
+- **Ogre knees** no longer poke through their trousers.
 
 ## What's new in 0.7.0 (a proper start, creatures that fight)
 

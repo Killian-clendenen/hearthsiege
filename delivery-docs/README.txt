@@ -1,9 +1,16 @@
-HEARTHSIEGE 0.7.0  -  a Dungeon Siege-style action RPG with home building
+HEARTHSIEGE 0.7.1  -  a Dungeon Siege-style action RPG with home building
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (it's a single
 file with the game data embedded). Needs a Vulkan-capable GPU (any gaming PC
 from the last ~8 years). If it runs slowly, open Settings and pick Low.
 Saves and settings go to %APPDATA%\Godot\app_userdata\Hearthsiege\
+
+NEW IN 0.7.1 (fine-tuning)
+- The gate guards (Aldric, Captain Hale) really fight raiders now.
+- Hits jolt the camera and knock enemies back; red screen edges when you're hurt.
+- More skill XP when companions land the killing blow.
+- Target frame shows level, health and Easy / Tough / Deadly.
+- Sword-carriers idle in a sword stance; ogre knees no longer clip.
 
 NEW IN 0.7.0 (a proper start, creatures that fight)
 - New Game > "Play the story intro and tutorial": a short narrated flyover of the
