@@ -429,7 +429,7 @@ func _build_hud() -> void:
 	tsb.set_content_margin_all(6)
 	target_frame.add_theme_stylebox_override("panel", tsb)
 	target_frame.position = Vector2(800 - 150, 60)
-	target_frame.custom_minimum_size = Vector2(300, 0)
+	target_frame.custom_minimum_size = Vector2(340, 0)
 	target_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tv := VBoxContainer.new()
 	target_frame.add_child(tv)
@@ -603,7 +603,23 @@ func _process(delta: float) -> void:
 		tgt = pl.target
 	if tgt and not tgt.is_boss:
 		target_frame.visible = true
-		target_name.text = "%s  (Lv %d)" % [tgt.display_name, tgt.level]
+		# v0.7.1: level and health at a glance, coloured by how dangerous it is for you
+		var diff := tgt.level - Game.hero_level()
+		var tag := ""
+		var col := Color(0.98, 0.9, 0.75)
+		if diff >= 3:
+			tag = "  ·  Deadly"
+			col = Color(1.0, 0.35, 0.3)
+		elif diff >= 1:
+			tag = "  ·  Tough"
+			col = Color(1.0, 0.65, 0.3)
+		elif diff <= -3:
+			tag = "  ·  Easy"
+			col = Color(0.7, 0.75, 0.7)
+		target_name.text = "%s  (Lv %d)  %d/%d%s" % [tgt.display_name, tgt.level, int(ceil(tgt.hp)), int(tgt.max_hp), tag]
+		target_name.add_theme_color_override("font_color", col)
+		target_frame.reset_size()
+		target_frame.position.x = 800 - target_frame.size.x * 0.5
 		target_bar.max_value = tgt.max_hp
 		target_bar.value = tgt.hp
 	elif ctrl and ctrl.hover and not (ctrl.hover is Actor) and ctrl.hover.has_method("interact_name"):
@@ -2203,7 +2219,7 @@ var hint_title: Label
 var hint_text: Label
 var hint_id := ""
 var edge_arrow: Label
-var hurt_rect: TextureRect
+var hurt_rect: ColorRect
 var _hurt_tw: Tween
 var _guide_t := 0.0
 var _hint_queue: Array = []
@@ -2270,21 +2286,12 @@ func _build_guide() -> void:
 	hv.add_child(hb)
 	hud.add_child(hint_panel)
 
-	hurt_rect = TextureRect.new()
-	var gt := GradientTexture2D.new()
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.5, 0.5)
-	gt.fill_to = Vector2(1.05, 0.5)
-	var gr := Gradient.new()
-	gr.set_color(0, Color(0.6, 0.0, 0.0, 0.0))
-	gr.set_color(1, Color(0.75, 0.02, 0.0, 0.85))
-	gr.add_point(0.62, Color(0.6, 0.0, 0.0, 0.0))
-	gt.gradient = gr
-	gt.width = 256
-	gt.height = 144
-	hurt_rect.texture = gt
-	hurt_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	hurt_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	hurt_rect = ColorRect.new()
+	var sh := Shader.new()
+	sh.code = "shader_type canvas_item;\nvoid fragment() {\n\tvec2 d = (UV - vec2(0.5)) * vec2(2.0, 2.0);\n\tfloat r = length(d * vec2(0.85, 1.0));\n\tCOLOR = vec4(0.78, 0.03, 0.0, smoothstep(0.5, 1.2, r) * 0.95 * COLOR.a);\n}\n"
+	var smat := ShaderMaterial.new()
+	smat.shader = sh
+	hurt_rect.material = smat
 	hurt_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hurt_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hurt_rect.modulate.a = 0.0
@@ -2386,6 +2393,8 @@ func hurt_flash(strength: float) -> void:
 		return
 	if _hurt_tw and _hurt_tw.is_valid():
 		_hurt_tw.kill()
-	hurt_rect.modulate.a = maxf(hurt_rect.modulate.a, strength * 0.75)
+	hurt_rect.position = Vector2.ZERO
+	hurt_rect.size = get_viewport().get_visible_rect().size
+	hurt_rect.modulate.a = maxf(hurt_rect.modulate.a, strength * 0.9)
 	_hurt_tw = create_tween()
-	_hurt_tw.tween_property(hurt_rect, "modulate:a", 0.0, 0.45)
+	_hurt_tw.tween_property(hurt_rect, "modulate:a", 0.0, 0.6)
