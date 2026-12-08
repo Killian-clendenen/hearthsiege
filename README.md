@@ -2,10 +2,20 @@
 
 *Defend the vale. Build a home.*
 
-**Version 0.6.0**
+**Version 0.7.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.7.0 (a proper start, creatures that fight)
+
+- **Story intro:** a new game (with *Play the story intro and tutorial* ticked) opens on slow camera flights over the vale, the goblin village and the crypt at dusk, with narration cards that set up who you are and why you came. Space or Esc skips it, a click moves to the next card.
+- **A calm arrival:** you walk in along the north road on a quiet morning and Captain Hale meets you at the gate and sends you to Elder Maren. Nothing can hurt you until you take control.
+- **A guided first day:** eleven short objectives that open one system at a time: talk to Maren, find the well (moving and the camera), equip your sword and shield, drive off a goblin whelp by the south gate (a safe first fight), pick up its loot, gather wood and stone, claim your plot and build a floor, doorway and door, cook at the new campfire in the square, recruit Bryn the smith, take a bounty from the quest board, and report back. Elara waits near the farm and can join any time. Skip it from the pause menu or by telling Maren you know your way around.
+- **Objective tracker, waypoints and tips:** a panel above the quest list shows the current step and how far away it is, a golden beacon marks the spot in the world, an arrow at the screen edge points to it when it is off screen, and one-time tips explain each new system (low health, nightfall, levelling up...). Turn tips off in Settings or from the tip itself.
+- **A gentle first day:** while the tutorial runs (or on day 1 if you skip it) there are no wandering war bands or raids, Captain Hale won't sound the horn, and within 260 m of Hearthvale the big creatures leave you alone unless attacked; wolves and goblins notice you later.
+- **Every creature fights:** all 24 hostile types were audited with an automated probe (spawn each next to the hero and out of range, time the first hit). Archers and bandit archers now shoot, cultists, shamans and skeleton mages cast instead of punching at range; ogres, the giant, the bandit lord and Grub swing two-handed; the bear rears up and lunges; the dragon no longer freezes on a missing animation; raiders march into the square instead of milling at the gate; creatures no longer give up on prey standing near their den because the path detoured; creatures that can't get home settle where they are instead of walking in place. Deer and stags bolt in a straight line instead of dithering.
+- The camera starts a little closer (people looked tiny).
 
 ## What's new in 0.6.0 (models)
 

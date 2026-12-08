@@ -1428,7 +1428,8 @@ func _onboarding() -> void:
 	var began: bool = await wait_until(func(): return Tutorial.step() == 0, 5.0)
 	ok(began and not world.god_mode, "closing the greeting starts the tutorial")
 	ok(tut.beacon.visible and tut.beacon.global_position.distance_to(world.npcs["elder"].global_position) < 1.0, "a waypoint beacon marks Elder Maren")
-	ok(ui.obj_panel.visible and ui.obj_text.text.contains("Maren"), "the objective tracker shows the first step")
+	var shown: bool = await wait_until(func(): return ui.obj_panel.visible and ui.obj_text.text.contains("Maren"), 2.0)
+	ok(shown, "the objective tracker shows the first step")
 	# 1 talk
 	world.talk(world.npcs["elder"])
 	await get_tree().process_frame

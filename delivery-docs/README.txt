@@ -1,9 +1,22 @@
-HEARTHSIEGE 0.6.0  -  a Dungeon Siege-style action RPG with home building
+HEARTHSIEGE 0.7.0  -  a Dungeon Siege-style action RPG with home building
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (it's a single
 file with the game data embedded). Needs a Vulkan-capable GPU (any gaming PC
 from the last ~8 years). If it runs slowly, open Settings and pick Low.
 Saves and settings go to %APPDATA%\Godot\app_userdata\Hearthsiege\
+
+NEW IN 0.7.0 (a proper start, creatures that fight)
+- New Game > "Play the story intro and tutorial": a short narrated flyover of the
+  vale (Space/Esc skips), a calm arrival where Captain Hale greets you, then a
+  guided first day: talk, move, equip, a safe first fight, loot, gather, build a
+  floor/doorway/door, cook, recruit Bryn, take a bounty, report back.
+- Objective tracker, a golden waypoint beacon with an off-screen arrow, and
+  one-time tips (turn them off in Settings). Skip the tutorial from the pause menu.
+- A gentle first day: no raids or war bands, big creatures near the village leave
+  you alone unless attacked.
+- Every hostile creature audited: archers shoot, casters cast, brutes swing
+  two-handed, the bear lunges, raiders push into the square, creatures no longer
+  give up the chase on a detour. Deer flee properly. Camera a touch closer.
 
 NEW IN 0.6.0 (models)
 - Real-proportioned, textured people (hero, companions, villagers, wanderers, bandits,

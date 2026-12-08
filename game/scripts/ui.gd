@@ -1655,10 +1655,23 @@ func open_dialog(who: String, text: String, opts: Array) -> void:
 	for o in opts:
 		dialog_opts.add_child(_button(o[0], o[1]))
 	dialog_panel.visible = true
+	_fit_dialog()
+	Audio.play("bookOpen", -6.0)
+	# v0.7: the rich text lays out a frame later; refit so the first dialog of a session
+	# doesn't measure the text one word per line and balloon off the top of the screen
+	_fit_dialog_later()
+
+func _fit_dialog() -> void:
 	dialog_panel.size = Vector2(840, 0)
 	dialog_panel.reset_size()
-	dialog_panel.position.y = 900 - 40 - dialog_panel.size.y
-	Audio.play("bookOpen", -6.0)
+	dialog_panel.position.y = maxf(900 - 40 - dialog_panel.size.y, 20.0)
+
+func _fit_dialog_later() -> void:
+	for i in 3:
+		await get_tree().process_frame
+		if not dialog_panel.visible:
+			return
+		_fit_dialog()
 
 func close_dialog() -> void:
 	if dialog_panel.visible:

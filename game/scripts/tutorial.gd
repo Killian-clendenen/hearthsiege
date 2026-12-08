@@ -244,7 +244,9 @@ func _process(delta: float) -> void:
 			beacon.visible = false
 		return
 	var tgt = target_pos()
-	beacon.visible = tgt != null
+	# the beacon guides from afar; up close (or once the fight is on) it would only be in the way
+	beacon.visible = tgt != null and (Layout.v2(world.player.global_position).distance_to(Layout.v2(tgt)) > 7.0 or step_id() in ["talk", "report", "recruit"]) \
+		and not (step_id() == "fight" and whelp and is_instance_valid(whelp) and whelp.target != null)
 	if tgt != null:
 		beacon.global_position = tgt
 		beacon_label.position.y = 3.2 + sin(_t * 3.0) * 0.25
