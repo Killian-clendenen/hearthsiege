@@ -1479,6 +1479,24 @@ func _quest_line(npc: Actor, q: String, offer: String, active: String, done: Str
 	else:
 		ui.open_dialog(npc.display_name, done, [["Farewell.", func(): ui.close_dialog()]])
 
+## v0.8 gold sink: a trainer teaches for gold.
+func _training_dialog(npc: Actor, which: Array, msg := "") -> void:
+	var opts := []
+	for sk in which:
+		var s: String = sk
+		var lbl := "%s (level %d) - %d gold" % [Game.TRAIN_NAMES[s], int(Game.skills[s]["lvl"]), Game.train_cost(s)]
+		if Game.trained_today(s):
+			lbl = "%s - done for today" % Game.TRAIN_NAMES[s]
+		opts.append([lbl, func():
+			var err := Game.train(s)
+			if err == "":
+				Audio.play("handleCoins", -4.0)
+				_training_dialog(npc, which, "Good. Again, slower... there. You've learned something today. (%s +xp)" % Game.TRAIN_NAMES[s])
+			else:
+				_training_dialog(npc, which, err)])
+	opts.append(["That's all.", func(): ui.close_dialog()])
+	ui.open_dialog(npc.display_name, msg if msg != "" else "Lessons cost coin, and they're worth every piece. One a day per skill - any more and it won't stick.", opts)
+
 ## v0.8: the giver takes the quest item back and pays out (rare materials, sometimes a new place).
 func _turn_in_dialog(npc: Actor, q: String, done: String) -> void:
 	var d: Dictionary = Game.QUEST_DEFS[q]
@@ -1509,6 +1527,10 @@ func _talk_v05(npc: Actor, who: String) -> void:
 				ui.close_dialog()
 				landmarks.free_captive(npc)], ["Wait a moment", func(): ui.close_dialog()]])
 		"hessa":
+			if Game.quest_state("locket") == "done":
+				ui.open_dialog(npc.display_name, "Edwin's locket is back where it belongs. Bless you, dear. My grandmother taught me the old ways - the green magic and the other kind. I could teach you, for a little coin.",
+					[["Teach me (gold)", func(): _training_dialog(npc, ["nature_magic", "combat_magic"])], ["Farewell.", func(): ui.close_dialog()]])
+				return
 			_quest_line(npc, "locket", "Grave robbers dug up my Edwin at Greyholm Cemetery (%s) and took the locket I buried with him. They say the catacombs under the mausoleum have hidden rooms... robbers love a hidden room." % direction_to("lm_cemetery"),
 				"Search the catacombs under Greyholm's mausoleum. Look for a cracked wall - knock on it.",
 				"Edwin's locket is back where it belongs. Bless you, dear.", "I'll find your locket.")
@@ -1532,13 +1554,13 @@ func _hale_raid_option(npc: Actor, castle_done := false) -> void:
 		ui.open_dialog(npc.display_name, txt + "The raiders are here - to the gates!", [["Go!", func(): ui.close_dialog()]])
 		return
 	if Game.early_ramp():
-		ui.open_dialog(npc.display_name, txt + "The war bands are licking their wounds for now. Settle in first - learn the village, build yourself a roof. When you're ready, I'll be here with the horn.", [["Understood.", func(): ui.close_dialog()]])
+		ui.open_dialog(npc.display_name, txt + "The war bands are licking their wounds for now. Settle in first - learn the village, build yourself a roof. When you're ready, I'll be here with the horn.", [["Train me (gold)", func(): _training_dialog(npc, ["melee", "ranged"])], ["Understood.", func(): ui.close_dialog()]])
 		return
 	ui.open_dialog(npc.display_name, txt + "Our scouts see war bands gathering. If you're ready, I'll sound the horn and we'll meet the next one at the gate instead of waiting for it.", [["Sound the horn - I'm ready.", func():
 		if rs != "active":
 			Game.accept_bounty("raid")
 		encounters.raid_soon(12.0)
-		ui.close_dialog()], ["Not yet.", func(): ui.close_dialog()]])
+		ui.close_dialog()], ["Train me (gold)", func(): _training_dialog(npc, ["melee", "ranged"])], ["Not yet.", func(): ui.close_dialog()]])
 
 func _talk_elder(npc: Actor) -> void:
 	if tutorial and Tutorial.active():

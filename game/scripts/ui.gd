@@ -1157,14 +1157,14 @@ func _refresh_chest() -> void:
 
 # --------------------------------------------------------------- shop
 func _build_shop() -> void:
-	var v := _window("shop", "Tobin's Wares", Vector2(600, 600), Vector2(60, 110))
+	var v := _window("shop", "Tobin's Wares", Vector2(600, 680), Vector2(60, 90))
 	v.add_child(_label("Click to buy. Click items in your pack to sell them.", 15, "body", Color(0.7, 0.62, 0.5)))
 	var grid := GridContainer.new()
 	grid.columns = 8
 	grid.add_theme_constant_override("h_separation", 5)
 	grid.add_theme_constant_override("v_separation", 5)
 	v.add_child(grid)
-	for i in 16:
+	for i in 24:
 		var sl := UIW.ItemSlot.new(62)
 		sl.index = i
 		sl.tip_owner = self
@@ -1198,6 +1198,19 @@ func _restock() -> void:
 	var lvl := 1 + Game.hero_level() / 3
 	for i in 6:
 		shop_stock.append(Game.roll_loot(lvl + 1, 0.35))
+	# v0.8: crafting supplies worth spending gold on
+	shop_stock.append(Game.make_item("iron_ingot", 0, 8))
+	shop_stock.append(Game.make_item("hide", 0, 6))
+	shop_stock.append(Game.make_item("coal", 0, 12))
+	shop_stock.append(Game.make_item("bolts", 0, 40))
+	if Game.flags.get("unlock_tobin_backroom", false):
+		# the back room, opened when you returned his ledger
+		for b in ["steel_ingot", "silver_ingot"]:
+			shop_stock.append(Game.make_item(b, 0, 5))
+		for b in ["ruby", "sapphire", "emerald"]:
+			shop_stock.append(Game.make_item(b, 0, 2))
+		shop_stock.append(Game.make_item("potion_greater", 0, 3))
+		shop_stock.append(Game.roll_loot(lvl + 2, 0.9))
 
 func _refresh_shop() -> void:
 	for i in shop_slots.size():

@@ -1148,6 +1148,27 @@ func run(m) -> void:
 	Game.inventory[Game.inventory.find(null)] = Game.make_item("lost_ledger", 3)
 	Game.tidy_quest_items()
 	ok(Game.count_item("lost_ledger") == 0, "loading an old save clears a finished quest's leftover item")
+	# v0.8 gold sinks
+	ok(Game.sell_value(Game.make_item("ruby", 0)) == 16 and Game.buy_value(Game.make_item("ruby", 0)) == 72, "traders pay less: a ruby sells for 16 (buys for 72)")
+	ui.shop_stock.clear()
+	ui.open_shop()
+	var backroom := false
+	var supplies := false
+	for it5 in ui.shop_stock:
+		backroom = backroom or it5["base"] == "steel_ingot"
+		supplies = supplies or it5["base"] == "iron_ingot"
+	ok(supplies and backroom and ui.shop_stock.size() <= ui.shop_slots.size(), "Tobin sells ingots and supplies, and his back room stock (%d items)" % ui.shop_stock.size())
+	ui.close_window("shop")
+	ui.close_window("inventory")
+	Game.add_gold(5000)
+	var g5 := Game.gold
+	var c5 := Game.train_cost("melee")
+	var lv5 := int(Game.skills["melee"]["lvl"])
+	var xp5 := float(Game.skills["melee"]["xp"])
+	ok(Game.train("melee") == "" and Game.gold == g5 - c5 and (int(Game.skills["melee"]["lvl"]) > lv5 or float(Game.skills["melee"]["xp"]) > xp5), "pay %d gold for a swordplay lesson and gain skill xp" % c5)
+	ok(Game.train("melee") != "" and Game.gold == g5 - c5, "only one lesson per skill per day")
+	ok(Game.train_cost("melee") >= c5, "lessons cost more as you improve")
+	Game.add_gold(-mini(Game.gold, 5000 - c5))
 	# new creatures
 	var ws5 := wild_spot()
 	await go(ws5)

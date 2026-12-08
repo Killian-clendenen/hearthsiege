@@ -852,6 +852,28 @@ func start_quest(q: String) -> void:
 	if ti != "" and count_item(ti) > 0:
 		set_progress(q, QUEST_DEFS[q]["objectives"][0][0], 1)
 
+## v0.8 gold sink: paid training. Half a level of xp, once per skill per day; the price climbs with the level.
+const TRAIN_NAMES := {"melee": "Swordplay", "ranged": "Marksmanship", "combat_magic": "Battle magic", "nature_magic": "Nature magic"}
+
+func train_cost(s: String) -> int:
+	return int(25.0 + xp_to_next(int(skills[s]["lvl"])) * 0.9)
+
+func trained_today(s: String) -> bool:
+	return int(flags.get("trained_" + s, -1)) == day
+
+## Returns "" on success, or why not.
+func train(s: String) -> String:
+	if trained_today(s):
+		return "That's enough %s for today. Come back tomorrow." % TRAIN_NAMES[s].to_lower()
+	var c := train_cost(s)
+	if gold < c:
+		return "That lesson costs %d gold." % c
+	add_gold(-c)
+	flags["trained_" + s] = day
+	flags["gold_trained"] = int(flags.get("gold_trained", 0)) + c
+	add_skill_xp(s, xp_to_next(int(skills[s]["lvl"])) * 0.5)
+	return ""
+
 ## v0.8: game time in days (for container restocks).
 func now_days() -> float:
 	return float(day) + time_of_day / 24.0
@@ -1177,7 +1199,7 @@ func chest_take(items: Array, idx: int) -> bool:
 
 func sell_value(it: Dictionary) -> int:
 	var v := int(base_of(it).get("value", 5))
-	v = int(v * [1.0, 1.8, 3.0, 6.0][int(it.get("rarity", 0))] * 0.4)
+	v = int(v * [1.0, 1.8, 3.0, 6.0][int(it.get("rarity", 0))] * 0.28)   # v0.8: traders pay less (was 0.4)
 	return max(v * int(it.get("count", 1)), 1)
 
 func buy_value(it: Dictionary) -> int:
