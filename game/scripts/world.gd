@@ -1438,6 +1438,9 @@ func talk(npc: Actor) -> void:
 		"elder":
 			_talk_elder(npc)
 		"tobin":
+			if Game.can_turn_in("ledger"):
+				_turn_in_dialog(npc, "ledger", "My ledger, safe and sound! Business as usual, friend.")
+				return
 			ui.open_dialog(npc.display_name, "Welcome, welcome! Potions, timber, stone, a blade or two - Tobin has it all. And I'll buy whatever you drag back from the woods.", [["Show me your wares", func(): ui.open_shop()],
 				["You look worried, Tobin.", func(): _quest_line(npc, "ledger", "My ledger! Every debt in Hearthvale, written in my own hand. I left it in the cellar of the old farmstead %s when goblins ran me off. The cellar's hidden behind the pantry wall - knock on the cracked boards." % direction_to("lm_farmstead"),
 					"The Abandoned Farmstead is %s. Cellar's behind the pantry wall." % direction_to("lm_farmstead"), "My ledger, safe and sound! Business as usual, friend.", "I'll fetch it.")],
@@ -1461,6 +1464,9 @@ func talk(npc: Actor) -> void:
 
 func _quest_line(npc: Actor, q: String, offer: String, active: String, done: String, accept: String, on_accept := Callable()) -> void:
 	var st := Game.quest_state(q)
+	if Game.can_turn_in(q):
+		_turn_in_dialog(npc, q, done)
+		return
 	if st == "inactive":
 		ui.open_dialog(npc.display_name, offer, [[accept, func():
 			Game.start_quest(q)
@@ -1472,6 +1478,22 @@ func _quest_line(npc: Actor, q: String, offer: String, active: String, done: Str
 		ui.open_dialog(npc.display_name, active, [["I'm on it.", func(): ui.close_dialog()]])
 	else:
 		ui.open_dialog(npc.display_name, done, [["Farewell.", func(): ui.close_dialog()]])
+
+## v0.8: the giver takes the quest item back and pays out (rare materials, sometimes a new place).
+func _turn_in_dialog(npc: Actor, q: String, done: String) -> void:
+	var d: Dictionary = Game.QUEST_DEFS[q]
+	var item_name: String = Game.BASES[d["turnin"]]["name"]
+	ui.open_dialog(npc.display_name, d.get("turnin_say", "You have it!"), [["Give %s" % item_name, func():
+		Game.turn_in(q)
+		_clear_marker(npc)
+		Audio.play("handleCoins", -4.0)
+		var extra := ""
+		match str(d["reward"].get("unlock", "")):
+			"deep_catacombs":
+				extra = "\n\nEdwin used to say there were stairs under Greyholm that went down further than any grave should. Take his old key-stone; it turns where the others won't."
+			"tobin_backroom":
+				extra = "\n\nAnd for you, friend, the back room is open: ingots, gems and the good stuff. Fair prices. Mostly."
+		ui.open_dialog(npc.display_name, done + extra, [["Farewell.", func(): ui.close_dialog()]])], ["Not yet.", func(): ui.close_dialog()]])
 
 ## v0.5 villagers: new quest givers and townsfolk.
 func _talk_v05(npc: Actor, who: String) -> void:
@@ -1838,7 +1860,26 @@ func _process(delta: float) -> void:
 		plot_outline.visible = build.active or player.global_position.distance_to(Layout.PLOT_CENTER) < 30.0
 
 ## Once a second: navmesh streaming, buffs, forage regrowth, garden growth and actor culling.
+var restock_t := 0.0
+
+## v0.8: looted chests, urns and barrels refill on their own staggered clocks - out of the hero's sight.
+func restock_containers(force_near := false) -> int:
+	var n := 0
+	for o in get_tree().get_nodes_in_group("containers"):
+		var tc := o as TreasureChest
+		if tc == null or tc.is_queued_for_deletion() or not tc.restock_due():
+			continue
+		if not force_near and tc.global_position.distance_to(player.global_position) < 22.0:
+			continue
+		tc.restock()
+		n += 1
+	return n
+
 func _slow_tick() -> void:
+	restock_t -= 1.0
+	if restock_t <= 0.0:
+		restock_t = 6.0
+		restock_containers()
 	navs.update(player.global_position)
 	nav_ready = navs.is_ready_at(player.global_position)
 	Game.tick_buffs()

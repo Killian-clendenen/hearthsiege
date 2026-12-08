@@ -542,6 +542,33 @@ func run(m) -> void:
 		await secs(0.5)
 		ok(urn.opened and Game.flags.get("chest_" + urn.chest_id, false), "smash an urn")
 		ok(get_tree().get_nodes_in_group("loot").size() > loot0, "it spills loot")
+		# v0.8: restocking
+		ok(not urn.restock_due() and world.restock_containers(true) == 0, "a freshly looted urn doesn't refill straight away")
+		var days := []
+		var all_days_ok := true
+		for n in get_tree().get_nodes_in_group("containers"):
+			var dd := TreasureChest.restock_days((n as TreasureChest).chest_id)
+			all_days_ok = all_days_ok and dd >= 2.0 and dd <= 7.0
+			if not (dd in days):
+				days.append(dd)
+		ok(all_days_ok and days.size() >= 8, "containers restock over 2-7 in-game days, staggered (%d different delays)" % days.size())
+		var uid: String = urn.chest_id
+		var upos: Vector3 = urn.global_position
+		Game.flags["chest_t_" + uid] = Game.now_days() - TreasureChest.restock_days(uid) - 0.1
+		ok(urn.restock_due(), "after its restock delay the urn is due")
+		world.restock_containers(true)
+		await secs(0.2)
+		var fresh: TreasureChest = null
+		for n in get_tree().get_nodes_in_group("containers"):
+			if (n as TreasureChest).chest_id == uid and not n.is_queued_for_deletion():
+				fresh = n
+		ok(fresh != null and not fresh.opened and fresh.is_in_group("interactable") and fresh.global_position.distance_to(upos) < 0.1 and not Game.flags.has("chest_" + uid),
+			"the urn is back, whole and full, in the same spot")
+		if fresh:
+			var l1 := get_tree().get_nodes_in_group("loot").size()
+			fresh.interact(p)
+			await secs(0.3)
+			ok(get_tree().get_nodes_in_group("loot").size() > l1 or fresh.kind != "urn", "and it can be looted again")
 	var dest := world.unstuck()
 	ok(dest.distance_to(Layout.crypt_outside()) < 3.0 and world.zone != "dungeon", "Unstuck from inside the crypt puts you at its entrance")
 	await go(Layout.cw(0, -84, Layout.crypt_floor))
@@ -1029,7 +1056,11 @@ func run(m) -> void:
 	ok(locket5 != null and locket5.global_position.distance_to(secret_c) < 6.0, "Hessa's locket lies in the secret room")
 	if locket5:
 		locket5.interact(world.player)
-	ok(Game.quest_state("locket") == "done", "picking up the locket completes 'The Widow's Locket'")
+	ok(Game.quest_state("locket") == "active" and Game.quest_progress("locket", "locket") == 1, "picking up the locket ticks 'find' but Hessa still waits")
+	var silver5 := Game.count_item("silver_ingot")
+	ok(Game.can_turn_in("locket") and Game.turn_in("locket"), "handing the locket to Hessa completes 'The Widow's Locket'")
+	ok(Game.count_item("heirloom_locket") == 0, "the locket leaves the pack when handed over")
+	ok(Game.count_item("silver_ingot") == silver5 + 3 and Game.flags.get("unlock_deep_catacombs", false), "Hessa pays in silver ingots and unlocks the deep catacombs")
 	# saving inside puts you at the door on load
 	var sv5: Array = world.get_save_state()["player"]
 	ok(float(sv5[0]) < 1000.0, "saving inside an interior stores the outside door")
@@ -1078,7 +1109,23 @@ func run(m) -> void:
 	Game.start_quest("ledger")
 	lm5.ensure_built("farmhouse")
 	Game.add_item(Game.make_item("lost_ledger", 3))
-	ok(Game.quest_state("ledger") == "done", "recovering Tobin's ledger completes his quest")
+	ok(Game.quest_state("ledger") == "active", "picking up the ledger doesn't finish the quest by itself")
+	var steel5 := Game.count_item("steel_ingot")
+	Game.turn_in("ledger")
+	ok(Game.quest_state("ledger") == "done", "handing Tobin his ledger completes his quest")
+	ok(Game.count_item("steel_ingot") == steel5 + 2 and Game.flags.get("unlock_tobin_backroom", false), "Tobin pays in steel and opens his back room")
+	var no_quest_items := true
+	for s5 in Game.inventory:
+		if s5 != null and Game.base_of(s5).get("quest_item", false):
+			no_quest_items = false
+	ok(no_quest_items, "no quest item is left in the pack once its quest is done")
+	# found before asked: accept and hand over in one go; old saves get tidied
+	Game.quests["ledger"] = {"state": "inactive", "progress": {}}
+	Game.add_item(Game.make_item("lost_ledger", 3))
+	ok(Game.can_turn_in("ledger") and Game.turn_in("ledger") and Game.quest_state("ledger") == "done", "a ledger found before Tobin asks can be handed straight in")
+	Game.inventory[Game.inventory.find(null)] = Game.make_item("lost_ledger", 3)
+	Game.tidy_quest_items()
+	ok(Game.count_item("lost_ledger") == 0, "loading an old save clears a finished quest's leftover item")
 	# new creatures
 	var ws5 := wild_spot()
 	await go(ws5)

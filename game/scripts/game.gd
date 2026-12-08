@@ -229,10 +229,14 @@ const QUEST_DEFS := {
 		"objectives": [["rescue", "Free Tamsin in Mossback Cave", 1]], "reward": {"gold": 200, "item": "rare", "xp": 200}},
 	"locket": {"title": "The Widow's Locket", "giver": "Old Hessa",
 		"desc": "Hessa buried her husband in Greyholm Cemetery with her locket around his neck. Grave robbers took it down into the catacombs. Old crypts like that often have hidden rooms - search the cracked walls.",
-		"objectives": [["locket", "Find the heirloom locket in Greyholm Catacombs", 1]], "reward": {"gold": 140, "item": "rare", "xp": 160}},
+		"objectives": [["locket", "Find the heirloom locket in Greyholm Catacombs", 1], ["return", "Bring the locket back to Old Hessa", 1]],
+		"turnin": "heirloom_locket", "turnin_say": "Is that... Edwin's locket? Oh, my dear. Give it here.",
+		"reward": {"gold": 140, "item": "rare", "xp": 160, "mats": {"silver_ingot": 3, "sapphire": 1, "moonpetal": 3}, "unlock": "deep_catacombs"}},
 	"ledger": {"title": "Tobin's Ledger", "giver": "Tobin the Trader",
 		"desc": "Tobin left his ledger - every debt in Hearthvale - in the cellar of the Abandoned Farmstead when goblins chased him off. The cellar hatch is hidden behind the pantry wall.",
-		"objectives": [["ledger", "Recover the ledger from the Abandoned Farmstead", 1]], "reward": {"gold": 120, "xp": 100}},
+		"objectives": [["ledger", "Recover the ledger from the Abandoned Farmstead", 1], ["return", "Bring the ledger back to Tobin", 1]],
+		"turnin": "lost_ledger", "turnin_say": "Is that my ledger under your arm? Hand it over, friend - carefully!",
+		"reward": {"gold": 120, "xp": 100, "mats": {"steel_ingot": 2, "emerald": 1, "hardwood": 3}, "unlock": "tobin_backroom"}},
 	"castle": {"title": "The Bandit Lord", "giver": "Captain Hale",
 		"desc": "A bandit lord has taken the ruins of Castle Varn and taxes every road with steel. Storm the keep and bring him down.",
 		"objectives": [["bandit_lord", "Defeat the Bandit Lord in Castle Varn Keep", 1]], "reward": {"gold": 350, "item": "legendary", "xp": 300}},
@@ -843,6 +847,60 @@ func start_quest(q: String) -> void:
 	quests[q]["state"] = "active"
 	notify.emit("New quest: " + QUEST_DEFS[q]["title"], Color(1, 0.85, 0.4))
 	quest_changed.emit()
+	# v0.8: already carrying the quest item counts as found
+	var ti: String = QUEST_DEFS[q].get("turnin", "")
+	if ti != "" and count_item(ti) > 0:
+		set_progress(q, QUEST_DEFS[q]["objectives"][0][0], 1)
+
+## v0.8: game time in days (for container restocks).
+func now_days() -> float:
+	return float(day) + time_of_day / 24.0
+
+## v0.8: quest items are handed back to the giver. Returns true if the quest item was given.
+func can_turn_in(q: String) -> bool:
+	var ti: String = QUEST_DEFS[q].get("turnin", "")
+	return ti != "" and quests[q]["state"] != "done" and count_item(ti) > 0
+
+func turn_in(q: String) -> bool:
+	if not can_turn_in(q):
+		return false
+	if quests[q]["state"] == "inactive":
+		start_quest(q)
+	remove_items(QUEST_DEFS[q]["turnin"], 1)
+	inventory_changed.emit()
+	set_progress(q, QUEST_DEFS[q]["objectives"][0][0], 1)
+	set_progress(q, "return", 1)
+	return quests[q]["state"] == "done"
+
+func _give_mats(mats: Dictionary) -> void:
+	for k in mats:
+		var n := int(mats[k])
+		if k == "wood" or k == "stone":
+			add_resources(n if k == "wood" else 0, n if k == "stone" else 0)
+			continue
+		var it := make_item(k, 0, n)
+		if not add_item(it) and world != null and world.has_method("drop_item") and world.get("player") != null:
+			world.drop_item(world.player.global_position, it)
+		notify.emit("Received %d %s" % [n, BASES[k]["name"]], Color(0.75, 0.85, 1.0))
+
+## v0.8: saves from before turn-ins may still hold quest items for finished quests - hand them over.
+func tidy_quest_items() -> void:
+	for q in QUEST_DEFS:
+		var ti: String = QUEST_DEFS[q].get("turnin", "")
+		if ti == "":
+			continue
+		if quests[q]["state"] == "done":
+			quests[q]["progress"]["return"] = 1
+			if count_item(ti) > 0:
+				remove_items(ti, count_item(ti))
+				if not flags.get("mats_" + q, false):
+					flags["mats_" + q] = true
+					_give_mats(QUEST_DEFS[q]["reward"].get("mats", {}))
+				var u: String = QUEST_DEFS[q]["reward"].get("unlock", "")
+				if u != "":
+					flags["unlock_" + u] = true
+		elif quests[q]["state"] == "active" and count_item(ti) > 0:
+			quests[q]["progress"][QUEST_DEFS[q]["objectives"][0][0]] = 1
 
 func quest_progress(q: String, key: String) -> int:
 	return int(quests[q]["progress"].get(key, 0))
@@ -880,6 +938,11 @@ func _check_complete(q: String) -> void:
 			add_item(make_legendary(["axe", "staff", "bow"][rng.randi() % 3]))
 		else:
 			add_item(roll_loot(3, 0.9))
+	if rw.has("mats"):
+		flags["mats_" + q] = true
+		_give_mats(rw["mats"])
+	if rw.has("unlock"):
+		flags["unlock_" + str(rw["unlock"])] = true
 	notify.emit("Quest complete: %s  (+%d gold)" % [QUEST_DEFS[q]["title"], int(rw.get("gold", 0))], Color(1, 0.8, 0.3))
 	if q == "goblins":
 		start_quest("warden")
@@ -962,6 +1025,7 @@ func apply_save(d: Dictionary) -> Dictionary:
 	respawn_point = Vector3(r[0], r[1], r[2])
 	has_bed_respawn = bool(d["has_bed"])
 	kills = int(d.get("kills", 0))
+	tidy_quest_items()
 	inventory_changed.emit()
 	equipment_changed.emit()
 	stats_changed.emit()

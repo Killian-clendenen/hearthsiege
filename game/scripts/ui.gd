@@ -1233,6 +1233,9 @@ func _sell(i: int) -> void:
 	var it = Game.inventory[i]
 	if it == null:
 		return
+	if Game.base_of(it).get("quest_item", false):
+		notify("Someone is waiting for that - take it back to them.", Color(1, 0.7, 0.4))
+		return
 	var v := Game.sell_value(it)
 	Game.inventory[i] = null
 	Game.add_gold(v)

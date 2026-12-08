@@ -20,6 +20,9 @@ func setup(id_: String, lvl: int, already_open: bool, kind_: String = "treasure"
 	kind = kind_
 	collision_layer = 1 | 8
 	collision_mask = 0
+	add_to_group("containers")
+	if opened and not Game.flags.has("chest_t_" + chest_id):
+		Game.flags["chest_t_" + chest_id] = Game.now_days()   # looted before v0.8: start its restock clock now
 	var size: Vector3 = {"treasure": Vector3(1.6, 1.2, 1.2), "chest": Vector3(1.4, 1.0, 1.0), "urn": Vector3(0.7, 1.0, 0.7),
 		"sarcophagus": Vector3(2.3, 1.1, 1.1), "bone_pile": Vector3(1.4, 0.5, 1.4), "crate": Vector3(1.3, 1.3, 1.3), "barrel": Vector3(1.0, 1.3, 1.0)}[kind]
 	var cs := CollisionShape3D.new()
@@ -152,6 +155,7 @@ func interact(_by: Actor) -> void:
 	opened = true
 	remove_from_group("interactable")
 	Game.flags["chest_" + chest_id] = true
+	Game.flags["chest_t_" + chest_id] = Game.now_days()
 	Game.flags["containers_opened"] = int(Game.flags.get("containers_opened", 0)) + 1
 	var pos := global_position
 	match kind:
@@ -250,3 +254,24 @@ func _mat_drop(w, rnd: Callable, table: Array) -> void:
 	for row in table:
 		if randf() < float(row[3]):
 			w.drop_item(rnd.call(), Game.make_item(row[0], 0, randi_range(int(row[1]), int(row[2]))))
+
+## v0.8: a looted container refills after a few in-game days. Each one runs on its own staggered clock
+## (2.5 - 6 days, from its id), so a dungeon never refills all at once.
+static func restock_days(id_: String) -> float:
+	return 2.5 + float(absi(hash(id_ + "restock")) % 36) / 10.0
+
+func restock_due() -> bool:
+	if not opened:
+		return false
+	return Game.now_days() - float(Game.flags.get("chest_t_" + chest_id, Game.now_days())) >= restock_days(chest_id)
+
+## Replace this looted container with a fresh, full one in the same spot.
+func restock() -> TreasureChest:
+	Game.flags.erase("chest_" + chest_id)
+	Game.flags.erase("chest_t_" + chest_id)
+	var tc := TreasureChest.new()
+	tc.setup(chest_id, level, false, kind)
+	get_parent().add_child(tc)
+	tc.global_transform = global_transform
+	queue_free()
+	return tc
