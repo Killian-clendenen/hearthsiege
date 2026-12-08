@@ -1,9 +1,19 @@
-HEARTHSIEGE 0.8.0  -  a Dungeon Siege-style action RPG with home building
+HEARTHSIEGE 0.8.1  -  a Dungeon Siege-style action RPG with home building
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (it's a single
 file with the game data embedded). Needs a Vulkan-capable GPU (any gaming PC
 from the last ~8 years). If it runs slowly, open Settings and pick Low.
 Saves and settings go to %APPDATA%\Godot\app_userdata\Hearthsiege\
+
+NEW IN 0.8.1 (hidden depths)
+- Return Hessa's locket, then go back to Greyholm Catacombs: the stairway in
+  the hidden room (behind the cracked wall) now leads down to the Underhalls.
+  Dark elves with strong magic live there, led by Malyth the Shadow-Weaver.
+- In the Underhalls, three carved stones stand in one room. Turn the right one
+  and a hidden passage opens. (Hunter Wren knows which one.)
+- Behind it is the Lair of the Broodmother: giant spiders, sticky webs that
+  slow you, and the Broodmother herself. Spider silk makes a Spidersilk Mantle.
+- Each new area has its own quest, loot and a legendary boss drop.
 
 NEW IN 0.8.0 (economy and loop)
 - Quest items are handed back: talk to Old Hessa with her locket, or to Tobin

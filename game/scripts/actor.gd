@@ -866,7 +866,7 @@ func die(killer: Actor) -> void:
 	remove_from_group("wild")
 	flying = false
 	var length := play("death" if randf() < 0.6 else "death2", 0.1, 1.0, true)
-	if anim and length > 0.0:
+	if anim and length > 0.0 and anim.has_animation(cur_anim):
 		anim.get_animation(cur_anim).loop_mode = Animation.LOOP_NONE
 	died.emit(self)
 	if world():
@@ -898,6 +898,10 @@ func alert_pack(src: Actor) -> void:
 	for o in get_tree().get_nodes_in_group("enemies"):
 		var e := o as Actor
 		if e != self and e.group_id == group_id and e.target == null and not e.dead:
+			# v0.8.1: in a dungeon only the nearby rooms answer the call (the boss at the far end
+			# used to run across the whole level at the first fight by the door)
+			if group_id.begins_with("int_") and e.global_position.distance_to(global_position) > (18.0 if e.is_boss else 26.0):
+				continue
 			if e.ai_state == "dormant":
 				e.wake()
 			e.target = src

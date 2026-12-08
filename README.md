@@ -2,10 +2,25 @@
 
 *Defend the vale. Build a home.*
 
-**Version 0.8.0**
+**Version 0.8.1**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.8.1 (hidden depths)
+
+- **The Underhalls:** once Hessa has her locket back, the barred stairway in the catacombs' hidden room opens onto a dark level full of dark elves.
+  - Dark elf blades fight up close, and sorceresses throw shadow bolts.
+  - The boss is **Malyth the Shadow-Weaver**. She throws void orbs that burst, sets off shadow blasts around you and calls more blades.
+  - This area's quest is *Darkness Under Greyholm*, from Old Hessa.
+- **The turning stone:** a room in the Underhalls has three carved stones. Turn the right one and a hidden wall slides away.
+- **Lair of the Broodmother:** stairs behind that hidden wall lead down to a cave of giant spiders.
+  - Sticky webs on the floor slow you and your companions.
+  - **The Broodmother** calls more spiders out of her egg sacs as she weakens.
+  - This area's quest is *The Broodmother*, from Hunter Wren.
+- **Loot:** each new area has its own chests and a legendary drop from its boss. Spiders drop silk for a new **Spidersilk Mantle** (crafting bench).
+- **Climbing back up:** deep levels climb back up one level at a time. If you save down there, you load at the mausoleum door.
+- **Fairer dungeon fights:** a fight in one room only pulls in monsters that are nearby. The boss at the far end no longer comes running from across the level.
 
 ## What's new in 0.8.0 (economy and loop)
 

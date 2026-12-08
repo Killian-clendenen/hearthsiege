@@ -528,8 +528,8 @@ func ensure_built(iid: String) -> Node3D:
 			l.light_color = Color(0.5, 0.38, 0.78)
 			l.light_energy = 0.5
 		elif plan.get("webs", false):
-			l.light_color = Color(0.6, 0.7, 0.6)
-			l.light_energy = 0.55
+			l.light_color = Color(0.7, 0.78, 0.68)
+			l.light_energy = 1.0
 		l.omni_range = maxf(sx, sz) * 0.8 + 4.0
 		l.position = o + Vector3(r[0] * CELL + sx * 0.5, 3.6, r[1] * CELL + sz * 0.5)
 		root.add_child(l)
@@ -629,8 +629,11 @@ func _decorate(iid: String, root: Node3D, plan: Dictionary, cells: Dictionary, s
 		"cave": [["nature", "rocks_dark"], ["nature", "rock_1"], ["nature", "mushrooms"], ["nature", "mushroom_shelf"], ["nature", "rocks_pair"]],
 		"house": [["dungeon", "table_medium"], ["dungeon", "chair"], ["dungeon", "shelves"], ["dungeon", "barrel_small"], ["dungeon", "bed_frame"], ["dungeon", "box_stacked"], ["dungeon", "stool"]],
 	}[style]
+	var keep_clear := {}   # v0.8.1: no clutter in front of stairs or carved stones
+	for st in plan.get("stairs", []) + plan.get("stones", []):
+		keep_clear[Vector2i(floori(st[1][0] if st.size() > 2 else st[0][0]), floori(st[1][1] if st.size() > 2 else st[0][1]))] = true
 	for c in cells.keys():
-		if c == sc or c == Vector2i(0, 0) or rng.randf() < 0.45:
+		if c == sc or c == Vector2i(0, 0) or keep_clear.has(c) or rng.randf() < 0.45:
 			continue
 		# only against a wall: find a missing neighbour
 		for dv in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
@@ -983,24 +986,33 @@ class DeepStairs extends StaticBody3D:
 		cs.position.y = 1.0
 		add_child(cs)
 		var stone := Assets.pbr("stone", 0.45, Color(0.5, 0.48, 0.5))
-		# a dark well with steps spiralling down into it
+		# a dark stairwell: a raised stone rim round a black hole, with steps going down into it
+		for rim in [[Vector3(2.6, 0.5, 0.3), Vector3(0, 0.25, -1.15)], [Vector3(2.6, 0.5, 0.3), Vector3(0, 0.25, 1.15)],
+				[Vector3(0.3, 0.5, 2.0), Vector3(-1.15, 0.25, 0)], [Vector3(0.3, 0.5, 2.0), Vector3(1.15, 0.25, 0)]]:
+			var rm := MeshInstance3D.new()
+			var rb := BoxMesh.new()
+			rb.size = rim[0]
+			rm.mesh = rb
+			rm.material_override = stone
+			rm.position = rim[1]
+			add_child(rm)
 		var pit := MeshInstance3D.new()
 		var pm := BoxMesh.new()
-		pm.size = Vector3(2.2, 0.04, 2.2)
+		pm.size = Vector3(2.0, 0.04, 2.0)
 		pit.mesh = pm
-		pit.material_override = Assets.flat(Color(0.01, 0.01, 0.02), 1.0)
-		pit.position.y = 0.03
+		pit.material_override = Assets.flat(Color(0.0, 0.0, 0.0), 1.0)
+		pit.position.y = 0.1
 		add_child(pit)
 		for i in 4:
 			var st := MeshInstance3D.new()
 			var sm := BoxMesh.new()
-			sm.size = Vector3(1.8, 0.12, 0.42)
+			sm.size = Vector3(1.7, 0.1, 0.4)
 			st.mesh = sm
 			st.material_override = stone
-			st.position = Vector3(0, 0.02 - i * 0.02, -0.8 + i * 0.45)
-			st.scale = Vector3.ONE * (1.0 - i * 0.12)
+			st.position = Vector3(0, 0.42 - i * 0.09, -0.75 + i * 0.42)
+			st.scale = Vector3(1.0 - i * 0.1, 1.0, 1.0)
 			add_child(st)
-		for sx in [-1.2, 1.2]:
+		for sx in [-1.15, 1.15]:
 			var post := MeshInstance3D.new()
 			var po := BoxMesh.new()
 			po.size = Vector3(0.35, 2.4, 0.35)
@@ -1022,7 +1034,7 @@ class DeepStairs extends StaticBody3D:
 		var iron := Assets.flat(Color(0.25, 0.16, 0.12), 0.7)
 		iron.metallic = 0.6
 		gate.material_override = iron
-		gate.position.y = 0.12
+		gate.position.y = 0.55
 		add_child(gate)
 		var glow := OmniLight3D.new()
 		glow.light_color = Color(0.55, 0.3, 1.0) if target == "underhalls" else Color(0.6, 0.75, 0.55)
