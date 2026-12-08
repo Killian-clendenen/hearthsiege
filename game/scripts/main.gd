@@ -158,18 +158,20 @@ func show_title() -> void:
 	Audio.set_music("title")
 
 ## Starts a new game on world `seed_` (-1 = keep the seed of the world shown on the title screen).
-func start_new(seed_: int = -1) -> void:
+func start_new(seed_: int = -1, story := false) -> void:
 	mode = "play"
 	ui.hide_title()
 	var reuse := world != null and world.time_frozen and (seed_ < 0 or seed_ == Game.world_seed)
 	if not reuse:
-		Game.reset_run()
+		Game.reset_run(story)
 		if seed_ >= 0:
 			Game.world_seed = seed_
 		await build_world()
 	else:
-		Game.reset_run()
+		Game.reset_run(story)
 	Game.time_of_day = 8.5
+	if not Game.shot_mode:
+		Game.flags["ramp"] = true   # v0.7: a gentle first day (see Game.early_ramp)
 	world.time_frozen = false
 	world.player.global_position = world.ground_point(Layout.PLAYER_START)
 	for e in get_tree().get_nodes_in_group("enemies"):
@@ -177,10 +179,81 @@ func start_new(seed_: int = -1) -> void:
 	for c in world.companions:
 		c.ai_enabled = true
 		c.global_position = world.ground_point(Layout.PLAYER_START + Vector3(randf_range(-2, 2), 0, 3))
+	world.player.refresh_stats(true)
+	if story:
+		Game.flags["tut"] = {"step": -1}
+		world.tutorial._place_waiting_companions()
+		_enter_play()
+		await play_story()
+		return
 	_enter_play()
 	ui.notify("Welcome to Hearthvale. Speak with Elder Maren (the hooded woman by the big house).", Color(1, 0.9, 0.6))
 	ui.notify("Press Esc → Controls for help. B builds on your plot east of the square. Space jumps.", Color(0.85, 0.85, 0.8))
 	ui.notify("World seed: %d (M opens the map)." % Game.world_seed, Color(0.75, 0.8, 0.9))
+
+## v0.7: the story intro, then a calm daylight arrival at the north gate where Captain Hale
+## greets the hero, then the tutorial chain. `skip_intro` jumps straight to the arrival.
+func play_story(skip_intro := false) -> void:
+	mode = "intro"
+	ctrl.enabled = false
+	world.god_mode = true
+	if not skip_intro:
+		var intro := IntroSequence.new()
+		intro.world = world
+		intro.rig = rig
+		add_child(intro)
+		intro.start()
+		await intro.finished
+	await arrival()
+
+func arrival() -> void:
+	mode = "intro"
+	ctrl.enabled = false
+	world.god_mode = true
+	var p := world.player
+	var start := world.ground_point(IntroSequence.arrival_start())
+	world.teleport_party(start + Vector3.UP * 0.1)
+	var dest := world.ground_point(Layout.VILLAGE + Vector3(2.0, 0, -31.0))
+	var d := dest - start
+	rig.manual = false
+	rig.cinematic = false
+	rig.target = p
+	rig.want_yaw = atan2(-d.x, -d.z)
+	rig.pitch = deg_to_rad(-28.0)
+	rig.want_distance = 11.0
+	rig.snap()
+	ui.hud.visible = true
+	ui.show_zone("Hearthvale")
+	for e in get_tree().get_nodes_in_group("enemies"):
+		e.ai_enabled = true
+	p.face_yaw = atan2(d.x, d.z)
+	p.order_move(dest)
+	var t := 0.0
+	while t < 16.0 and p.flat_dist(dest) > 2.5:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		if t > 1.0 and p.velocity.length() < 0.05 and fmod(t, 1.0) < 0.05:
+			p.order_move(dest)
+	p.stop()
+	var hale: Actor = world.npcs.get("hale")
+	var tw := create_tween()
+	tw.tween_property(rig, "pitch", deg_to_rad(-40.0), 1.2)
+	rig.want_distance = 10.0
+	if hale:
+		hale.face_towards(p.global_position, true)
+		hale.play("talk", 0.2, 1.0, true)
+		p.face_towards(hale.global_position, true)
+	ui.open_dialog("Captain Hale", "Easy, traveller - ah. You'll be the sellsword from the letters. Captain Hale, Hearthvale watch. You picked a fine morning for it: the road's been quiet since dawn, and the goblins keep to their hills while the sun's up.\n\nElder Maren will want to see you straight away. She's in the square, by the big house. Follow the golden light - and welcome to Hearthvale.",
+		[["Thank you, Captain.", func(): ui.close_dialog()]])
+	while ui.dialog_panel.visible:
+		await get_tree().process_frame
+	var tw2 := create_tween()
+	tw2.tween_property(rig, "pitch", deg_to_rad(-48.0), 1.5)
+	rig.want_distance = 14.0
+	world.god_mode = false
+	ctrl.enabled = true
+	mode = "play"
+	world.tutorial.begin()
 
 func _enter_play() -> void:
 	mode = "play"
@@ -209,7 +282,8 @@ func load_game() -> bool:
 
 func _on_title_action(what: String) -> void:
 	if what.begins_with("new:"):
-		await start_new(int(what.substr(4)))
+		var parts := what.split(":")
+		await start_new(int(parts[1]), parts.size() > 2 and parts[2] == "story")
 		return
 	match what:
 		"quit":

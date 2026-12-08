@@ -77,8 +77,11 @@ var aggro_range := 13.0
 var leash := 42.0
 var wander_t := 0.0
 var think_t := 0.0
+var return_t := 0.0  ## v0.7: seconds spent walking home; a creature that can't get back settles where it is
 var group_id := ""
 var enemy_type := ""
+var ignore_safe := false   ## v0.7: the tutorial whelp may stay inside the village safe zone
+var waiting := false       ## v0.7: a companion not yet recruited, standing at its spot in the village
 var xp_value := 12.0
 var loot_level := 1
 var loot_boost := 0.0
@@ -886,6 +889,17 @@ func nearest_hostile(max_d: float) -> Actor:
 			best = a
 	return best
 
+## v0.7 early-game ramp: near the village on the first day (or during the tutorial) the big
+## creatures leave a passing hero alone and the small ones notice them late. Anything that is
+## struck still fights back.
+const GENTLE_TYPES := ["wolf", "goblin", "goblin_scout", "deer", "stag", "bird"]
+func _aggro_now() -> float:
+	if raider or is_boss or ignore_safe or not Game.early_ramp():
+		return aggro_range
+	if Layout.v2(global_position).distance_to(Layout.v2(Layout.VILLAGE)) > 260.0:
+		return aggro_range
+	return aggro_range * 0.5 if enemy_type in GENTLE_TYPES else 0.0
+
 func _ai_enemy(delta: float) -> void:
 	if ai_state == "waking":
 		return
@@ -904,7 +918,7 @@ func _ai_enemy(delta: float) -> void:
 	if is_boss:
 		_boss_think()
 	# the village is a safe zone: hostiles never hunt inside it and turn back at its edge
-	if Layout.generated and not is_boss and not raider and (Layout.in_safe(global_position, 4.0) or (target != null and is_instance_valid(target) and Layout.in_safe(target.global_position, -6.0))):
+	if Layout.generated and not is_boss and not raider and not ignore_safe and (Layout.in_safe(global_position, 4.0) or (target != null and is_instance_valid(target) and Layout.in_safe(target.global_position, -6.0))):
 		if ai_state != "return":
 			ai_state = "return"
 			threat.clear()
@@ -912,15 +926,21 @@ func _ai_enemy(delta: float) -> void:
 			order_move(home)
 	if ai_state == "return":
 		target = null
-		if flat_dist(home) < 2.0:
+		return_t += 0.3
+		if flat_dist(home) < 2.0 or (return_t > 14.0 and not Layout.in_safe(global_position, 4.0)):
+			# home reached, or unreachable (fell off a ledge, blocked): settle here and stay alert
+			if flat_dist(home) >= 2.0 and spawner_id == "":
+				home = global_position
 			ai_state = "idle"
+			return_t = 0.0
 			hp = max_hp
 		else:
 			order_move(home)
 		return
+	return_t = 0.0
 	if target == null:
-		var h := nearest_hostile(aggro_range)
-		if h and Layout.generated and not raider and Layout.in_safe(h.global_position, -6.0):
+		var h := nearest_hostile(_aggro_now())
+		if h and Layout.generated and not raider and not ignore_safe and Layout.in_safe(h.global_position, -6.0):
 			h = null
 		if h:
 			target = h
@@ -1109,6 +1129,15 @@ func _fly_tick(delta: float) -> void:
 
 # ------------------------------------------------------------------ companion AI
 func _ai_companion(_delta: float) -> void:
+	if waiting:
+		# not recruited yet: stand at the spot in the village, face passers-by
+		if think_t <= 0.0:
+			think_t = 0.5
+			if flat_dist(home) > 1.5:
+				order_move(home)
+			elif leader and is_instance_valid(leader) and dist_to(leader) < 6.0:
+				face_yaw = atan2(leader.global_position.x - global_position.x, leader.global_position.z - global_position.z)
+		return
 	if leader == null or not is_instance_valid(leader):
 		return
 	var ld := dist_to(leader)
@@ -1257,3 +1286,5 @@ func interact_name() -> String:
 func interact(_by: Actor) -> void:
 	if kind == "npc" and world():
 		world().talk(self)
+	elif kind == "companion" and waiting and world():
+		world().talk_recruit(self)

@@ -113,6 +113,10 @@ func build_world(quick: bool = false) -> void:
 	encounters.name = "Encounters"
 	encounters.world = self
 	add_child(encounters)
+	tutorial = Tutorial.new()
+	tutorial.name = "Tutorial"
+	tutorial.world = self
+	add_child(tutorial)
 	apply_graphics()
 	Game.graphics_changed.connect(apply_graphics)
 	Game.quest_changed.connect(_on_quest_changed)
@@ -122,6 +126,7 @@ func build_world(quick: bool = false) -> void:
 var ore_veins: Array = []
 var landmarks: Landmarks
 var encounters: Encounters
+var tutorial: Tutorial
 
 ## Seeded ore veins: copper, tin and coal close to Hearthvale; iron further out; silver beside the
 ## bear cave, troll camp and crypt; gem veins far out in the wilds.
@@ -1218,6 +1223,8 @@ func respawn() -> void:
 	Game.resources_changed.emit()
 	player.revive(at + Vector3.UP * 0.15)
 	for c in companions:
+		if (c as Actor).waiting:
+			continue
 		(c as Actor).revive(at + Vector3(randf_range(-1.0, 1.0), 0.15, randf_range(-1.0, 1.0)))
 	for o in get_tree().get_nodes_in_group("enemies"):
 		var e := o as Actor
@@ -1362,6 +1369,8 @@ func teleport_party(p: Vector3) -> void:
 	var i := 0
 	for c in companions:
 		var a := c as Actor
+		if a.waiting:
+			continue
 		a.place_at(ground_point(p + Vector3(-1.5 + i * 3.0, 0, 2.0)) + Vector3.UP * 0.1)
 		a.velocity = Vector3.ZERO
 		i += 1
@@ -1479,6 +1488,9 @@ func _hale_raid_option(npc: Actor, castle_done := false) -> void:
 	if encounters and not encounters.raid.is_empty():
 		ui.open_dialog(npc.display_name, txt + "The raiders are here - to the gates!", [["Go!", func(): ui.close_dialog()]])
 		return
+	if Game.early_ramp():
+		ui.open_dialog(npc.display_name, txt + "The war bands are licking their wounds for now. Settle in first - learn the village, build yourself a roof. When you're ready, I'll be here with the horn.", [["Understood.", func(): ui.close_dialog()]])
+		return
 	ui.open_dialog(npc.display_name, txt + "Our scouts see war bands gathering. If you're ready, I'll sound the horn and we'll meet the next one at the gate instead of waiting for it.", [["Sound the horn - I'm ready.", func():
 		if rs != "active":
 			Game.accept_bounty("raid")
@@ -1486,6 +1498,9 @@ func _hale_raid_option(npc: Actor, castle_done := false) -> void:
 		ui.close_dialog()], ["Not yet.", func(): ui.close_dialog()]])
 
 func _talk_elder(npc: Actor) -> void:
+	if tutorial and Tutorial.active():
+		_talk_elder_tutorial(npc)
+		return
 	var g := Game.quest_state("goblins")
 	var h := Game.quest_state("hearth")
 	var w := Game.quest_state("warden")
@@ -1507,6 +1522,72 @@ func _talk_elder(npc: Actor) -> void:
 		ui.open_dialog("Elder Maren", "Hearthvale owes you everything. Stay as long as you like - that house of yours is the finest on the hill." if h == "done" else "Hearthvale owes you everything. Now, about that house of yours...", [["Farewell.", func(): ui.close_dialog()]])
 	else:
 		ui.open_dialog("Elder Maren", "How is the house coming along?", [["Farewell.", func(): ui.close_dialog()]])
+
+## v0.7: Elder Maren walks a new arrival through their first day.
+func _talk_elder_tutorial(npc: Actor) -> void:
+	match Tutorial.step_id():
+		"talk":
+			ui.open_dialog("Elder Maren", "So you're the one who answered our letters. Welcome to Hearthvale - I'm Maren, and I keep this village together, more or less. You've had a long road. Before I pile our troubles on you, get your bearings: walk to the well in the middle of the square, and see that your blade is out of your pack and in your hand. The road isn't as quiet as it was.",
+				[["I'll take a look around.", func():
+					_clear_marker(npc)
+					ui.close_dialog()
+					tutorial.advance("talk")]])
+		"report":
+			ui.open_dialog("Elder Maren", "Look at you - a roof, a full belly, Bryn at your side and coin from the board. You'll do. Now our real trouble: goblins have built a village %s and raid anyone who passes. Their chieftain, Grub, is a brute. Deal with them - and finish that house of yours. Hearthvale is your home now, if you'll have it." % direction_to("goblins"),
+				[["I'll deal with the goblins.", func():
+					Game.start_quest("goblins")
+					Game.start_quest("hearth")
+					build.update_quest()
+					_clear_marker(npc)
+					ui.close_dialog()
+					tutorial.advance("report")]])
+		_:
+			var o := tutorial.objective()
+			ui.open_dialog("Elder Maren", "One thing at a time, friend. %s - the golden light will show you the way." % (o[2].split("\n")[0] if o.size() > 2 else "Look around"),
+				[["Right.", func(): ui.close_dialog()], ["I know my way around - skip the lessons.", func():
+					ui.close_dialog()
+					tutorial.skip()]])
+
+## v0.7: a companion who has not joined yet waits at their spot in the village.
+func set_waiting(a: Actor, at: Vector3, yaw: float) -> void:
+	a.waiting = true
+	a.home = at
+	a.place_at(at + Vector3.UP * 0.1)
+	a.face_yaw = yaw
+	a.target = null
+	a.stop()
+	if not a.is_in_group("interactable"):
+		a.add_to_group("interactable")
+	_quest_marker(a)
+
+func recruit(a: Actor, silent := false) -> void:
+	a.waiting = false
+	Game.flags["wait_" + a.display_name] = false
+	_clear_marker(a)
+	if a.is_in_group("interactable"):
+		a.remove_from_group("interactable")
+	a.stop()
+	if not silent:
+		Game.notify.emit("%s joins your party!" % a.display_name, Color(0.6, 1.0, 0.6))
+		Audio.play("ui_select_003", 0.0, 0.0)
+	party_changed.emit()
+
+func talk_recruit(a: Actor) -> void:
+	a.face_towards(player.global_position, true)
+	if ui == null:
+		recruit(a)
+		return
+	var txt := ""
+	var yes := ""
+	if a.display_name == "Bryn":
+		txt = "Bryn. I swing the hammer here - and an axe, when the goblins come calling. Maren says you're staying. Then you'll want someone to stand in front of you. I'm good at standing in front of things."
+		yes = "Welcome aboard, Bryn."
+	else:
+		txt = "Elara. I studied fire at the college in Westmarch until they decided I studied it a little too well. A village with goblins on one side and a waking crypt on the other... I could be useful. If you'll have a mage."
+		yes = "I'd be glad of the company."
+	ui.open_dialog(a.display_name, txt, [[yes, func():
+		ui.close_dialog()
+		recruit(a)], ["Not yet.", func(): ui.close_dialog()]])
 
 ## "to the north-east" style hint for dialogue.
 func direction_to(poi_id: String) -> String:
@@ -1828,6 +1909,7 @@ func apply_save_state(d: Dictionary) -> void:
 	navs.update(player.global_position)
 	veg.reset_stream()
 	veg.stream(player.global_position, 999, true)
+	tutorial.restore()
 	if Game.quest_state("goblins") != "inactive":
 		_clear_marker(npcs["elder"])
 	_update_daylight(0.0, true)

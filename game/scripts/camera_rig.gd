@@ -6,8 +6,8 @@ var cam: Camera3D
 var target: Node3D
 var yaw := deg_to_rad(20.0)
 var pitch := deg_to_rad(-48.0)
-var distance := 17.0
-var want_distance := 17.0
+var distance := 14.0
+var want_distance := 14.0   # v0.7: a touch closer (people looked tiny at 17)
 var want_yaw := yaw
 var min_dist := 6.0
 var max_dist := 34.0
@@ -19,6 +19,7 @@ var cine_center := Vector3.ZERO
 var cine_radius := 40.0
 var cine_height := 16.0
 var shake_off := Vector3.ZERO
+var manual := false   ## v0.7: the story intro drives the camera directly
 
 func _ready() -> void:
 	cam = Camera3D.new()
@@ -36,7 +37,7 @@ func snap() -> void:
 	_apply(0.0)
 
 func _unhandled_input(e: InputEvent) -> void:
-	if cinematic:
+	if cinematic or manual:
 		return
 	if e is InputEventMouseButton:
 		var mb := e as InputEventMouseButton
@@ -52,6 +53,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		pitch = clampf(pitch - mm.relative.y * 0.005, deg_to_rad(-75.0), deg_to_rad(-22.0))
 
 func _process(delta: float) -> void:
+	if manual:
+		return
 	if cinematic:
 		cine_t += delta * 0.035
 		var p := cine_center + Vector3(cos(cine_t) * cine_radius, cine_height, sin(cine_t) * cine_radius)

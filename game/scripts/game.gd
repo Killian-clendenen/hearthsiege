@@ -31,6 +31,7 @@ var sfx_volume := 0.9
 var fullscreen := false
 var damage_numbers := true
 var edge_scroll := false
+var hints_enabled := true     ## v0.7: contextual tip pop-ups
 
 # ---------------------------------------------------------------- run state
 var world: Node = null
@@ -318,6 +319,7 @@ func save_settings() -> void:
 	cf.set_value("video", "graphics", graphics)
 	cf.set_value("video", "fullscreen", fullscreen)
 	cf.set_value("video", "damage_numbers", damage_numbers)
+	cf.set_value("game", "hints", hints_enabled)
 	cf.set_value("audio", "master", master_volume)
 	cf.set_value("audio", "music", music_volume)
 	cf.set_value("audio", "sfx", sfx_volume)
@@ -330,6 +332,7 @@ func load_settings() -> void:
 	graphics = int(cf.get_value("video", "graphics", 1))
 	fullscreen = bool(cf.get_value("video", "fullscreen", false))
 	damage_numbers = bool(cf.get_value("video", "damage_numbers", true))
+	hints_enabled = bool(cf.get_value("game", "hints", true))
 	master_volume = float(cf.get_value("audio", "master", 0.8))
 	music_volume = float(cf.get_value("audio", "music", 0.55))
 	sfx_volume = float(cf.get_value("audio", "sfx", 0.9))
@@ -352,7 +355,7 @@ func view_distance() -> float:
 	return [110.0, 170.0, 260.0][graphics]
 
 # ---------------------------------------------------------------- new run
-func reset_run() -> void:
+func reset_run(tutorial := false) -> void:
 	gold = 60
 	wood = 12
 	stone = 6
@@ -372,8 +375,13 @@ func reset_run() -> void:
 	day = 1
 	has_bed_respawn = false
 	kills = 0
-	equipment["weapon"] = make_item("sword", 0)
-	equipment["shield"] = make_item("round_shield", 0)
+	if tutorial:
+		# the tutorial has the hero unpack and equip their own gear
+		add_item(make_item("sword", 0))
+		add_item(make_item("round_shield", 0))
+	else:
+		equipment["weapon"] = make_item("sword", 0)
+		equipment["shield"] = make_item("round_shield", 0)
 	add_item(make_item("potion_health", 0, 3))
 	add_item(make_item("potion_mana", 0, 2))
 	add_item(make_item("crossbow", 0))
@@ -795,6 +803,15 @@ func hero_level() -> int:
 
 # ---------------------------------------------------------------- quest board
 ## Accepts (or re-accepts a finished, repeatable) bounty. Returns false if it can't be taken now.
+## v0.7 early-game ramp: set by a new game; holds while the tutorial runs, or through the
+## first day for players who skip it. No wandering war bands, no horn, gentle creatures nearby.
+func early_ramp() -> bool:
+	if not bool(flags.get("ramp", false)):
+		return false
+	if flags.has("tut") and not bool(flags.get("tut_done", false)):
+		return true
+	return day <= 1 and not flags.has("tut")
+
 func accept_bounty(q: String) -> bool:
 	var st := quest_state(q)
 	if st == "active" or (st == "done" and not QUEST_DEFS[q].get("repeat", false)):

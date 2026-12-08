@@ -1239,6 +1239,10 @@ func run(m) -> void:
 	world.respawn()
 	ok(not pl.dead, "hero respawns")
 
+	# ---- v0.7: story intro, arrival, guided first day, early-game ramp
+	print("[v0.7 onboarding]")
+	await _onboarding()
+
 	print("== RESULT: %d passed, %d failed ==" % [passed, failed])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path))
 	Engine.time_scale = 1.0
@@ -1351,3 +1355,178 @@ func _creature_audit() -> void:
 		a.queue_free()
 	world.encounters.raid = {}
 	Game.flags["raid_active"] = false
+
+
+func _press_dialog(i: int) -> void:
+	var opts = world.ui.dialog_opts.get_children().filter(func(c): return not c.is_queued_for_deletion())
+	if i < opts.size():
+		(opts[i] as Button).pressed.emit()
+
+func _onboarding() -> void:
+	var p := world.player
+	var ui = world.ui
+	var tut := world.tutorial
+	ok(tut != null, "the world has a tutorial director")
+	Game.reset_run(true)
+	ok(Game.equipment["weapon"] == null and Game.count_item("sword") == 1, "a story game starts with the sword packed away")
+	Game.flags["ramp"] = true
+	Game.flags["tut"] = {"step": -1}
+	ok(Game.early_ramp() and Tutorial.active(), "early-game ramp is on during the story")
+	# --- ramp: no war bands, gentle creatures near the village, Hale won't sound the horn
+	await go(wild_spot())
+	ok(not world.encounters._can_encounter(), "no wandering encounters during the ramp")
+	var bear := world.make_enemy("bear", p.global_position + Vector3(8, 0, 0), "ramp", false)
+	var wolf := world.make_enemy("wolf", p.global_position + Vector3(-8, 0, 0), "ramp2", false)
+	var near_v := Layout.v2(p.global_position).distance_to(Layout.v2(Layout.VILLAGE)) < 260.0
+	ok(not near_v or (bear._aggro_now() == 0.0 and absf(wolf._aggro_now() - wolf.aggro_range * 0.5) < 0.01), "ramp: bears ignore a passer-by near the village, wolves notice late")
+	bear.queue_free()
+	wolf.queue_free()
+	Game.start_quest("goblins")
+	Game.flags["next_raid_day"] = 1
+	world.encounters._rt = 0.0
+	world.encounters._tick_raid(0.1)
+	ok(world.encounters.raid.is_empty(), "no raid while the ramp holds")
+	Game.quests["goblins"]["state"] = "inactive"
+	# --- intro
+	var intro := IntroSequence.new()
+	intro.world = world
+	intro.rig = main.rig
+	main.add_child(intro)
+	intro.start()
+	await secs(0.4)
+	ok(main.rig.manual and world.god_mode and intro.idx == 0, "intro starts: camera on rails, hero untouchable")
+	var en_ai := true
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if (e as Actor).ai_enabled:
+			en_ai = false
+	ok(en_ai, "no creature hunts during the intro")
+	intro._next()
+	intro._next()
+	await secs(0.2)
+	ok(intro.idx == 2 and intro.card.text.contains("crypt"), "intro cards advance (card 3: the crypt)")
+	var fin := {"v": false}
+	intro.finished.connect(func(): fin["v"] = true)
+	intro.skip()
+	await get_tree().process_frame
+	ok(fin["v"] and not main.rig.manual and p.visible, "intro can be skipped")
+	# --- arrival and greeting
+	world.tutorial._place_waiting_companions()
+	var bryn: Actor = null
+	var elara: Actor = null
+	for c in world.companions:
+		if c.display_name == "Bryn":
+			bryn = c
+		else:
+			elara = c
+	ok(bryn.waiting and elara.waiting, "Bryn and Elara wait in the village until recruited")
+	main.arrival()
+	var greeted: bool = await wait_until(func(): return ui.dialog_panel.visible and ui.dialog_name.text == "Captain Hale", 30.0)
+	ok(greeted, "arrival: the hero walks in through the north gate and Captain Hale greets them")
+	ok(p.flat_dist(world.npcs["hale"].global_position) < 9.0, "the greeting happens next to Hale (%.1f m)" % p.flat_dist(world.npcs["hale"].global_position))
+	ok(world.god_mode, "nothing can hurt the hero during the arrival")
+	_press_dialog(0)
+	var began: bool = await wait_until(func(): return Tutorial.step() == 0, 5.0)
+	ok(began and not world.god_mode, "closing the greeting starts the tutorial")
+	ok(tut.beacon.visible and tut.beacon.global_position.distance_to(world.npcs["elder"].global_position) < 1.0, "a waypoint beacon marks Elder Maren")
+	ok(ui.obj_panel.visible and ui.obj_text.text.contains("Maren"), "the objective tracker shows the first step")
+	# 1 talk
+	world.talk(world.npcs["elder"])
+	await get_tree().process_frame
+	_press_dialog(0)
+	await get_tree().process_frame
+	ok(Tutorial.step_id() == "move", "1 talk -> move")
+	# 2 move
+	p.place_at(world.ground_point(Layout.VILLAGE + Vector3(1.5, 0, 1.5)) + Vector3.UP * 0.1)
+	await wait_until(func(): return Tutorial.step_id() != "move", 3.0)
+	ok(Tutorial.step_id() == "equip", "2 move -> equip")
+	# 3 equip
+	for i in Game.INV_SIZE:
+		var it = Game.inventory[i]
+		if it != null and it["base"] in ["sword", "round_shield"]:
+			Game.equip_from_inventory(i)
+	for i in Game.INV_SIZE:
+		var it = Game.inventory[i]
+		if it != null and it["base"] in ["sword", "round_shield"]:
+			Game.equip_from_inventory(i)
+	await wait_until(func(): return Tutorial.step_id() != "equip", 3.0)
+	ok(Tutorial.step_id() == "fight", "3 equip -> fight")
+	# 4 fight: a weak whelp inside the safe zone that does fight back
+	var wh := tut.whelp
+	ok(wh != null and is_instance_valid(wh) and wh.ignore_safe and wh.max_hp < 40.0, "a weak goblin whelp waits by the south gate")
+	ok(Layout.in_safe(wh.global_position), "the whelp is inside the village safe zone")
+	var hits := {"n": 0.0}
+	var on_hurt := func(a: float, _s: Actor): hits["n"] += a
+	p.hurt.connect(on_hurt)
+	p.place_at(world.ground_point(wh.global_position + Vector3(3, 0, 0)) + Vector3.UP * 0.1)
+	var hit_me: bool = await wait_until(func(): return hits["n"] > 0.0, 12.0)
+	p.hurt.disconnect(on_hurt)
+	ok(hit_me and hits["n"] <= 12.0, "the whelp attacks, gently (%.0f damage)" % hits["n"])
+	wh.take_damage(9999.0, p, "melee")
+	await wait_until(func(): return Tutorial.step_id() != "fight", 3.0)
+	ok(Tutorial.step_id() == "loot" and tut.loot_drop != null, "4 fight -> loot (the whelp drops a jerkin)")
+	# 5 loot
+	tut.loot_drop.interact(p)
+	await wait_until(func(): return Tutorial.step_id() != "loot", 3.0)
+	ok(Tutorial.step_id() == "gather" and Game.count_item("leather") >= 1, "5 loot -> gather")
+	# 6 gather
+	ok(tut.target_pos() != null, "the beacon points at a tree")
+	Game.add_resources(4, 3)
+	await wait_until(func(): return Tutorial.step_id() != "gather", 3.0)
+	# (earlier sections already built on the plot, so the build step may complete at once)
+	ok(Tutorial.step_id() in ["build", "cook"] and Game.quest_state("hearth") == "active", "6 gather -> build (the plot is yours)")
+	# 7 build
+	var lot = world.build.player_lot
+	world.build.spawn(lot, "foundation", {"i": 2, "j": 2, "level": 0})
+	world.build.spawn(lot, "door_wall", {"i": 2, "j": 3, "side": 0, "level": 0})
+	world.build.spawn(lot, "door", {"i": 2, "j": 3, "side": 0, "level": 0})
+	await wait_until(func(): return Tutorial.step_id() != "build", 3.0)
+	ok(Tutorial.step_id() == "cook", "7 build (floor, doorway, door) -> cook")
+	# 8 cook
+	ok(Game.count_item("raw_meat") >= 1 and tut.fire_lot != null, "Hunter Wren hands over meat and the square has a campfire")
+	ui.cook(["roast_meat", {"raw_meat": 1}])
+	await wait_until(func(): return Tutorial.step_id() != "cook", 3.0)
+	ok(Tutorial.step_id() == "recruit", "8 cook -> recruit")
+	# 9 recruit
+	ok(bryn.is_in_group("interactable"), "a waiting companion can be talked to")
+	bryn.interact(p)
+	await get_tree().process_frame
+	_press_dialog(0)
+	await wait_until(func(): return Tutorial.step_id() != "recruit", 3.0)
+	ok(Tutorial.step_id() == "board" and not bryn.waiting, "9 recruit Bryn -> quest board")
+	# 10 board
+	Game.accept_bounty("b_wolves")
+	await wait_until(func(): return Tutorial.step_id() != "board", 3.0)
+	ok(Tutorial.step_id() == "report", "10 take a bounty -> report back")
+	# 11 report
+	world.talk(world.npcs["elder"])
+	await get_tree().process_frame
+	_press_dialog(0)
+	await get_tree().process_frame
+	ok(not Tutorial.active() and Game.quest_state("goblins") == "active", "11 report -> tutorial done, the goblin quest begins")
+	ok(not Game.early_ramp(), "the ramp ends with the tutorial")
+	ok(not tut.beacon.visible, "beacon hidden after the tutorial")
+	await secs(0.3)
+	ok(not ui.obj_panel.visible, "objective panel hidden after the tutorial")
+	ok(elara.waiting, "Elara can still be recruited later")
+	world.recruit(elara, true)
+	# skipping
+	Game.flags.erase("tut_done")
+	Game.flags["tut"] = {"step": 3, "w": 0, "s": 0, "c": 0}
+	Game.flags["wait_Bryn"] = true
+	world.set_waiting(bryn, bryn.global_position, 0.0)
+	tut.skip()
+	ok(not Tutorial.active() and not bryn.waiting, "the tutorial can be skipped (companions join)")
+	# tips respect the setting
+	var was: bool = Game.hints_enabled
+	Game.hints_enabled = false
+	ui.show_hint("t_test", "x", "y")
+	ok(not ui.hint_panel.visible or ui.hint_id != "t_test", "tips stay hidden when turned off")
+	Game.hints_enabled = true
+	ui.show_hint("t_test2", "Title", "Body")
+	ok(ui.hint_panel.visible and ui.hint_title.text != "", "a tip pops up when tips are on")
+	ui._next_hint()
+	while ui.hint_panel.visible:
+		ui._next_hint()
+	ui.show_hint("t_test2", "Title", "Body")
+	ok(not ui.hint_panel.visible, "each tip shows only once")
+	Game.hints_enabled = was

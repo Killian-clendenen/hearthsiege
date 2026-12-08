@@ -35,7 +35,7 @@ func _can_encounter() -> bool:
 	var pp := world.player.global_position
 	if Layout.in_interior(pp) or world.zone == "dungeon" or Layout.in_safe(pp, 40.0):
 		return false
-	if world.boss_active or Game.shot_mode:
+	if world.boss_active or Game.shot_mode or Game.early_ramp():
 		return false
 	return true
 
@@ -223,7 +223,7 @@ func _tick_raid(delta: float) -> void:
 		if not Game.flags.has("next_raid_day"):
 			Game.flags["next_raid_day"] = RAID_EVERY
 		var pp := world.player.global_position
-		if Game.day >= int(Game.flags["next_raid_day"]) and Game.quest_state("goblins") != "inactive" and not Layout.in_interior(pp) \
+		if Game.day >= int(Game.flags["next_raid_day"]) and Game.quest_state("goblins") != "inactive" and not Game.early_ramp() and not Layout.in_interior(pp) \
 				and world.zone != "dungeon" and Layout.v2(pp).distance_to(Layout.v2(Layout.VILLAGE)) < 230.0 and not Game.shot_mode:
 			start_raid()
 		return

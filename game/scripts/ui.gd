@@ -378,6 +378,7 @@ func _build_hud() -> void:
 	quest_tracker.add_theme_font_size_override("normal_font_size", 17)
 	quest_tracker.add_theme_font_size_override("bold_font_size", 19)
 	hud.add_child(quest_tracker)
+	_build_guide()
 	# --- orbs + hotbar (bottom)
 	hotbar_panel = Control.new()
 	hotbar_panel.position = Vector2(800 - 390, 900 - 130)
@@ -550,6 +551,11 @@ func _process(delta: float) -> void:
 		tip_panel.position = p
 	if world == null or world.player == null:
 		return
+	_guide_t -= delta
+	if _guide_t <= 0.0:
+		_guide_t = 0.2
+		_refresh_guide()
+	_update_edge_arrow()
 	var pl := world.player
 	orb_hp.frac = pl.hp / max(pl.max_hp, 1.0)
 	orb_hp.label = "%d" % ceil(pl.hp)
@@ -666,7 +672,7 @@ func _refresh_quests() -> void:
 	for q in Game.QUEST_DEFS:
 		if Game.quest_state(q) == "active":
 			s += "[right][b][color=#f0c870]%s[/color][/b]%s[/right]\n" % [Game.QUEST_DEFS[q]["title"], _quest_bb(q, false).replace("\n", "\n")]
-	if s == "" and Game.quest_state("goblins") == "inactive":
+	if s == "" and Game.quest_state("goblins") == "inactive" and not Tutorial.active():
 		s = "[right][b][color=#f0c870]Hearthvale[/color][/b]\n• Speak with Elder Maren (!)[/right]"
 	quest_tracker.text = s
 	if quest_list:
@@ -1720,6 +1726,11 @@ func _build_pause() -> void:
 		toggle_pause(false)
 		if world:
 			world.unstuck()))
+	skip_tut_btn = _button("Skip Tutorial", func():
+		toggle_pause(false)
+		if world and world.tutorial:
+			world.tutorial.skip())
+	v.add_child(skip_tut_btn)
 	v.add_child(_button("Settings", func(): open_settings()))
 	v.add_child(_button("Controls", func(): help_root.visible = true))
 	v.add_child(_button("Quit to Title", func():
@@ -1727,8 +1738,11 @@ func _build_pause() -> void:
 		title_action.emit("title")))
 	v.add_child(_button("Quit Game", func(): title_action.emit("quit")))
 
+var skip_tut_btn: Button
 func toggle_pause(on: bool) -> void:
 	pause_root.visible = on
+	if skip_tut_btn:
+		skip_tut_btn.visible = Tutorial.active()
 	get_tree().paused = on
 	Audio.play("ui_open_002" if on else "ui_close_002", -6.0, 0.0)
 
@@ -1787,6 +1801,17 @@ func _build_settings() -> void:
 		Game.damage_numbers = on
 		Game.save_settings())
 	v.add_child(dn)
+	var ht := CheckBox.new()
+	ht.text = "Show tips (contextual hint pop-ups)"
+	ht.button_pressed = Game.hints_enabled
+	ht.name = "TipsToggle"
+	ht.toggled.connect(func(on):
+		Game.hints_enabled = on
+		if on:
+			Game.flags.erase("hints_seen")
+		Game.save_settings())
+	v.add_child(ht)
+	settings_tips = ht
 	v.add_child(_button("Done", func(): settings_root.visible = false))
 	_refresh_gfx_buttons()
 
@@ -1794,8 +1819,11 @@ func _refresh_gfx_buttons() -> void:
 	for i in gfx_buttons.size():
 		gfx_buttons[i].button_pressed = Game.graphics == i
 
+var settings_tips: CheckBox
 func open_settings() -> void:
 	_refresh_gfx_buttons()
+	if settings_tips:
+		settings_tips.set_pressed_no_signal(Game.hints_enabled)
 	settings_root.visible = true
 	settings_root.move_to_front()
 
@@ -1915,6 +1943,7 @@ func _build_title() -> void:
 
 var newgame_root: Control
 var seed_edit: LineEdit
+var story_check: CheckBox
 func _build_new_game() -> void:
 	newgame_root = _dim_root()
 	var v := _center_box(newgame_root, 520)
@@ -1931,11 +1960,16 @@ func _build_new_game() -> void:
 	h.add_child(seed_edit)
 	h.add_child(_button("Random", func(): seed_edit.text = str(randi_range(1000, 999999))))
 	v.add_child(h)
+	story_check = CheckBox.new()
+	story_check.text = "Play the story intro and tutorial (recommended for a first game)"
+	story_check.button_pressed = true
+	story_check.add_theme_font_size_override("font_size", 17)
+	v.add_child(story_check)
 	v.add_child(_button("Start", func():
 		newgame_root.visible = false
 		var t := seed_edit.text.strip_edges()
 		var sd: int = int(t) if t.is_valid_int() else abs(hash(t)) % 1000000
-		title_action.emit("new:%d" % sd)))
+		title_action.emit("new:%d%s" % [sd, ":story" if story_check.button_pressed else ""])))
 	v.add_child(_button("Back", func(): newgame_root.visible = false))
 
 func _open_new_game() -> void:
@@ -2143,3 +2177,168 @@ func _unhandled_input(e: InputEvent) -> void:
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+
+# ================================================================== v0.7 guide: objective, tips, arrow
+var obj_panel: PanelContainer
+var obj_title: Label
+var obj_step: Label
+var obj_text: Label
+var obj_dist: Label
+var hint_panel: PanelContainer
+var hint_title: Label
+var hint_text: Label
+var hint_id := ""
+var edge_arrow: Label
+var _guide_t := 0.0
+var _hint_queue: Array = []
+
+func _build_guide() -> void:
+	obj_panel = PanelContainer.new()
+	var sb := Game.panel_style(0.82)
+	sb.set_content_margin_all(12)
+	sb.border_color = Color(0.95, 0.75, 0.35)
+	sb.set_border_width_all(2)
+	obj_panel.add_theme_stylebox_override("panel", sb)
+	obj_panel.position = Vector2(1600 - 330, 316)
+	obj_panel.custom_minimum_size = Vector2(314, 0)
+	obj_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	obj_panel.visible = false
+	obj_panel.name = "ObjectivePanel"
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	obj_panel.add_child(v)
+	var top := HBoxContainer.new()
+	obj_title = _label("", 19, "title", Color(1.0, 0.84, 0.45))
+	obj_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(obj_title)
+	obj_step = _label("", 14, "body", Color(0.8, 0.75, 0.65))
+	top.add_child(obj_step)
+	v.add_child(top)
+	obj_text = _label("", 17, "body", Color(0.97, 0.94, 0.86))
+	obj_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	obj_text.custom_minimum_size = Vector2(290, 0)
+	v.add_child(obj_text)
+	obj_dist = _label("", 15, "body", Color(1.0, 0.85, 0.45))
+	v.add_child(obj_dist)
+	hud.add_child(obj_panel)
+
+	hint_panel = PanelContainer.new()
+	var hs := Game.panel_style(0.94)
+	hs.set_content_margin_all(16)
+	hs.border_color = Color(0.95, 0.75, 0.35)
+	hs.set_border_width_all(2)
+	hint_panel.add_theme_stylebox_override("panel", hs)
+	hint_panel.custom_minimum_size = Vector2(600, 0)
+	hint_panel.position = Vector2(500, 560)
+	hint_panel.visible = false
+	hint_panel.name = "HintPanel"
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 6)
+	hint_panel.add_child(hv)
+	hint_title = _label("", 21, "title", Color(1.0, 0.84, 0.45))
+	hv.add_child(hint_title)
+	hint_text = _label("", 18)
+	hint_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_text.custom_minimum_size = Vector2(568, 0)
+	hv.add_child(hint_text)
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_END
+	hb.add_theme_constant_override("separation", 10)
+	hb.add_child(_button("Turn off tips", func():
+		Game.hints_enabled = false
+		Game.save_settings()
+		_hint_queue.clear()
+		hint_panel.visible = false
+		notify("Tips are off. Turn them back on in Settings.", Color(0.85, 0.85, 0.8))))
+	hb.add_child(_button("Got it", func(): _next_hint(), 110))
+	hv.add_child(hb)
+	hud.add_child(hint_panel)
+
+	edge_arrow = _outlined(_label("▲", 46, "bold", Color(1.0, 0.82, 0.3)), 8)
+	edge_arrow.pivot_offset = Vector2(16, 28)
+	edge_arrow.visible = false
+	edge_arrow.name = "EdgeArrow"
+	hud.add_child(edge_arrow)
+
+## Shows a one-time tip (by id). Tips queue up and respect the Settings toggle.
+func show_hint(id: String, title: String, text: String, _tutorial := false) -> void:
+	if not Game.hints_enabled or hint_panel == null:
+		return
+	var seen: Dictionary = Game.flags.get("hints_seen", {})
+	if seen.has(id) or id == hint_id:
+		return
+	for q in _hint_queue:
+		if q[0] == id:
+			return
+	_hint_queue.append([id, title, text])
+	if not hint_panel.visible:
+		_next_hint()
+
+func _next_hint() -> void:
+	if hint_id != "":
+		var seen: Dictionary = Game.flags.get("hints_seen", {})
+		seen[hint_id] = true
+		Game.flags["hints_seen"] = seen
+		hint_id = ""
+	if _hint_queue.is_empty():
+		hint_panel.visible = false
+		return
+	var h: Array = _hint_queue.pop_front()
+	hint_id = h[0]
+	hint_title.text = h[1]
+	hint_text.text = h[2]
+	hint_panel.visible = true
+	hint_panel.reset_size()
+	hint_panel.position = Vector2((1600 - hint_panel.size.x) * 0.5, 900 - 150 - hint_panel.size.y)
+	Audio.play("bookOpen", -10.0)
+
+func _refresh_guide() -> void:
+	if obj_panel == null:
+		return
+	var o: Array = world.tutorial.objective() if world.tutorial else []
+	obj_panel.visible = not o.is_empty() and hud.visible
+	if obj_panel.visible:
+		obj_title.text = o[0]
+		obj_step.text = o[1]
+		obj_text.text = o[2]
+		obj_dist.text = o[3]
+		obj_dist.visible = o[3] != ""
+		obj_panel.reset_size()
+		quest_tracker.position.y = 316 + obj_panel.size.y + 10
+	else:
+		quest_tracker.position.y = 316
+
+## Points at the tutorial beacon from the screen edge when it is off screen.
+func _update_edge_arrow() -> void:
+	if edge_arrow == null:
+		return
+	var b: Node3D = world.tutorial.beacon if world.tutorial else null
+	if b == null or not b.visible or not hud.visible:
+		edge_arrow.visible = false
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		edge_arrow.visible = false
+		return
+	var wp := b.global_position + Vector3.UP * 2.0
+	var vs := get_viewport().get_visible_rect().size
+	var sp := cam.unproject_position(wp)
+	var behind := cam.is_position_behind(wp)
+	var inside := not behind and sp.x > 40 and sp.x < vs.x - 40 and sp.y > 40 and sp.y < vs.y - 40
+	if inside:
+		edge_arrow.visible = false
+		return
+	var c := vs * 0.5
+	var d := sp - c
+	if behind:
+		d = -d
+	if d.length() < 1.0:
+		d = Vector2(0, 1)
+	d = d.normalized()
+	var hx := c.x - 80.0
+	var hy := c.y - 70.0
+	var t := minf(absf(hy / d.y) if absf(d.y) > 0.001 else 1e9, absf(hx / d.x) if absf(d.x) > 0.001 else 1e9)
+	edge_arrow.position = c + d * t - edge_arrow.pivot_offset
+	edge_arrow.rotation = d.angle() + PI * 0.5
+	edge_arrow.visible = true
