@@ -1242,6 +1242,8 @@ func run(m) -> void:
 	# ---- v0.7: story intro, arrival, guided first day, early-game ramp
 	print("[v0.7 onboarding]")
 	await _onboarding()
+	print("[v0.7.1 guards]")
+	await _guards_test()
 
 	print("== RESULT: %d passed, %d failed ==" % [passed, failed])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path))
@@ -1531,3 +1533,24 @@ func _onboarding() -> void:
 	ui.show_hint("t_test2", "Title", "Body")
 	ok(not ui.hint_panel.visible, "each tip shows only once")
 	Game.hints_enabled = was
+
+
+func _guards_test() -> void:
+	var g: Actor = world.npcs["guard"]
+	ok(g.has_meta("warden") and g.ai_enabled, "Guard Aldric stands watch (warden AI on)")
+	world.player.place_at(world.ground_point(Layout.VILLAGE + Vector3(0, 0, 10)) + Vector3.UP * 0.1)
+	var r := world.make_enemy("orc_raider", g.home + Vector3(6, 0, 3), "raid_test", false)
+	r.raider = true
+	r.add_to_group("raiders")
+	r.ai_enabled = false
+	var hit: bool = await wait_until(func(): return r.hp < r.max_hp or r.dead, 12.0)
+	ok(hit, "the guard charges a raider near his post and hits it")
+	r.ai_enabled = true
+	r.max_hp = 4000.0
+	r.hp = 4000.0
+	r.target = g
+	await secs(4.0)
+	ok(not g.dead and g.hp >= 1.0, "guards can be beaten down but never killed")
+	r.queue_free()
+	var back: bool = await wait_until(func(): return g.flat_dist(g.home) < 2.5, 15.0)
+	ok(back, "with the raiders gone the guard walks back to his post")

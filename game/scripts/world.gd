@@ -570,6 +570,7 @@ func _build_village() -> void:
 	_build_village_prefab()
 	ox = 0.0
 	oz = 0.0
+	_setup_wardens()
 	if Game.quest_state("goblins") == "inactive":
 		_quest_marker(npcs["elder"])
 
@@ -741,6 +742,25 @@ func _npc(name_: String, path: String, pos: Vector3, yaw: float, hide: Array, wa
 	a.add_to_group("interactable")
 	a.add_to_group("npcs")
 	return a
+
+## v0.7.1: Guard Aldric and Captain Hale really do hold the line when raiders come
+## (Actor._ai_warden). They can be beaten down but never killed.
+func _setup_wardens() -> void:
+	for k in ["guard", "hale"]:
+		if not npcs.has(k):
+			continue
+		var a: Actor = npcs[k]
+		a.set_meta("warden", true)
+		a.ai_enabled = true
+		a.leash = 0.0
+		a.home = a.global_position
+		a.max_hp = 320.0
+		a.hp = 320.0
+		a.armor = 14
+		a.dmg_min = 9.0
+		a.dmg_max = 15.0
+		a.attack_interval = 1.25
+		a.set_weapon_model(Assets.model_path("weapons", "sword_1handed"))
 
 ## Tamsin, back home beside her mother after the rescue.
 func spawn_freed_captive() -> void:

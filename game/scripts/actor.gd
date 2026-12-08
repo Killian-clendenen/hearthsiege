@@ -765,6 +765,8 @@ func take_damage(amount: float, src: Actor, dkind: String = "melee") -> void:
 		ar = Game.armor()
 	var reduced := amount * (1.0 - float(ar) / (float(ar) + 45.0))
 	reduced = max(1.0, round(reduced)) if amount > 0 else 0.0
+	if kind == "npc":
+		reduced = minf(reduced, maxf(hp - 1.0, 0.0))   # villagers (guards in a raid) are never killed
 	var credited: float = min(reduced, max(hp, 0.0))
 	hp -= reduced
 	hurt.emit(reduced, src if src != null and is_instance_valid(src) else null)
@@ -1258,6 +1260,8 @@ func _ai_npc(_delta: float) -> void:
 	if think_t > 0.0:
 		return
 	think_t = 1.0
+	if has_meta("warden") and _ai_warden():
+		return
 	if follow_target != null and is_instance_valid(follow_target):
 		think_t = 0.3
 		if flat_dist(follow_target.global_position) > 3.5:
@@ -1277,8 +1281,37 @@ func _ai_npc(_delta: float) -> void:
 		walk_speed = 1.6
 		run_speed = 1.8
 
-func interact_reach() -> float:
-	return 3.0
+## v0.7.1: village guards charge raiders that come near their post, then walk back.
+func _ai_warden() -> bool:
+	var best: Actor = null
+	var bd := 30.0
+	for o in get_tree().get_nodes_in_group("raiders"):
+		var r := o as Actor
+		if r == null or r.dead or not is_instance_valid(r):
+			continue
+		var d := dist_to(r)
+		if d < bd and Vector2(r.global_position.x - home.x, r.global_position.z - home.z).length() < 70.0:
+			bd = d
+			best = r
+	if best:
+		if target != best:
+			target = best
+			interact_target = null
+		run_speed = 6.0
+		think_t = 0.4
+		return true
+	if target != null:
+		target = null
+	if flat_dist(home) > 2.0:
+		walk_speed = 3.0
+		run_speed = 4.5
+		order_move(home)
+		follow_dist = 0.4
+		think_t = 0.6
+		return true
+	if hp < max_hp:
+		hp = minf(max_hp, hp + 30.0)
+	return follow_target == null
 
 func interact_name() -> String:
 	return display_name
