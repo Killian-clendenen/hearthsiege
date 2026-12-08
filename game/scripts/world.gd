@@ -1130,7 +1130,8 @@ func on_actor_died(a: Actor, killer: Actor) -> void:
 		if killer == player:
 			Game.add_skill_xp(Game.weapon_skill(), a.xp_value * 0.5)
 		elif killer != null and killer.team == Actor.Team.PARTY:
-			Game.add_skill_xp(Game.weapon_skill(), a.xp_value * 0.2)
+			# v0.7.1: companions land many killing blows; the hero still learns from the fight
+			Game.add_skill_xp(Game.weapon_skill(), a.xp_value * 0.35)
 		# loot
 		var pos := a.global_position
 		drop_gold(pos + Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8)), randi_range(a.gold_drop.x, a.gold_drop.y))

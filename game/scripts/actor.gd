@@ -784,6 +784,7 @@ func take_damage(amount: float, src: Actor, dkind: String = "melee") -> void:
 		flash_mat.albedo_color = Color(1, 0.3, 0.2, 0.55) if team == Team.PARTY else Color(1, 1, 1, 0.55)
 		var tw := create_tween()
 		tw.tween_property(flash_mat, "albedo_color:a", 0.0, 0.18)
+	_hit_feel(reduced, src, dkind)
 	if enemy_type.begins_with("skeleton") or enemy_type == "boss":
 		Fx.bone_hit(center())
 		Audio.play_at("bones", global_position, -6.0)
@@ -797,6 +798,32 @@ func take_damage(amount: float, src: Actor, dkind: String = "melee") -> void:
 	if reduced > max_hp * stagger_resist and anim_lock <= 0.05 and hit_timer < 0.0 and not is_boss:
 		play("hit" if randf() < 0.5 else "hit2", 0.08, 1.3, true)
 		anim_lock = 0.3
+
+## v0.7.1 combat feel: the hero's blows jolt the camera and knock the model back a touch;
+## the hero getting hurt flashes the screen edges red.
+func _hit_feel(reduced: float, src: Actor, dkind: String) -> void:
+	var w = world()
+	if w == null or reduced <= 0.0:
+		return
+	if kind == "player":
+		if w.ui and w.ui.has_method("hurt_flash"):
+			w.ui.hurt_flash(clampf(reduced / maxf(max_hp, 1.0) * 4.0, 0.25, 1.0))
+		return
+	if src == null or not is_instance_valid(src) or src.kind != "player" or dkind != "melee":
+		return
+	var big := reduced > max_hp * 0.2
+	w.shake(0.16 if big else 0.07)
+	if model and not is_boss and not single_anim and stagger_resist < 0.8:
+		var away := (global_position - src.global_position)
+		away.y = 0.0
+		if away.length() > 0.01:
+			var kb := away.normalized() * (0.32 if big else 0.18)
+			if not model.has_meta("rest_pos"):
+				model.set_meta("rest_pos", model.position)
+			var base: Vector3 = model.get_meta("rest_pos")
+			var tw := create_tween()
+			tw.tween_property(model, "position", base + kb, 0.06)
+			tw.tween_property(model, "position", base, 0.16)
 
 func _on_hurt(src: Actor, _amount: float) -> void:
 	if kind == "animal":

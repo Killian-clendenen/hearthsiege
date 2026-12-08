@@ -1340,6 +1340,9 @@ func _creature_audit() -> void:
 	if is_instance_valid(deer):
 		deer.queue_free()
 	# raiders march into the village instead of loitering at the gate
+	# (the gate guards would rightly intercept it; this checks the raider's own march)
+	for k in ["guard", "hale"]:
+		world.npcs[k].ai_enabled = false
 	var rd: Dictionary = world.encounters.start_raid("orcs")
 	var r0: Actor = rd["actors"][0]
 	var g0: Array = Layout.GATES[0]
@@ -1356,6 +1359,8 @@ func _creature_audit() -> void:
 	for a in get_tree().get_nodes_in_group("raiders"):
 		a.queue_free()
 	world.encounters.raid = {}
+	for k in ["guard", "hale"]:
+		world.npcs[k].ai_enabled = true
 	Game.flags["raid_active"] = false
 
 
@@ -1553,4 +1558,6 @@ func _guards_test() -> void:
 	ok(not g.dead and g.hp >= 1.0, "guards can be beaten down but never killed")
 	r.queue_free()
 	var back: bool = await wait_until(func(): return g.flat_dist(g.home) < 2.5, 15.0)
+	if not back:
+		print("    guard: pos=%s home=%s target=%s has_move=%s mv=%s ai=%s hp=%.0f" % [g.global_position, g.home, g.target, g.has_move, g.move_target, g.ai_enabled, g.hp])
 	ok(back, "with the raiders gone the guard walks back to his post")

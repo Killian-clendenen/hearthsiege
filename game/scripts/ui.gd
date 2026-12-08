@@ -2203,6 +2203,8 @@ var hint_title: Label
 var hint_text: Label
 var hint_id := ""
 var edge_arrow: Label
+var hurt_rect: TextureRect
+var _hurt_tw: Tween
 var _guide_t := 0.0
 var _hint_queue: Array = []
 
@@ -2268,6 +2270,27 @@ func _build_guide() -> void:
 	hv.add_child(hb)
 	hud.add_child(hint_panel)
 
+	hurt_rect = TextureRect.new()
+	var gt := GradientTexture2D.new()
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.05, 0.5)
+	var gr := Gradient.new()
+	gr.set_color(0, Color(0.6, 0.0, 0.0, 0.0))
+	gr.set_color(1, Color(0.75, 0.02, 0.0, 0.85))
+	gr.add_point(0.62, Color(0.6, 0.0, 0.0, 0.0))
+	gt.gradient = gr
+	gt.width = 256
+	gt.height = 144
+	hurt_rect.texture = gt
+	hurt_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hurt_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	hurt_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hurt_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hurt_rect.modulate.a = 0.0
+	hurt_rect.name = "HurtFlash"
+	hud.add_child(hurt_rect)
+	hud.move_child(hurt_rect, 0)
 	edge_arrow = _outlined(_label("▲", 46, "bold", Color(1.0, 0.82, 0.3)), 8)
 	edge_arrow.pivot_offset = Vector2(16, 28)
 	edge_arrow.visible = false
@@ -2355,3 +2378,14 @@ func _update_edge_arrow() -> void:
 	edge_arrow.position = c + d * t - edge_arrow.pivot_offset
 	edge_arrow.rotation = d.angle() + PI * 0.5
 	edge_arrow.visible = true
+
+
+## v0.7.1: red screen edges when the hero is hurt (stronger for bigger hits).
+func hurt_flash(strength: float) -> void:
+	if hurt_rect == null:
+		return
+	if _hurt_tw and _hurt_tw.is_valid():
+		_hurt_tw.kill()
+	hurt_rect.modulate.a = maxf(hurt_rect.modulate.a, strength * 0.75)
+	_hurt_tw = create_tween()
+	_hurt_tw.tween_property(hurt_rect, "modulate:a", 0.0, 0.45)
