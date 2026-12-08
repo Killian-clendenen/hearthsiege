@@ -224,6 +224,10 @@ func play(logical: String, blend: float = 0.15, speed: float = 1.0, restart: boo
 	if anim == null:
 		return 0.0
 	var n: String = anims.get(logical, "")
+	# v0.7.1: a human with a one-handed melee weapon idles in the sword stance (the relaxed idle
+	# held the blade out sideways at the hip)
+	if logical == "idle" and attach_r != null and attack_kind == "melee" and String(anims.get("combat_idle", "")).ends_with("Sword_Idle"):
+		n = anims["combat_idle"]
 	if single_anim:
 		var only: String = anim.get_animation_list()[0]
 		if logical in ["idle", "combat_idle", "dormant", "talk", "eat"]:
