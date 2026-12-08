@@ -2,10 +2,17 @@
 
 *Defend the vale. Build a home.*
 
-**Version 0.7.1**
+**Version 0.8.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.8.0 (economy and loop)
+
+- **Quest turn-ins:** Hessa's locket and Tobin's ledger are handed back to them in a turn-in dialog instead of finishing the moment you pick them up, so no quest item is left useless in your pack. Hessa pays in silver ingots, a sapphire and moonpetal, and tells you about stairs under Greyholm (the deep catacombs, coming in 0.8.1). Tobin pays in steel, an emerald and hardwood, and opens his back room.
+- **Restocking containers:** looted chests, urns, crates, barrels, sarcophagi and bone piles refill after 2.5 to 6 in-game days. Each runs on its own clock, so a dungeon never refills all at once, and they only refill while you're out of sight.
+- **Dismantling bench:** a new outdoor workshop piece (6 wood, 4 stone, 15 gold). It breaks crafted gear back down into about half of each ingredient, rounded down, and the main material always gives at least 1. Gold isn't returned.
+- **Gold sinks:** traders pay less (28% of value instead of 40%). Tobin always sells iron ingots, leather, coal and bolts, and his back room adds steel and silver ingots, gems, greater potions and a good piece of gear. Captain Hale teaches swordplay and marksmanship, and Hessa teaches nature and battle magic once her locket is home. Each lesson gives half a level of XP for gold, one lesson per skill per day.
 
 ## What's new in 0.7.1 (fine-tuning)
 

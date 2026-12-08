@@ -1,9 +1,22 @@
-HEARTHSIEGE 0.7.1  -  a Dungeon Siege-style action RPG with home building
+HEARTHSIEGE 0.8.0  -  a Dungeon Siege-style action RPG with home building
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (it's a single
 file with the game data embedded). Needs a Vulkan-capable GPU (any gaming PC
 from the last ~8 years). If it runs slowly, open Settings and pick Low.
 Saves and settings go to %APPDATA%\Godot\app_userdata\Hearthsiege\
+
+NEW IN 0.8.0 (economy and loop)
+- Quest items are handed back: talk to Old Hessa with her locket, or to Tobin
+  with his ledger, and pick "Give ...". The rewards include rare materials
+  (silver/steel ingots, gems). Hessa hints at the deep catacombs (next update)
+  and Tobin opens his back room (ingots, gems, better gear).
+- Looted chests, urns, crates and barrels refill after a few in-game days, each
+  on its own clock.
+- Dismantling Bench (Build menu > Outdoors, next to the forge): breaks crafted
+  gear back down into about half of its materials (always at least 1 of the main one).
+- Traders pay less for loot. Spend gold on Tobin's ingots and supplies, or on
+  lessons: Captain Hale (swordplay, marksmanship) and Hessa (magic), one lesson
+  per skill per day.
 
 NEW IN 0.7.1 (fine-tuning)
 - The gate guards (Aldric, Captain Hale) really fight raiders now.
