@@ -40,6 +40,15 @@ func setup(src: Actor, t: Actor, type_: String, dmg: float, kind_: String) -> vo
 			speed = 22.0
 			var c := Color(0.55, 0.75, 1.0) if ptype == "spark" else Color(0.6, 1.0, 0.4)
 			_orb(c, 0.18)
+		"shadow_bolt":
+			speed = 24.0
+			dkind = "magic"
+			_orb(Color(0.72, 0.3, 1.0), 0.22)
+		"void_orb":
+			speed = 16.0
+			aoe = 3.0
+			dkind = "magic"
+			_orb(Color(0.55, 0.15, 0.95), 0.36)
 		"fireball":
 			speed = 20.0
 			aoe = 3.2
@@ -142,8 +151,8 @@ func _end(at: Vector3, hit: Actor) -> void:
 				a.take_damage(damage * f, source if is_instance_valid(source) else null, dkind)
 	elif hit != null:
 		hit.take_damage(damage, source if is_instance_valid(source) else null, dkind)
-		if ptype == "spark" or ptype == "dark_spark":
-			Fx.burst(at, Color(0.6, 0.8, 1.0) if ptype == "spark" else Color(0.6, 1.0, 0.4), 14, 3.0, 0.2, 0.35, 0.0, true)
+		if ptype == "spark" or ptype == "dark_spark" or ptype == "shadow_bolt":
+			Fx.burst(at, {"spark": Color(0.6, 0.8, 1.0), "dark_spark": Color(0.6, 1.0, 0.4)}.get(ptype, Color(0.75, 0.4, 1.0)), 14, 3.0, 0.2, 0.35, 0.0, true)
 	else:
 		if ptype == "bolt" or ptype == "skel_bolt":
 			Audio.play_at("chop", at, -14.0)

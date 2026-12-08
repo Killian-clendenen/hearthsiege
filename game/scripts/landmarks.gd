@@ -18,7 +18,9 @@ const PLANS := {
 		"secret": {"cell": [7, 9], "from": [0, -1]},
 		"spawns": [["skeleton", [1, 7], 3, true], ["skeleton_archer", [7, 6], 2, false], ["skeleton_mage", [-5.5, 7.5], 1, false], ["skeleton_warrior", [7.5, 7.5], 1, true], ["skeleton", [-5.5, 6], 2, true]],
 		"chests": [[[-6.5, 9.4], "sarcophagus", 4], [[-4.5, 9.4], "sarcophagus", 3], [[2.5, 8.4], "urn", 3], [[8.4, 4.6], "bone_pile", 3], [[8.4, 11.4], "treasure", 5]],
-		"item": ["heirloom_locket", [7.5, 11.0]]},
+		"item": ["heirloom_locket", [7.5, 11.0]],
+		# v0.8.1: behind the hidden room, a barred stair down into the Underhalls (opened by Hessa's quest)
+		"stairs": [["underhalls", [6.5, 11.3], "unlock_deep_catacombs", "A stairway into the dark, barred by a rusted gate. Its lock is shaped like a locket - Old Hessa might know something."]]},
 	"keep": {"title": "Castle Varn Keep", "style": "castle",
 		"rooms": [[0, 0, 3, 2], [1, 2, 2, 4], [-2, 4, 5, 10], [-6, 5, -3, 8], [-3, 6, -2, 7], [0, 10, 3, 14], [4, 11, 7, 14]],
 		"secret": {"cell": [3, 12], "from": [-1, 0]},
@@ -43,7 +45,25 @@ const PLANS := {
 		"spawns": [["cultist", [1.5, 1.5], 2, false], ["cultist", [4, 2], 1, false]],
 		"chests": [[[4.5, 2.6], "chest", 3], [[1.5, 5.6], "treasure", 4]],
 		"item": []},
+	# ---- v0.8.1: hidden depths under Greyholm (reached by stairs, no door outside)
+	"underhalls": {"title": "The Underhalls", "style": "crypt", "dark": true, "up": ["catacombs", [6.2, 10.2]],
+		"rooms": [[0, 0, 2, 3], [0, 3, 1, 6], [-3, 6, 4, 10], [4, 7, 7, 8], [7, 5, 11, 11], [8, 11, 9, 14], [6, 14, 11, 18], [-6, 8, -3, 9], [-9, 6, -6, 12]],
+		"secret": {"cell": [-8, 12], "from": [0, -1], "stone": true},
+		"stones": [[[-8.55, 7.5], "moon"], [[-8.55, 9.0], "spider"], [[-8.55, 10.5], "skull"]],
+		"stairs": [["spider_lair", [-7.5, 12.7], "", ""]],
+		"spawns": [["dark_elf", [1, 8], 3, false], ["dark_elf_mage", [2.5, 6.8], 1, false], ["dark_elf_mage", [9, 7], 2, false], ["dark_elf", [9, 9.5], 2, false],
+			["dark_elf", [-7.5, 8.5], 2, false], ["dark_elf_mage", [7, 15], 1, false], ["dark_elf_archmage", [8.5, 16.5], 1, false]],
+		"chests": [[[-2.4, 9.4], "chest", 5], [[10.4, 5.6], "urn", 5], [[10.4, 10.4], "sarcophagus", 6], [[10.4, 17.4], "treasure", 7], [[6.6, 17.4], "treasure", 6], [[-6.6, 6.6], "bone_pile", 5]],
+		"item": []},
+	"spider_lair": {"title": "Lair of the Broodmother", "style": "cave", "webs": true, "up": ["underhalls", [-7.5, 11.4]],
+		"rooms": [[0, 0, 2, 2], [0, 2, 1, 5], [-3, 5, 4, 10], [4, 6, 7, 7], [7, 4, 12, 10], [-6, 7, -3, 8], [-9, 5, -6, 10], [8, 10, 10, 13], [6, 13, 12, 19]],
+		"web_patches": [[0.5, 4.0, 1.6], [-1.0, 7.5, 2.2], [2.5, 8.8, 1.8], [5.5, 6.5, 1.4], [9.5, 7.5, 2.4], [-7.5, 7.0, 2.0], [9.0, 11.5, 1.6], [8.0, 15.5, 2.2], [10.5, 17.0, 2.0]],
+		"spawns": [["giant_spider", [1, 7], 3, false], ["giant_spider", [9.5, 6], 2, false], ["giant_spider", [-7.5, 7.5], 2, false], ["giant_spider", [9, 11.5], 1, false],
+			["giant_spider", [7.5, 15], 2, false], ["broodmother", [9, 16.8], 1, false]],
+		"chests": [[[11.4, 18.4], "treasure", 7], [[6.6, 18.4], "bone_pile", 6], [[-8.6, 9.4], "bone_pile", 5], [[11.4, 4.6], "urn", 5], [[-2.4, 9.4], "bone_pile", 4]],
+		"item": []},
 }
+const BOSS_TYPES := ["bandit_lord", "dark_elf_archmage", "broodmother"]   # interior bosses don't respawn
 const OF_KIND := {"cemetery": "catacombs", "castle": "keep", "cave": "cave", "farmstead": "farmhouse", "cottage": "cottage"}
 
 var world: World
@@ -363,6 +383,8 @@ func _process(_d: float) -> void:
 		return
 	if inside != "" and not Layout.in_interior(world.player.global_position):
 		inside = ""   # died and woke up at home, or used a portal
+	if inside != "" and PLANS.has(inside) and PLANS[inside].get("webs", false):
+		_webs_tick()
 	if not Game.flags.get("found_grove", false):
 		var g := Layout.poi("lm_grove")
 		if not g.is_empty() and Vector2(world.player.global_position.x - g["pos"].x, world.player.global_position.z - g["pos"].z).length() < 22.0:
@@ -492,7 +514,7 @@ func ensure_built(iid: String) -> Node3D:
 					root.add_child(f)
 					var lt: OmniLight3D = f.get_child(1)
 					lt.omni_range = 11.0
-					lt.light_color = Color(1.0, 0.62, 0.32)
+					lt.light_color = Color(1.0, 0.62, 0.32) if not plan.get("dark", false) else Color(0.62, 0.36, 1.0)
 	for wn in wall_xf:
 		Assets.scatter(root, Assets.model_path("dungeon", wn), wall_xf[wn], true)
 	# soft fill light in every room so the rooms read even without torches nearby
@@ -502,6 +524,12 @@ func ensure_built(iid: String) -> Node3D:
 		var l := OmniLight3D.new()
 		l.light_color = Color(0.55, 0.6, 0.75) if style != "house" else Color(0.9, 0.75, 0.55)
 		l.light_energy = 0.7
+		if plan.get("dark", false):
+			l.light_color = Color(0.5, 0.38, 0.78)
+			l.light_energy = 0.5
+		elif plan.get("webs", false):
+			l.light_color = Color(0.6, 0.7, 0.6)
+			l.light_energy = 0.55
 		l.omni_range = maxf(sx, sz) * 0.8 + 4.0
 		l.position = o + Vector3(r[0] * CELL + sx * 0.5, 3.6, r[1] * CELL + sz * 0.5)
 		root.add_child(l)
@@ -525,8 +553,37 @@ func ensure_built(iid: String) -> Node3D:
 		sw.build()
 		root.add_child(sw)
 		sw.global_position = edge
+		sw.stone_locked = bool(sec.get("stone", false))
 		sw.setup(Game.flags.get("secret_" + iid, false))
 		secret_walls[iid] = sw
+	# v0.8.1: stairs down, the turning stones and spider webs
+	for st in plan.get("stairs", []):
+		var ds := DeepStairs.new()
+		ds.lm = self
+		ds.target = st[0]
+		ds.need_flag = st[2]
+		ds.locked_msg = st[3]
+		ds.build()
+		root.add_child(ds)
+		ds.global_position = cell_pos(iid, st[1][0] - 0.5, st[1][1] - 0.5)
+	var si := 0
+	for stn in plan.get("stones", []):
+		var ts := TurnStone.new()
+		ts.lm = self
+		ts.interior = iid
+		ts.sigil = stn[1]
+		ts.idx = si
+		ts.build()
+		root.add_child(ts)
+		ts.global_position = cell_pos(iid, stn[0][0] - 0.5, stn[0][1] - 0.5)
+		ts.rotation.y = PI * 0.5
+		si += 1
+	for wp in plan.get("web_patches", []):
+		var wb := WebPatch.new()
+		wb.radius = wp[2]
+		wb.build()
+		root.add_child(wb)
+		wb.global_position = cell_pos(iid, wp[0] - 0.5, wp[1] - 0.5)
 	# containers and quest items
 	var k := 0
 	for ch in plan["chests"]:
@@ -552,7 +609,7 @@ func ensure_built(iid: String) -> Node3D:
 		var c := cell_pos(iid, sp[1][0] - 0.5, sp[1][1] - 0.5)
 		var sid := "int_%s_%d" % [iid, gi]
 		if not world.spawners.by_id.has(sid):
-			var resp := 0.0 if sp[0] in ["bandit_lord"] else 1500.0
+			var resp := 0.0 if sp[0] in BOSS_TYPES else 1500.0
 			var s := world.spawners.add(sid, [sp[0]], c, 14.0, sp[2], resp, {"dormant": sp[3], "spread": 2.0, "group": "int_" + iid})
 			s["interior"] = true
 		gi += 1
@@ -609,9 +666,23 @@ func _decorate(iid: String, root: Node3D, plan: Dictionary, cells: Dictionary, s
 		_model(root, "dungeon", "banner_patternA_red", th + Vector3(2.2, 0, 1.3), 0.0, 1.5)
 		_model(root, "dungeon", "table_long_decorated_A", cell_pos(iid, 0.0, 7.0), PI * 0.5, 1.0)
 		_model(root, "dungeon", "table_long_decorated_A", cell_pos(iid, 2.0, 7.0), PI * 0.5, 1.0)
-	if style == "crypt":
+	if style == "crypt" and iid == "catacombs":
 		for i in 3:
 			_model(root, "dungeon", "candle_triple", cell_pos(iid, 7.0 + i * 0.4, 10.6), 0.0, 1.2)
+	if plan.get("webs", false) or plan.get("dark", false):
+		# cobwebs (Quaternius, CC0) in the upper corners
+		var n_web := 0
+		for c in cells.keys():
+			if c == sc or rng.randf() < (0.35 if plan.get("webs", false) else 0.8):
+				continue
+			for dv in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
+				if cells.has(c + dv):
+					continue
+				var wpos := o + Vector3(c.x * CELL + 2, 0, c.y * CELL + 2) + Vector3(dv.x, 0, dv.y) * 1.75 + Vector3(dv.y, 0, dv.x) * rng.randf_range(-1.2, 1.2)
+				var web := _model(root, "dungeon", "cobweb", wpos + Vector3.UP * rng.randf_range(1.6, 3.0), atan2(-dv.x, -dv.y), rng.randf_range(1.6, 2.6))
+				web.rotation.x = rng.randf_range(-0.3, 0.3)
+				n_web += 1
+				break
 
 # ================================================================== going in and out
 func enter(iid: String, fade := true) -> void:
@@ -626,6 +697,11 @@ func _do_enter(iid: String) -> void:
 	ensure_built(iid)
 	inside = iid
 	Game.flags["visited_" + iid] = true
+	# v0.8.1: the deep levels carry their own quests
+	if iid == "underhalls":
+		Game.start_quest("underhalls")
+	elif iid == "spider_lair":
+		Game.start_quest("broodmother")
 	world.teleport_party(spawn_point(iid) + Vector3.UP * 0.2)
 	world.spawners.tick()
 	Game.notify.emit(String(PLANS[iid]["title"]), Color(0.85, 0.85, 1.0))
@@ -641,15 +717,47 @@ func leave(fade := true) -> void:
 
 func _do_leave() -> void:
 	var iid := inside
+	# v0.8.1: a deep level leads back up to the level above, next to its stairs
+	if PLANS.has(iid) and PLANS[iid].has("up"):
+		var up: Array = PLANS[iid]["up"]
+		var parent: String = up[0]
+		ensure_built(parent)
+		inside = parent
+		world.teleport_party(cell_pos(parent, up[1][0] - 0.5, up[1][1] - 0.5) + Vector3.UP * 0.2)
+		world.spawners.tick()
+		Game.notify.emit(String(PLANS[parent]["title"]), Color(0.85, 0.85, 1.0))
+		return
 	inside = ""
 	var st: Vector3 = sites[iid]["stand"] if sites.has(iid) else world.respawn_village
 	world.teleport_party(world.ground_point(st + Vector3.UP * 0.5) + Vector3.UP * 0.1)
 
 ## Where to put the party if a game is saved inside an interior.
 func outside_point() -> Vector3:
-	if inside != "" and sites.has(inside):
-		return sites[inside]["stand"]
+	var i := inside
+	while i != "" and not sites.has(i) and PLANS.has(i) and PLANS[i].has("up"):
+		i = PLANS[i]["up"][0]
+	if i != "" and sites.has(i):
+		return sites[i]["stand"]
 	return Vector3.INF
+
+## v0.8.1: party members standing in spider webs are slowed.
+var _web_note_t := -100.0
+func _webs_tick() -> void:
+	var webs := get_tree().get_nodes_in_group("webs")
+	if webs.is_empty():
+		return
+	for o in get_tree().get_nodes_in_group("party"):
+		var a := o as Actor
+		if a == null or a.dead:
+			continue
+		for wn in webs:
+			var w := wn as WebPatch
+			if Vector2(a.global_position.x - w.global_position.x, a.global_position.z - w.global_position.z).length() < w.radius:
+				if a == world.player and a.slow_t <= 0.0 and Game.play_time - _web_note_t > 6.0:
+					_web_note_t = Game.play_time
+					Game.notify.emit("Sticky webs - you're slowed", Color(0.85, 0.85, 0.8))
+				a.slow_t = 0.5
+				break
 
 func interior_at(p: Vector3) -> String:
 	if not Layout.in_interior(p):
@@ -735,7 +843,7 @@ class ExitDoor extends StaticBody3D:
 		lbl.outline_size = 10
 		add_child(lbl)
 	func interact_name() -> String:
-		return "Leave (back outside)"
+		return "Climb back up" if Landmarks.PLANS.get(interior, {}).has("up") else "Leave (back outside)"
 	func interact_reach() -> float:
 		return 3.2
 	func interact(_by: Actor) -> void:
@@ -749,6 +857,7 @@ class SecretWall extends StaticBody3D:
 	var inward := Vector3.ZERO
 	var style := "crypt"
 	var is_open := false
+	var stone_locked := false   # v0.8.1: opened by turning the right stone, not by searching
 	var vis: Node3D
 	var cs: CollisionShape3D
 	## Shapes are made before the wall enters the tree, so the physics space (and so the
@@ -778,7 +887,7 @@ class SecretWall extends StaticBody3D:
 	func setup(already: bool) -> void:
 		if already:
 			_set_open()
-		else:
+		elif not stone_locked:
 			add_to_group("interactable")
 	func interact_name() -> String:
 		return "Search the cracked wall"
@@ -855,3 +964,198 @@ class Shrine extends StaticBody3D:
 		Game.add_buff("blessed", "Blessed", 600.0, {"hp_regen": 2.0, "armor": 5, "dmg_pct": 10})
 		Fx.burst(global_position + Vector3.UP * 1.6, Color(0.5, 1.0, 0.85), 40, 3.0, 0.25, 1.0, -1.0)
 		Game.notify.emit("The grove blesses you: healed, and Blessed for 10 minutes", Color(0.6, 1.0, 0.85))
+
+## v0.8.1: stairs that lead down to a deeper level (optionally barred until a quest flag is set).
+class DeepStairs extends StaticBody3D:
+	var lm: Landmarks
+	var target := ""
+	var need_flag := ""
+	var locked_msg := ""
+	var gate: MeshInstance3D
+	func build() -> void:
+		collision_layer = 8
+		collision_mask = 0
+		add_to_group("interactable")
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(2.4, 2.0, 2.4)
+		cs.shape = bs
+		cs.position.y = 1.0
+		add_child(cs)
+		var stone := Assets.pbr("stone", 0.45, Color(0.5, 0.48, 0.5))
+		# a dark well with steps spiralling down into it
+		var pit := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(2.2, 0.04, 2.2)
+		pit.mesh = pm
+		pit.material_override = Assets.flat(Color(0.01, 0.01, 0.02), 1.0)
+		pit.position.y = 0.03
+		add_child(pit)
+		for i in 4:
+			var st := MeshInstance3D.new()
+			var sm := BoxMesh.new()
+			sm.size = Vector3(1.8, 0.12, 0.42)
+			st.mesh = sm
+			st.material_override = stone
+			st.position = Vector3(0, 0.02 - i * 0.02, -0.8 + i * 0.45)
+			st.scale = Vector3.ONE * (1.0 - i * 0.12)
+			add_child(st)
+		for sx in [-1.2, 1.2]:
+			var post := MeshInstance3D.new()
+			var po := BoxMesh.new()
+			po.size = Vector3(0.35, 2.4, 0.35)
+			post.mesh = po
+			post.material_override = stone
+			post.position = Vector3(sx, 1.2, -1.15)
+			add_child(post)
+		var lintel := MeshInstance3D.new()
+		var lm_ := BoxMesh.new()
+		lm_.size = Vector3(2.8, 0.4, 0.45)
+		lintel.mesh = lm_
+		lintel.material_override = stone
+		lintel.position = Vector3(0, 2.5, -1.15)
+		add_child(lintel)
+		gate = MeshInstance3D.new()
+		var gm := BoxMesh.new()
+		gm.size = Vector3(2.1, 0.06, 2.1)
+		gate.mesh = gm
+		var iron := Assets.flat(Color(0.25, 0.16, 0.12), 0.7)
+		iron.metallic = 0.6
+		gate.material_override = iron
+		gate.position.y = 0.12
+		add_child(gate)
+		var glow := OmniLight3D.new()
+		glow.light_color = Color(0.55, 0.3, 1.0) if target == "underhalls" else Color(0.6, 0.75, 0.55)
+		glow.light_energy = 1.2
+		glow.omni_range = 5.0
+		glow.position = Vector3(0, 0.4, 0)
+		add_child(glow)
+		gate.visible = need_flag != "" and not Game.flags.get(need_flag, false)
+	func is_locked() -> bool:
+		return need_flag != "" and not Game.flags.get(need_flag, false)
+	func interact_name() -> String:
+		if is_locked():
+			return "Barred stairway (locked)"
+		return "Descend into " + String(Landmarks.PLANS[target]["title"])
+	func interact_reach() -> float:
+		return 3.0
+	func interact(_by: Actor) -> void:
+		if is_locked():
+			Game.notify.emit(locked_msg, Color(0.85, 0.8, 0.7))
+			Audio.play_at("chain_01", global_position, -6.0)
+			return
+		gate.visible = false
+		lm.enter(target)
+
+## v0.8.1: one of three carved stones. The right one, turned, slides the hidden wall away.
+class TurnStone extends StaticBody3D:
+	var lm: Landmarks
+	var interior := ""
+	var sigil := "moon"
+	var idx := 0
+	var body: Node3D
+	const DESC := {"moon": "a crescent moon", "spider": "a spider", "skull": "a skull"}
+	func build() -> void:
+		collision_layer = 1 | 8
+		collision_mask = 0
+		add_to_group("interactable")
+		add_to_group("turn_stones")
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(1.0, 1.7, 1.0)
+		cs.shape = bs
+		cs.position.y = 0.85
+		add_child(cs)
+		body = Node3D.new()
+		add_child(body)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.9, 1.6, 0.9)
+		mi.mesh = bm
+		mi.material_override = Assets.pbr("stone", 0.4, Color(0.62, 0.6, 0.58))
+		mi.position.y = 0.8
+		body.add_child(mi)
+		# the carving: a faintly glowing sigil on the face
+		var glow := Assets.flat(Color(0.7, 0.55, 1.0), 0.4, 2.0)
+		var face := Node3D.new()
+		face.position = Vector3(0, 1.05, 0.46)
+		body.add_child(face)
+		match sigil:
+			"spider":
+				var c := MeshInstance3D.new()
+				var sm := SphereMesh.new()
+				sm.radius = 0.1
+				sm.height = 0.16
+				c.mesh = sm
+				c.material_override = glow
+				face.add_child(c)
+				for i in 8:
+					var leg := MeshInstance3D.new()
+					var lb := BoxMesh.new()
+					lb.size = Vector3(0.24, 0.025, 0.02)
+					leg.mesh = lb
+					leg.material_override = glow
+					var side := -1.0 if i < 4 else 1.0
+					leg.position = Vector3(side * 0.16, -0.09 + (i % 4) * 0.06, 0)
+					leg.rotation.z = side * (0.5 - (i % 4) * 0.33)
+					face.add_child(leg)
+			"moon":
+				var t := MeshInstance3D.new()
+				var tm := TorusMesh.new()
+				tm.inner_radius = 0.12
+				tm.outer_radius = 0.17
+				t.mesh = tm
+				t.material_override = glow
+				t.rotation.x = PI * 0.5
+				face.add_child(t)
+			_:
+				var sk := MeshInstance3D.new()
+				var ss := SphereMesh.new()
+				ss.radius = 0.15
+				ss.height = 0.26
+				sk.mesh = ss
+				sk.material_override = glow
+				face.add_child(sk)
+	func interact_name() -> String:
+		return "Turn the stone carved with %s" % DESC.get(sigil, "a sign")
+	func interact_reach() -> float:
+		return 2.6
+	func interact(_by: Actor) -> void:
+		var sw = lm.secret_walls.get(interior)
+		Audio.play_at("mine", global_position, -4.0, 0.2)
+		var tw := create_tween()
+		tw.tween_property(body, "rotation:y", body.rotation.y + PI * 0.5, 0.6)
+		if sw == null or sw.is_open:
+			Game.notify.emit("The stone turns freely. The passage is already open.", Color(0.8, 0.8, 0.8))
+			return
+		if sigil == "spider":
+			Game.flags["stone_turned_" + interior] = true
+			tw.tween_callback(sw.open)
+		else:
+			tw.tween_property(body, "rotation:y", body.rotation.y, 0.5)
+			Game.notify.emit("The stone grinds round... and clicks back. Nothing happens.", Color(0.8, 0.78, 0.7))
+
+## v0.8.1: a sticky web on the floor of the spider lair. Party members in it are slowed.
+class WebPatch extends Node3D:
+	var radius := 2.0
+	func build() -> void:
+		add_to_group("webs")
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = radius
+		cm.bottom_radius = radius
+		cm.height = 0.02
+		cm.radial_segments = 12
+		mi.mesh = cm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.9, 0.9, 0.88, 0.32)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.roughness = 1.0
+		mi.material_override = m
+		mi.position.y = 0.04
+		add_child(mi)
+		var web := Assets.model("dungeon", "cobweb")
+		web.scale = Vector3.ONE * radius * 1.3
+		web.rotation.x = -PI * 0.5
+		web.position.y = 0.06
+		add_child(web)

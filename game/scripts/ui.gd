@@ -1294,6 +1294,7 @@ const RECIPES := [
 	["Ashwood Staff (Magic)", {"wood": 10, "gold": 25}, "staff", "Crafting", 1, 1],
 	["Stonebound Helm (Magic)", {"stone": 10, "gold": 30}, "helm", "Crafting", 1, 1],
 	["Gem-set Ring (Rare)", {"gem": 2, "gold": 20}, "ring", "Crafting", 1, 2],
+	["Spidersilk Mantle (Rare)", {"spider_silk": 5, "hide": 2}, "silk_mantle", "Crafting", 1, 2],
 	["Tower Shield (Rare)", {"wood": 10, "stone": 12, "gold": 60}, "tower_shield", "Crafting", 1, 2],
 	# ---- v0.4: lights and more alchemy at the bench
 	["Torch ×3 (carry for light: L)", {"wood": 1, "coal": 1}, "torch", "Crafting", 3, 0],

@@ -29,6 +29,12 @@ const DROPS := {
 	"cultist": [["bone", 1, 1, 0.3], ["sapphire", 1, 1, 0.08]],
 	"ogre": [["bone", 2, 4, 1.0], ["hide", 2, 3, 1.0], ["raw_meat", 2, 3, 0.8]],
 	"giant": [["bone", 3, 5, 1.0], ["iron_ore", 2, 4, 1.0], ["ruby", 1, 1, 0.5]],
+	# v0.8.1
+	"dark_elf": [["silver_ore", 1, 1, 0.3], ["sapphire", 1, 1, 0.06]],
+	"dark_elf_mage": [["moonpetal", 1, 2, 0.5], ["sapphire", 1, 1, 0.12]],
+	"dark_elf_archmage": [["sapphire", 2, 3, 1.0], ["moonpetal", 3, 4, 1.0], ["silver_ingot", 2, 3, 1.0]],
+	"giant_spider": [["spider_silk", 1, 2, 0.8], ["raw_meat", 1, 1, 0.3]],
+	"broodmother": [["spider_silk", 5, 8, 1.0], ["emerald", 1, 2, 1.0], ["bone", 2, 4, 1.0]],
 	"dragon": [["ruby", 1, 2, 1.0], ["emerald", 1, 2, 1.0], ["sapphire", 1, 2, 1.0], ["bone", 4, 6, 1.0], ["silver_ingot", 2, 3, 1.0]],
 }
 
@@ -261,6 +267,47 @@ static func configure(a: Actor, type: String) -> void:
 			a.max_hp = 1200; a.armor = 9; a.dmg_min = 26; a.dmg_max = 40; a.walk_speed = 2.0; a.run_speed = 4.4
 			a.attack_range = 3.6; a.attack_interval = 2.4; a.level = 7; a.xp_value = 450; a.aggro_range = 16.0; a.leash = 50.0
 			a.gold_drop = Vector2i(80, 160); a.loot_level = 5; a.loot_boost = 0.7; a.is_boss = true; a.stagger_resist = 1.0
+		"dark_elf":
+			a.display_name = "Dark Elf Blade"
+			a.setup_model("human:dark_elf", 0.8)
+			a.set_weapon_model(Assets.model_path("weapons", "sword_1handed"))
+			a.max_hp = 130; a.armor = 6; a.dmg_min = 12; a.dmg_max = 18; a.walk_speed = 2.4; a.run_speed = 6.0
+			a.attack_range = 1.8; a.attack_interval = 1.2; a.level = 5; a.xp_value = 64; a.aggro_range = 15.0
+			a.gold_drop = Vector2i(12, 30); a.loot_level = 4; a.loot_boost = 0.15
+		"dark_elf_mage", "dark_elf_archmage":
+			var boss_ := type == "dark_elf_archmage"
+			a.display_name = "Malyth the Shadow-Weaver" if boss_ else "Dark Elf Sorceress"
+			a.setup_model("human:" + type, 0.8)
+			a.set_weapon_model(Assets.model_path("weapons", "staff"))
+			a.max_hp = 90; a.armor = 3; a.dmg_min = 16; a.dmg_max = 24; a.walk_speed = 2.2; a.run_speed = 5.0
+			a.attack_kind = "magic"; a.projectile = "shadow_bolt"; a.attack_range = 14.0; a.attack_interval = 1.9
+			a.level = 5; a.xp_value = 72; a.aggro_range = 16.0; a.gold_drop = Vector2i(14, 34); a.loot_level = 4; a.loot_boost = 0.2
+			if boss_:
+				a.height = 2.3
+				a.max_hp = 1150; a.armor = 7; a.dmg_min = 24; a.dmg_max = 36; a.projectile = "void_orb"; a.attack_interval = 2.0
+				a.level = 7; a.xp_value = 720; a.aggro_range = 18.0; a.leash = 45.0
+				a.gold_drop = Vector2i(250, 400); a.loot_level = 6; a.loot_boost = 0.9; a.is_boss = true; a.stagger_resist = 0.9
+			var aura := OmniLight3D.new()
+			aura.light_color = Color(0.65, 0.3, 1.0)
+			aura.light_energy = 1.4 if boss_ else 0.7
+			aura.omni_range = 5.0 if boss_ else 3.0
+			aura.position = Vector3(0, 1.6, 0.3)
+			a.add_child(aura)
+		"giant_spider", "broodmother":
+			var bm_ := type == "broodmother"
+			a.display_name = "The Broodmother" if bm_ else "Giant Spider"
+			# Quaternius "Spider" (CC0, animated); about 5 m long at scale 1
+			a.setup_model("res://assets/creatures/spider.glb", 0.9 if bm_ else 0.34)
+			a.height = 2.0 if bm_ else 0.9
+			a.radius = 1.8 if bm_ else 0.8
+			a.max_hp = 140; a.armor = 4; a.dmg_min = 11; a.dmg_max = 17; a.walk_speed = 2.6; a.run_speed = 7.0
+			a.attack_range = 1.8; a.attack_interval = 1.1; a.level = 5; a.xp_value = 58; a.aggro_range = 15.0
+			a.gold_drop = Vector2i(0, 0); a.loot_level = 4
+			if bm_:
+				a.max_hp = 1400; a.armor = 9; a.dmg_min = 26; a.dmg_max = 38; a.walk_speed = 2.2; a.run_speed = 5.4
+				a.attack_range = 3.4; a.attack_interval = 1.8; a.level = 7; a.xp_value = 800; a.aggro_range = 16.0; a.leash = 45.0
+				a.gold_drop = Vector2i(120, 220); a.loot_level = 6; a.loot_boost = 0.9; a.is_boss = true; a.stagger_resist = 1.0
+			_tint(a, Color(0.45, 0.38, 0.42) if bm_ else Color(0.62, 0.56, 0.5))
 		"dragon":
 			a.display_name = "Emberwing the Drake"
 			a.setup_model("res://assets/creatures/dragon.glb", DRAGON_SCALE)

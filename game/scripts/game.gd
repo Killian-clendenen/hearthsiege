@@ -172,6 +172,9 @@ const BASES := {
 	"torch": {"name": "Torch", "slot": "", "stackable": true, "material": true, "value": 2, "light": {"range": 11.0, "energy": 1.8, "color": Color(1.0, 0.62, 0.3), "flicker": true}},
 	"lantern": {"name": "Lantern", "slot": "", "material": true, "value": 35, "light": {"range": 15.0, "energy": 2.0, "color": Color(1.0, 0.8, 0.5), "flicker": false}},
 	# v0.5 quest items
+	# v0.8.1: spiders
+	"spider_silk": {"name": "Spider Silk", "slot": "", "stackable": true, "material": true, "value": 14},
+	"silk_mantle": {"name": "Spidersilk Mantle", "slot": "armor", "armor": 11, "value": 120, "visual": "cape", "tint": Color(0.92, 0.92, 0.98), "mods": {"mana": 30, "speed_pct": 8}},
 	"heirloom_locket": {"name": "Hessa's Heirloom Locket", "slot": "", "material": true, "quest_item": true, "value": 0},
 	"lost_ledger": {"name": "Tobin's Lost Ledger", "slot": "", "material": true, "quest_item": true, "value": 0},
 	"everglow": {"name": "Everglow Orb", "slot": "", "material": true, "value": 120, "light": {"range": 20.0, "energy": 2.4, "color": Color(0.62, 0.78, 1.0), "flicker": false, "magic": true}},
@@ -237,6 +240,14 @@ const QUEST_DEFS := {
 		"objectives": [["ledger", "Recover the ledger from the Abandoned Farmstead", 1], ["return", "Bring the ledger back to Tobin", 1]],
 		"turnin": "lost_ledger", "turnin_say": "Is that my ledger under your arm? Hand it over, friend - carefully!",
 		"reward": {"gold": 120, "xp": 100, "mats": {"steel_ingot": 2, "emerald": 1, "hardwood": 3}, "unlock": "tobin_backroom"}},
+	"underhalls": {"title": "Darkness Under Greyholm", "giver": "Old Hessa",
+		"desc": "Edwin always said there were stairs under Greyholm that went deeper than any grave. Behind the hidden room in the catacombs, an old gate opens onto them now - and something down there casts spells in the dark. Dark elves, Hessa says, led by a mage.",
+		"objectives": [["archmage", "Defeat the dark elf archmage in the Underhalls", 1]],
+		"reward": {"gold": 420, "xp": 380, "item": "legendary", "mats": {"sapphire": 2, "ruby": 1, "silver_ingot": 3}}},
+	"broodmother": {"title": "The Broodmother", "giver": "Hunter Wren",
+		"desc": "Giant spiders have been dragging deer underground. Wren has heard the old tale: the spiders' road runs from the dark under Greyholm, behind a stone carved with a spider. Find the lair and kill the broodmother.",
+		"objectives": [["broodmother", "Slay the Broodmother in her lair", 1]],
+		"reward": {"gold": 380, "xp": 340, "item": "legendary", "mats": {"emerald": 2, "spider_silk": 4, "hardwood": 4}}},
 	"castle": {"title": "The Bandit Lord", "giver": "Captain Hale",
 		"desc": "A bandit lord has taken the ruins of Castle Varn and taxes every road with steel. Storm the keep and bring him down.",
 		"objectives": [["bandit_lord", "Defeat the Bandit Lord in Castle Varn Keep", 1]], "reward": {"gold": 350, "item": "legendary", "xp": 300}},
@@ -968,6 +979,8 @@ func _check_complete(q: String) -> void:
 	notify.emit("Quest complete: %s  (+%d gold)" % [QUEST_DEFS[q]["title"], int(rw.get("gold", 0))], Color(1, 0.8, 0.3))
 	if q == "goblins":
 		start_quest("warden")
+	if q == "locket":
+		start_quest("underhalls")
 	quest_changed.emit()
 	if world != null and world.has_method("on_quest_complete"):
 		world.on_quest_complete(q)

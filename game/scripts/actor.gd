@@ -173,13 +173,13 @@ func _find_anim(cands: Array) -> String:
 func _resolve_anims() -> void:
 	var table := {
 		# (v0.6: the trailing names are the Universal Animation Library's, used by the human models)
-		"idle": ["Idle", "Unarmed_Idle", "Idle_Loop", "Flying_Idle"],
-		"combat_idle": ["2H_Melee_Idle", "Idle_Combat", "Sword_Idle", "Idle", "Idle_Loop"],
-		"walk": ["Walking_A", "Walk", "Walking_D_Skeletons", "Walk_Loop", "Flying_Idle"],
-		"run": ["Running_A", "Gallop", "Run", "Running_B", "Jog_Fwd", "Walk", "Fast_Flying"],
-		"attack1": ["1H_Melee_Attack_Chop", "Attack", "Weapon", "Punch", "Bite_Front", "Headbutt", "Sword_Attack"],
-		"attack2": ["1H_Melee_Attack_Slice_Diagonal", "Attack", "Weapon", "Punch", "Sword_Attack"],
-		"attack3": ["1H_Melee_Attack_Slice_Horizontal", "Attack", "Weapon", "Punch_Cross", "Sword_Attack"],
+		"idle": ["Idle", "Unarmed_Idle", "Idle_Loop", "Flying_Idle", "Spider_Idle"],
+		"combat_idle": ["2H_Melee_Idle", "Idle_Combat", "Sword_Idle", "Idle", "Idle_Loop", "Spider_Idle"],
+		"walk": ["Walking_A", "Walk", "Walking_D_Skeletons", "Walk_Loop", "Flying_Idle", "Spider_Walk"],
+		"run": ["Running_A", "Gallop", "Run", "Running_B", "Jog_Fwd", "Walk", "Fast_Flying", "Spider_Walk"],
+		"attack1": ["1H_Melee_Attack_Chop", "Attack", "Weapon", "Punch", "Bite_Front", "Headbutt", "Sword_Attack", "Spider_Attack"],
+		"attack2": ["1H_Melee_Attack_Slice_Diagonal", "Attack", "Weapon", "Punch", "Sword_Attack", "Spider_Attack"],
+		"attack3": ["1H_Melee_Attack_Slice_Horizontal", "Attack", "Weapon", "Punch_Cross", "Sword_Attack", "Spider_Attack"],
 		"attack2h": ["2H_Melee_Attack_Chop", "Attack", "Weapon", "Sword_Attack"],
 		"attack2h_b": ["2H_Melee_Attack_Slice", "Attack", "Weapon", "Sword_Attack"],
 		"spin": ["2H_Melee_Attack_Spin", "Attack", "Weapon", "Sword_Attack"],
@@ -191,8 +191,8 @@ func _resolve_anims() -> void:
 		"summon": ["Spellcast_Summon", "Spellcast_Long", "Spellcast_Raise", "Spell_Simple_Shoot"],
 		"hit": ["Hit_A", "HitRecieve", "HitReact", "Idle_HitReact_Left", "Hit_Chest"],
 		"hit2": ["Hit_B", "HitRecieve", "HitReact", "Idle_HitReact_Right", "Hit_Head"],
-		"death": ["Death_A", "Death", "Death01"],
-		"death2": ["Death_B", "Death_C_Skeletons", "Death", "Death01"],
+		"death": ["Death_A", "Death", "Death01", "Spider_Death"],
+		"death2": ["Death_B", "Death_C_Skeletons", "Death", "Death01", "Spider_Death"],
 		"interact": ["Interact", "PickUp"],
 		"pickup": ["PickUp", "Interact", "PickUp_Table"],
 		"use": ["Use_Item", "Interact"],
@@ -206,7 +206,7 @@ func _resolve_anims() -> void:
 		"lie": ["Lie_Idle", "Lie_Pose"],
 		"block": ["Blocking", "Block", "Sword_Idle"],
 		"eat": ["Eating"],
-		"jump": ["Jump_Full_Short", "Jump_Start", "Jump", "Gallop_Jump", "Jump_Idle"],
+		"jump": ["Jump_Full_Short", "Jump_Start", "Jump", "Gallop_Jump", "Jump_Idle", "Spider_Jump"],
 		"fly": ["Jump", "Walk"],
 	}
 	for k in table:
@@ -515,11 +515,16 @@ func _combat_tick() -> void:
 			if nav and world() and world().nav_ready and nav.target_position.distance_to(p) > 0.5:
 				nav.target_position = p
 
+var slow_t := 0.0   # v0.8.1: stuck in spider webs
+
 func _move_tick(delta: float) -> void:
 	var want := Vector3.ZERO
 	var speed := run_speed
 	if kind == "animal" and flee_t <= 0.0:
 		speed = walk_speed
+	if slow_t > 0.0:
+		slow_t -= delta
+		speed *= 0.45
 	if anim_lock > 0.0:
 		want = Vector3.ZERO
 	elif wasd_dir.length() > 0.1:

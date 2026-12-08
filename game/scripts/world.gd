@@ -1171,6 +1171,18 @@ func on_actor_died(a: Actor, killer: Actor) -> void:
 			Game.set_progress("castle", "bandit_lord", 1)
 			boss_active = false
 			Game.notify.emit("Varn the Bandit Lord is dead! Castle Varn is free.", Color(1.0, 0.8, 0.3))
+		elif a.enemy_type == "dark_elf_archmage":
+			boss_active = false
+			Game.flags["archmage_dead"] = true
+			Game.set_progress("underhalls", "archmage", 1)
+			Game.notify.emit("Malyth the Shadow-Weaver is destroyed! The Underhalls fall quiet.", Color(0.85, 0.7, 1.0))
+			shake(0.6)
+		elif a.enemy_type == "broodmother":
+			boss_active = false
+			Game.flags["broodmother_dead"] = true
+			Game.set_progress("broodmother", "broodmother", 1)
+			Game.notify.emit("The Broodmother is dead! No more spiders in the vale.", Color(1.0, 0.8, 0.3))
+			shake(0.6)
 		elif a.enemy_type in ["giant", "dragon"]:
 			boss_active = false
 			Game.flags[a.enemy_type + "_kills"] = int(Game.flags.get(a.enemy_type + "_kills", 0)) + 1
@@ -1209,6 +1221,26 @@ func boss_summon(b: Actor, n: int) -> void:
 					e2.target = player
 					e2.ai_state = "chase"
 				Game.notify.emit("\"To me, lads!\"", Color(1.0, 0.6, 0.4))
+			"dark_elf_archmage":
+				# a ring of shadow bursts around the hero, and two blades step out of the dark
+				for i in 3:
+					var sp := player.global_position + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
+					Fx.burst(sp + Vector3.UP * 0.5, Color(0.6, 0.25, 1.0), 30, 4.0, 0.25, 0.8, 1.0)
+					for o in get_tree().get_nodes_in_group("party"):
+						var pa2 := o as Actor
+						if not pa2.dead and pa2.flat_dist(sp) < 2.8:
+							pa2.take_damage(randf_range(b.dmg_min, b.dmg_max) * 0.5, b, "magic")
+				for i in 2:
+					var e3 := make_enemy("dark_elf", b.global_position + Vector3(cos(i * PI) * 4.0, 0, sin(i * PI) * 4.0), b.group_id, false)
+					e3.target = player
+					e3.ai_state = "chase"
+				Game.notify.emit("\"Shadows, rise!\"", Color(0.8, 0.6, 1.0))
+			"broodmother":
+				for i in 2:
+					var e4 := make_enemy("giant_spider", b.global_position + Vector3(cos(i * PI + 0.7) * 4.0, 0, sin(i * PI + 0.7) * 4.0), b.group_id, false)
+					e4.target = player
+					e4.ai_state = "chase"
+				Game.notify.emit("Spiders pour out of the egg sacs!", Color(0.9, 0.85, 0.7))
 			"dragon":
 				for i in 3:
 					var fp := player.global_position + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
@@ -1456,6 +1488,9 @@ func talk(npc: Actor) -> void:
 				ui.open_dialog(npc.display_name, "Leave me be, stranger. And leave the Hollow before the moon is up... we are not ourselves at night.", [["...", func(): ui.close_dialog()]])
 			elif encounters:
 				encounters.talk(npc, who)
+		"hunter" when Game.flags.get("unlock_deep_catacombs", false) and Game.quest_state("broodmother") != "done" and not Game.flags.get("broodmother_dead", false):
+			_quest_line(npc, "broodmother", "Giant spiders have been dragging my deer underground - I followed the trail to Greyholm and lost it in the dark. Old hunters' tale says the spiders' road runs under the catacombs, behind a stone carved with a spider. Find their nest and kill the mother.",
+				"Under Greyholm, past the Underhalls. Look for the stone with the spider carved on it - turn it.", "The deer are back in the meadows. You've my thanks, and my arrows if you need them.", "I'll find the nest.")
 		"hunter":
 			ui.open_dialog(npc.display_name, "Deer graze in the meadows and bolt when you get close - a bow helps. Pigeons take off if you rush them. Meat goes on the fire (use your hearth or a campfire), and leather, bone and feathers make hunter's leathers, bone tools and bolts at a crafting bench. Herbs, berries and mushrooms grow all over - the moonpetal in Moonfell Hollow glows at night.", [["Thanks, Wren", func(): ui.close_dialog()]])
 		_:

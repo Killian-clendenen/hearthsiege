@@ -1086,6 +1086,7 @@ func run(m) -> void:
 	# saving inside puts you at the door on load
 	var sv5: Array = world.get_save_state()["player"]
 	ok(float(sv5[0]) < 1000.0, "saving inside an interior stores the outside door")
+	await _deep_levels_test(lm5)
 	lm5.leave(false)
 	await secs(0.2)
 	ok(not Layout.in_interior(world.player.global_position) and lm5.inside == "", "left the catacombs")
@@ -1343,7 +1344,7 @@ func run(m) -> void:
 const AUDIT_TYPES := ["wolf", "goblin", "goblin_scout", "goblin_guard", "chieftain", "bear", "troll", "werewolf",
 	"skeleton", "skeleton_warrior", "skeleton_archer", "skeleton_mage", "boss", "orc_raider",
 	"lizardman", "lizard_shaman", "bandit", "bandit_archer", "bandit_lord", "cultist", "cult_leader",
-	"ogre", "giant", "dragon"]
+	"ogre", "giant", "dragon", "dark_elf", "dark_elf_mage", "dark_elf_archmage", "giant_spider", "broodmother"]
 
 func _creature_audit() -> void:
 	var p := world.player
@@ -1629,6 +1630,120 @@ func _onboarding() -> void:
 	ok(not ui.hint_panel.visible, "each tip shows only once")
 	Game.hints_enabled = was
 
+
+## v0.8.1: the Underhalls under Greyholm, the turning stones and the spider lair.
+func _deep_levels_test(lm: Landmarks) -> void:
+	print("[v0.8.1 hidden depths]")
+	var p: Actor = world.player
+	var was_god: bool = world.god_mode
+	world.god_mode = true
+	var cat: Node3D = lm.ensure_built("catacombs")
+	var stairs = null
+	for n in cat.get_children():
+		if n is Landmarks.DeepStairs:
+			stairs = n
+	ok(stairs != null and Layout.in_interior(stairs.global_position), "a stairway leads down from the catacombs' hidden room")
+	Game.flags.erase("unlock_deep_catacombs")
+	ok(stairs != null and stairs.is_locked(), "it is barred until Hessa's locket is home")
+	if stairs:
+		stairs.interact(p)
+	await secs(0.2)
+	ok(lm.inside == "catacombs", "the rusted gate won't let you down")
+	Game.flags["unlock_deep_catacombs"] = true
+	ok(stairs != null and not stairs.is_locked() and Game.quest_state("underhalls") == "active", "with the locket returned the gate opens and 'Darkness Under Greyholm' is active")
+	lm.enter("underhalls", false)
+	await secs(0.3)
+	ok(lm.inside == "underhalls" and Layout.in_interior(p.global_position), "down the stairs into the Underhalls")
+	world.teleport_party(lm.cell_pos("underhalls", 7.5, 13.0) + Vector3.UP * 0.2)
+	world.spawners.tick()
+	await secs(0.4)
+	var n_elf := 0
+	var n_mage := 0
+	var arch: Actor = null
+	var mage: Actor = null
+	for o in get_tree().get_nodes_in_group("enemies"):
+		var a := o as Actor
+		if a.dead or a.group_id != "int_underhalls":
+			continue
+		match a.enemy_type:
+			"dark_elf": n_elf += 1
+			"dark_elf_mage":
+				n_mage += 1
+				mage = a
+			"dark_elf_archmage": arch = a
+	ok(n_elf >= 3 and n_mage >= 2 and arch != null, "dark elf blades (%d), sorceresses (%d) and their archmage" % [n_elf, n_mage])
+	ok(arch != null and mage != null and arch.is_boss and arch.attack_kind == "magic" and arch.projectile == "void_orb" and mage.projectile == "shadow_bolt" and mage.dmg_max > 20.0,
+		"strong magic: shadow bolts, and void orbs from the archmage")
+	# the turning stones
+	var stones := get_tree().get_nodes_in_group("turn_stones")
+	var sw = lm.secret_walls.get("underhalls")
+	ok(stones.size() == 3 and sw != null and not sw.is_open and not sw.is_in_group("interactable"), "three carved stones, and a seamless wall that can't be searched open")
+	for st in stones:
+		if st.sigil == "moon":
+			st.interact(p)
+	await secs(1.4)
+	ok(sw != null and not sw.is_open, "turning the moon stone does nothing")
+	for st in stones:
+		if st.sigil == "spider":
+			st.interact(p)
+	await secs(1.2)
+	ok(sw != null and sw.is_open and Game.flags.get("secret_underhalls", false), "turning the spider stone slides the hidden passage open")
+	if arch:
+		arch.take_damage(999999.0, p, "melee")
+	await secs(0.4)
+	ok(Game.quest_state("underhalls") == "done", "killing Malyth completes 'Darkness Under Greyholm'")
+	# down again: the spider lair
+	var lair_stairs = null
+	for n in lm.built["underhalls"].get_children():
+		if n is Landmarks.DeepStairs and n.target == "spider_lair":
+			lair_stairs = n
+	ok(lair_stairs != null and not lair_stairs.is_locked(), "stairs behind the passage lead further down")
+	lm.enter("spider_lair", false)
+	await secs(0.3)
+	ok(lm.inside == "spider_lair" and Game.quest_state("broodmother") == "active", "into the Lair of the Broodmother ('The Broodmother' is active)")
+	world.teleport_party(lm.cell_pos("spider_lair", 8.5, 12.0) + Vector3.UP * 0.2)
+	world.spawners.tick()
+	await secs(0.4)
+	var n_sp := 0
+	var bm: Actor = null
+	var sp1: Actor = null
+	for o in get_tree().get_nodes_in_group("enemies"):
+		var a := o as Actor
+		if a.dead or a.group_id != "int_spider_lair":
+			continue
+		if a.enemy_type == "giant_spider":
+			n_sp += 1
+			sp1 = a
+		elif a.enemy_type == "broodmother":
+			bm = a
+	ok(n_sp >= 4 and bm != null and bm.is_boss, "giant spiders (%d) and the broodmother" % n_sp)
+	ok(sp1 != null and sp1.anims.get("walk", "") != "" and sp1.anims.get("attack1", "") != "" and sp1.anims.get("death", "") != "", "spiders are animated (walk, bite, death)")
+	var webs := get_tree().get_nodes_in_group("webs")
+	ok(webs.size() >= 6, "sticky webs on the floor (%d)" % webs.size())
+	if webs.size() > 0:
+		p.slow_t = 0.0
+		world.teleport_party((webs[0] as Node3D).global_position + Vector3.UP * 0.3)
+		await secs(0.8)
+		ok(p.slow_t > 0.0, "standing in a web slows you down")
+	if bm:
+		var bpos := bm.global_position
+		bm.take_damage(999999.0, p, "melee")
+		await secs(0.5)
+		var silk := false
+		for o in get_tree().get_nodes_in_group("loot"):
+			if o is LootDrop and (o as LootDrop).item.get("base", "") == "spider_silk" and (o as Node3D).global_position.distance_to(bpos) < 6.0:
+				silk = true
+		ok(silk, "the broodmother drops spider silk")
+	ok(Game.quest_state("broodmother") == "done", "killing her completes 'The Broodmother'")
+	ok(GameUI.salvage_yield(Game.make_item("silk_mantle", 2)) == {"spider_silk": 2, "hide": 1}, "silk crafts into a Spidersilk Mantle (and dismantles back)")
+	ok(lm.outside_point().distance_to(lm.sites["catacombs"]["stand"]) < 0.1, "saving this deep puts you back at the mausoleum door")
+	lm.leave(false)
+	await secs(0.3)
+	ok(lm.inside == "underhalls" and p.global_position.distance_to(lm.cell_pos("underhalls", -8.0, 10.9)) < 4.0, "climbing up comes out by the spider stone")
+	lm.leave(false)
+	await secs(0.3)
+	ok(lm.inside == "catacombs" and p.global_position.distance_to(lm.cell_pos("catacombs", 5.7, 9.7)) < 4.0, "and up again into the catacombs' hidden room")
+	world.god_mode = was_god
 
 func _guards_test() -> void:
 	var g: Actor = world.npcs["guard"]
