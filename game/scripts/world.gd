@@ -1418,6 +1418,11 @@ func talk(npc: Actor) -> void:
 			ui.open_dialog(npc.display_name, "Fine day! If you're building, rocks give stone and any tree gives timber - and the more you chop and mine, the more you get. Twisted trees give hardwood; dark rocks sometimes hide gems. Steps outside a door help you up onto a floor, and Space jumps.", [["Good to know", func(): ui.close_dialog()]])
 		"marta", "hessa", "hale", "oswin", "aldo", "pip", "tamsin", "captive":
 			_talk_v05(npc, who)
+		"":
+			if npc.enemy_type == "hermit":
+				ui.open_dialog(npc.display_name, "Leave me be, stranger. And leave the Hollow before the moon is up... we are not ourselves at night.", [["...", func(): ui.close_dialog()]])
+			elif encounters:
+				encounters.talk(npc, who)
 		"hunter":
 			ui.open_dialog(npc.display_name, "Deer graze in the meadows and bolt when you get close - a bow helps. Pigeons take off if you rush them. Meat goes on the fire (use your hearth or a campfire), and leather, bone and feathers make hunter's leathers, bone tools and bolts at a crafting bench. Herbs, berries and mushrooms grow all over - the moonpetal in Moonfell Hollow glows at night.", [["Thanks, Wren", func(): ui.close_dialog()]])
 		_:

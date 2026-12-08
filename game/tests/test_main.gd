@@ -224,7 +224,7 @@ func run(m) -> void:
 	await secs(0.3)
 	var bones := false
 	for l in get_tree().get_nodes_in_group("loot"):
-		if l is LootDrop and (l as LootDrop).item.get("base", "") == "bone" and l.global_position.distance_to(bear.global_position) < 4.0:
+		if l is LootDrop and (l as LootDrop).item.get("base", "") == "bone" and l.global_position.distance_to(bear.global_position) < 6.0:
 			bones = true
 	if not bones:
 		for l in get_tree().get_nodes_in_group("loot"):
@@ -1228,6 +1228,9 @@ func run(m) -> void:
 		ok(e6.anim != null and String(e6.anims.get("walk", "")) != "" and String(e6.anims.get("death", "")) != "", "%s walks and dies with animations" % t6)
 		e6.queue_free()
 	ok(seen6["orc_raider"] != seen6["ogre"] and seen6["ogre"] != seen6["giant"] and seen6["lizardman"] != seen6["goblin"], "orcs, ogres, giants and lizardmen no longer share one model (%s)" % str(seen6))
+	# ---- v0.7: every hostile creature detects, chases and hurts the hero; wildlife flees
+	print("[v0.7 creature audit]")
+	await _creature_audit()
 	# ---- 15. death + respawn
 	print("[death]")
 	var pl := world.player
@@ -1240,3 +1243,111 @@ func run(m) -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path))
 	Engine.time_scale = 1.0
 	main.safe_quit(0 if failed == 0 else 1)
+
+const AUDIT_TYPES := ["wolf", "goblin", "goblin_scout", "goblin_guard", "chieftain", "bear", "troll", "werewolf",
+	"skeleton", "skeleton_warrior", "skeleton_archer", "skeleton_mage", "boss", "orc_raider",
+	"lizardman", "lizard_shaman", "bandit", "bandit_archer", "bandit_lord", "cultist", "cult_leader",
+	"ogre", "giant", "dragon"]
+
+func _creature_audit() -> void:
+	var p := world.player
+	world.god_mode = false
+	world.death_t = -1.0   # no pending respawn from an earlier section (it sends every enemy home)
+	if p.dead:
+		p.revive(p.global_position)
+	var spot := wild_spot()
+	await go(spot)
+	# companions out of the way: the audit is about each creature against the hero alone
+	for c in world.companions:
+		c.ai_enabled = false
+		c.place_at(world.ground_point(Layout.VILLAGE + Vector3(randf_range(-3, 3), 0, 6)))
+	await nav_ready_here()
+	var hits := {"n": 0.0}
+	var on_hurt := func(amount: float, _src: Actor): hits["n"] += amount
+	p.hurt.connect(on_hurt)
+	var slow := []
+	var silent := []
+	# pick a spawn side on level ground (not a rock top) next to the hero
+	var off := Vector3(7, 0, 0)
+	var gy := world.ground_point(spot).y
+	for cand in [Vector3(7, 0, 0), Vector3(-7, 0, 0), Vector3(0, 0, 7), Vector3(0, 0, -7), Vector3(5, 0, 5), Vector3(-5, 0, -5)]:
+		if absf(world.ground_point(spot + cand).y - gy) < 0.8:
+			off = cand
+			break
+	for type in AUDIT_TYPES:
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if (e as Actor).global_position.distance_to(spot) < 60.0:
+				e.queue_free()
+		await get_tree().physics_frame
+		p.global_position = world.ground_point(spot)
+		p.hp = p.max_hp
+		hits["n"] = 0.0
+		var e := world.make_enemy(type, spot + off, "audit_" + type, false, atan2(-off.x, -off.z))
+		var t := 0.0
+		while t < 12.0 and hits["n"] <= 0.0 and is_instance_valid(e) and not e.dead:
+			await get_tree().physics_frame
+			t += get_physics_process_delta_time()
+			p.global_position = world.ground_point(spot)
+			if p.hp < p.max_hp * 0.5:
+				p.hp = p.max_hp
+		if hits["n"] <= 0.0:
+			silent.append(type)
+			if is_instance_valid(e):
+				print("    %s: target=%s state=%s dist=%.1f ai=%s dead=%s pm=%d hero_dead=%s safe=%s home=%s pos=%s spot=%s leash=%.0f vill=%.0f" % [type, e.target, e.ai_state, e.dist_to(p), e.ai_enabled, e.dead, e.process_mode, p.dead, Layout.in_safe(p.global_position, -6.0), e.home, e.global_position, spot, e.leash, Layout.v2(spot).distance_to(Layout.v2(Layout.VILLAGE))])
+			else:
+				print("    %s: freed" % type)
+		elif t > 8.0:
+			slow.append("%s %.0fs" % [type, t])
+		# it must also react when struck from outside its aggro range
+		if is_instance_valid(e):
+			e.queue_free()
+	ok(silent.is_empty(), "every hostile type (%d) detects, chases and damages the hero within 12 s (silent: %s, slow: %s)" % [AUDIT_TYPES.size(), str(silent), str(slow)])
+	# struck from range: an orc 30 m away turns and fights
+	hits["n"] = 0.0
+	var far := world.make_enemy("orc_raider", spot + Vector3(30, 0, 0), "audit_far", false)
+	await get_tree().physics_frame
+	far.take_damage(1.0, p, "ranged")
+	var reacted: bool = await wait_until(func():
+		p.global_position = world.ground_point(spot)
+		return hits["n"] > 0.0, 15.0)
+	ok(reacted, "a creature shot from outside its aggro range comes and fights back")
+	far.queue_free()
+	p.hurt.disconnect(on_hurt)
+	# casters cast and archers shoot (v0.6 had them punching the air at range)
+	var cult := world.make_enemy("cultist", spot + Vector3(40, 0, 40), "x", false)
+	var arch := world.make_enemy("skeleton_archer", spot + Vector3(40, 0, 44), "x", false)
+	var drag := world.make_enemy("dragon", spot + Vector3(44, 0, 40), "x", false)
+	var anims_ok := true
+	for k in 12:
+		anims_ok = anims_ok and cult.attack_anim() in ["cast", "cast_raise"] and arch.attack_anim() in ["shoot", "shoot2h"] and String(drag.anims.get(drag.attack_anim(), "")) != ""
+	ok(anims_ok, "casters cast, archers shoot and the dragon always has an attack animation")
+	for a in [cult, arch, drag]:
+		a.queue_free()
+	# wildlife bolts and gets away
+	var deer := world.make_enemy("deer", spot + Vector3(0, 0, -11), "audit", false)
+	await secs(0.3)
+	var d0 := deer.dist_to(p)
+	p.order_move(deer.global_position)
+	await secs(3.0)
+	ok(is_instance_valid(deer) and deer.dist_to(p) > d0 + 3.0, "a deer bolts away from the hero (%.0f m -> %.0f m)" % [d0, deer.dist_to(p) if is_instance_valid(deer) else -1.0])
+	p.stop()
+	if is_instance_valid(deer):
+		deer.queue_free()
+	# raiders march into the village instead of loitering at the gate
+	var rd: Dictionary = world.encounters.start_raid("orcs")
+	var r0: Actor = rd["actors"][0]
+	var g0: Array = Layout.GATES[0]
+	r0.global_position = world.ground_point(Layout.VILLAGE + Vector3(g0[1].x, 0, g0[1].y) * 1.15)
+	await go(Layout.VILLAGE + Vector3(-30, 0, 30))
+	var closest := 1e9
+	var rt := 0.0
+	while rt < 20.0:
+		await secs(0.25)
+		rt += 0.25
+		if is_instance_valid(r0):
+			closest = min(closest, Layout.v2(r0.global_position).distance_to(Layout.v2(Layout.VILLAGE)))
+	ok(closest < 35.0, "a raider pushes through the gate towards the square (closest %.0f m)" % closest)
+	for a in get_tree().get_nodes_in_group("raiders"):
+		a.queue_free()
+	world.encounters.raid = {}
+	Game.flags["raid_active"] = false

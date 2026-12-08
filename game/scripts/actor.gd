@@ -5,6 +5,7 @@ extends CharacterBody3D
 ## companion and enemy AI.
 
 signal died(actor: Actor)
+signal hurt(amount: float, src: Actor)   # v0.7: after armour; used by the hit feedback and tests
 
 enum Team { PARTY, ENEMY, NEUTRAL, WILD }
 
@@ -236,8 +237,19 @@ func play(logical: String, blend: float = 0.15, speed: float = 1.0, restart: boo
 		if logical.begins_with("attack") or logical == "hit" or logical == "hit2":
 			if model:
 				var tw := create_tween()
-				tw.tween_property(model, "rotation:x", -0.35, 0.18)
-				tw.tween_property(model, "rotation:x", 0.0, 0.3)
+				if logical.begins_with("attack"):
+					# v0.7: rear up, then lunge forward and swipe (the bear has no attack clip)
+					var fwd := Vector3(sin(face_yaw), 0, cos(face_yaw))
+					tw.tween_property(model, "rotation:x", -0.5, 0.22).set_trans(Tween.TRANS_SINE)
+					tw.parallel().tween_property(model, "position", Vector3.UP * 0.35, 0.22)
+					tw.tween_property(model, "rotation:x", 0.25, 0.12)
+					tw.parallel().tween_property(model, "position", fwd * 0.7, 0.12)
+					tw.tween_property(model, "rotation:x", 0.0, 0.3)
+					tw.parallel().tween_property(model, "position", Vector3.ZERO, 0.3)
+					Audio.play_at("creature_roar_01" if randf() < 0.3 else "creature_hurt_01", global_position, -8.0, 0.25)
+				else:
+					tw.tween_property(model, "rotation:x", 0.3, 0.1)
+					tw.tween_property(model, "rotation:x", 0.0, 0.25)
 			anim.play(only, blend)
 			anim.speed_scale = 1.6
 			cur_anim = only
@@ -511,6 +523,9 @@ func _move_tick(delta: float) -> void:
 		# if the navmesh can only get us to a different level than the target (e.g. the crypt
 		# floor from the mound above it), ignore it and walk straight (stairs, ramps)
 		var nav_ok: bool = nav != null and world() != null and world().nav_ready and absf(nav.get_final_position().y - move_target.y) < 2.5
+		# v0.7: a bolting animal runs straight away (re-pathing every think made deer dither on the spot)
+		if kind == "animal" and flee_t > 0.0:
+			nav_ok = false
 		if nav_ok and not nav.is_navigation_finished():
 			var nxt := nav.get_next_path_position()
 			if nxt.distance_to(global_position) > 0.05:
@@ -655,8 +670,24 @@ func dormant_busy() -> bool:
 	return ai_state == "dormant" or ai_state == "waking"
 
 # ------------------------------------------------------------------ attacking
+var heavy_weapon := false      # v0.7: two-handed brutes (giant, ogre, bandit lord) swing, never punch
+
+## v0.7: archers shoot, casters cast, brutes swing; any clip the model lacks falls back to one it has
+## (v0.6 casters punched at range and the dragon froze on a missing third attack).
 func attack_anim() -> String:
-	return ["attack1", "attack2", "attack3"][randi() % 3]
+	var opts: Array = ["attack1", "attack2", "attack3"]
+	if attack_kind == "ranged":
+		opts = ["shoot", "shoot2h"]
+	elif attack_kind == "magic":
+		opts = ["cast", "cast_raise"]
+	elif heavy_weapon:
+		opts = ["attack2h", "attack2h_b", "attack1"]
+	var have: Array = opts.filter(func(k): return String(anims.get(k, "")) != "")
+	if have.is_empty():
+		have = ["attack1", "attack2", "attack3"].filter(func(k): return String(anims.get(k, "")) != "")
+	if have.is_empty():
+		return "attack1"
+	return have[randi() % have.size()]
 
 func start_attack(t: Actor) -> void:
 	if t == null:
@@ -733,6 +764,7 @@ func take_damage(amount: float, src: Actor, dkind: String = "melee") -> void:
 	reduced = max(1.0, round(reduced)) if amount > 0 else 0.0
 	var credited: float = min(reduced, max(hp, 0.0))
 	hp -= reduced
+	hurt.emit(reduced, src if src != null and is_instance_valid(src) else null)
 	if src != null and is_instance_valid(src):
 		last_attacker = src
 		threat[src] = float(threat.get(src, 0.0)) + reduced
@@ -905,7 +937,9 @@ func _ai_enemy(delta: float) -> void:
 				if spawner_id != "" and Vector2(dest.x - territory.x, dest.z - territory.z).length() > territory_r:
 					dest = territory + (dest - territory).normalized() * territory_r * 0.6
 				if raider:
-					dest = home + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
+					# v0.7: once through the gate, raiders march on the square instead of loitering
+					var goal := home if flat_dist(home) > 6.0 and not Layout.in_safe(global_position, -30.0) else Layout.VILLAGE
+					dest = goal + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
 					wander_t = 2.0
 				if raider or not Layout.generated or not Layout.in_safe(dest, 8.0):
 					order_move(dest, raider)
@@ -920,7 +954,10 @@ func _ai_enemy(delta: float) -> void:
 				bt = float(threat[k])
 				best = k
 		target = best
-	if flat_dist(home) > leash:
+	# leash: give up only when the prey itself has left the territory (a detour around a cliff
+	# or a river used to make a creature drop a target standing right next to its home)
+	var prey_far: bool = target == null or not is_instance_valid(target) or Vector2(target.global_position.x - home.x, target.global_position.z - home.z).length() > leash * 0.75
+	if flat_dist(home) > leash and (prey_far or flat_dist(home) > leash * 1.8):
 		ai_state = "return"
 		threat.clear()
 		target = null
@@ -1003,6 +1040,14 @@ func _ai_animal(_delta: float) -> void:
 		var dest := global_position + away.normalized() * 9.0
 		if Layout.generated and Layout.in_safe(dest, 10.0):
 			dest = global_position + (global_position - Layout.VILLAGE).normalized() * 9.0
+		# v0.7: veer around lakes and the village rather than running into them
+		if Layout.generated:
+			var base := away.normalized()
+			for k in 7:
+				var cand := global_position + base.rotated(Vector3.UP, [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8][k]) * 9.0
+				if Layout.height(cand.x, cand.z) > Layout.WATER_Y + 0.3 and not Layout.in_safe(cand, 10.0):
+					dest = cand
+					break
 		order_move(dest, true)
 		follow_dist = 0.5
 		if flee_t <= 0.0:

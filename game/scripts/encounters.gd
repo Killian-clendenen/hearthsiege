@@ -263,7 +263,7 @@ func start_raid(kind := "") -> Dictionary:
 			en.raider = true
 			en.home = goal
 			en.leash = 400.0
-			en.aggro_range = maxf(en.aggro_range, 16.0)
+			en.aggro_range = maxf(en.aggro_range, 24.0)
 			en.add_to_group("raiders")
 			acts.append(en)
 		i += 1

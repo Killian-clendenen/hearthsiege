@@ -64,6 +64,7 @@ static func configure(a: Actor, type: String) -> void:
 		"chieftain":
 			a.display_name = "Chieftain Grub"
 			a.setup_model("human:orc_chief", 0.8)
+			a.heavy_weapon = true
 			a.set_weapon_model(Assets.model_path("weapons", "axe_2handed"))
 			a.height = 2.6
 			a.radius = 0.8
@@ -224,6 +225,7 @@ static func configure(a: Actor, type: String) -> void:
 		"bandit_lord":
 			a.display_name = "Varn the Bandit Lord"
 			a.setup_model("human:bandit_lord", 0.8)
+			a.heavy_weapon = true
 			a.set_weapon_model(Assets.model_path("weapons", "sword_2handed"))
 			a.height = 2.5
 			a.max_hp = 700; a.armor = 10; a.dmg_min = 16; a.dmg_max = 25; a.walk_speed = 2.4; a.run_speed = 5.2
@@ -242,6 +244,7 @@ static func configure(a: Actor, type: String) -> void:
 		"ogre":
 			a.display_name = "Ogre"
 			a.setup_model("human:ogre", 1.45)
+			a.heavy_weapon = true
 			a.set_weapon_model(Assets.model_path("weapons", "Skeleton_Axe"))
 			a.height = 4.0
 			a.radius = 1.1
@@ -251,6 +254,7 @@ static func configure(a: Actor, type: String) -> void:
 		"giant":
 			a.display_name = "Hill Giant"
 			a.setup_model("human:giant", 2.1)
+			a.heavy_weapon = true
 			a.set_weapon_model(Assets.model_path("weapons", "axe_2handed"))
 			a.height = 5.2
 			a.radius = 1.4
