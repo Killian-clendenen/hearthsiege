@@ -26,6 +26,7 @@ const PIECES := {
 	"fireplace": {"name": "Fireplace", "cat": "Furniture", "kind": "free", "cost": {"stone": 8}, "desc": "A stone hearth with a crackling fire.", "size": Vector3(2.4, 3.4, 1.3)},
 	"chest": {"name": "Storage Chest", "cat": "Furniture", "kind": "free", "cost": {"wood": 4}, "desc": "Stores up to 24 items safely at home.", "model": ["dungeon", "chest"]},
 	"bench": {"name": "Crafting Bench", "cat": "Furniture", "kind": "free", "cost": {"wood": 5, "stone": 2}, "desc": "Craft potions and gear from your materials.", "model": ["dungeon", "table_long_decorated_A"]},
+	"salvage": {"name": "Dismantling Bench", "cat": "Outdoors", "kind": "free", "outdoor": true, "cost": {"wood": 6, "stone": 4, "gold": 15}, "desc": "Break crafted gear back down: about half of its main material (at least 1) and half of the rest.", "size": Vector3(2.0, 1.2, 1.1)},
 	"table": {"name": "Table", "cat": "Furniture", "kind": "free", "cost": {"wood": 3}, "desc": "A sturdy oak table.", "model": ["furniture", "table_medium"]},
 	"chair": {"name": "Chair", "cat": "Furniture", "kind": "free", "cost": {"wood": 1}, "desc": "Sit a spell.", "model": ["furniture", "chair_A_wood"]},
 	"shelf": {"name": "Bookshelf", "cat": "Furniture", "kind": "free", "cost": {"wood": 3}, "desc": "Shelves of books and trinkets.", "model": ["furniture", "shelf_B_large_decorated"]},
@@ -61,7 +62,7 @@ const MAX_HOMESITES := 4
 const ORDER := ["foundation", "timber_floor", "wall", "stone_wall", "window_wall", "door_wall", "door", "roof", "gable", "floor", "stairs",
 	"bed", "bed_single", "fireplace", "chest", "bench", "table", "table_long", "table_small", "chair", "stool", "armchair", "couch", "shelf", "shelf_plain", "cabinet",
 	"rug", "rug_oval", "lamp", "wall_torch", "candles", "picture", "books", "banner", "barrel", "keg", "crates",
-	"garden", "campfire", "torch_post", "smelter", "forge", "homesite"]
+	"garden", "campfire", "torch_post", "smelter", "forge", "salvage", "homesite"]
 const CATS := ["Structure", "Furniture", "Decor", "Outdoors"]
 const LIGHTS := ["lamp", "wall_torch", "candles", "torch_post"]
 
@@ -406,6 +407,19 @@ func build_visual(id: String, vis: Node3D, body: CollisionObject3D, piece: Build
 				crops.name = "Crops"
 				vis.add_child(crops)
 				piece.crop_root = crops
+		"salvage":
+			var top := Assets.model("dungeon", "table_medium")
+			vis.add_child(top)
+			var anv2 := Assets.flat(Color(0.18, 0.18, 0.2), 0.4)
+			anv2.metallic = 0.7
+			_box(vis, Vector3(0.5, 0.12, 0.26), Vector3(-0.45, 1.06, 0.05), anv2)          # a small anvil block
+			_box(vis, Vector3(0.06, 0.06, 0.42), Vector3(0.25, 1.04, 0.1), mats["timber"], Vector3(0, 0.5, 0))   # hammer haft
+			_box(vis, Vector3(0.16, 0.1, 0.1), Vector3(0.33, 1.06, -0.08), anv2, Vector3(0, 0.5, 0))           # hammer head
+			var junk := Assets.model("dungeon", "sword_shield_broken")
+			junk.position = Vector3(0.75, 0, 0.75)
+			vis.add_child(junk)
+			if body:
+				_col_box(body, Vector3(1.9, 1.0, 1.0), Vector3(0, 0.5, 0))
 		"smelter":
 			var tower := MeshInstance3D.new()
 			var cm := CylinderMesh.new()

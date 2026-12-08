@@ -43,6 +43,8 @@ func interact_name() -> String:
 			return "Open storage chest"
 		"bench":
 			return "Use crafting bench"
+		"salvage":
+			return "Use the dismantling bench"
 		"fireplace", "campfire":
 			return "Cook at the fire (hold Shift: douse/light)" if data.get("lit", true) else "Light the fire"
 		"garden":
@@ -61,7 +63,7 @@ func interact_name() -> String:
 	return BuildSystem.PIECES[def_id]["name"]
 
 func is_interactive() -> bool:
-	return def_id in ["door", "bed", "bed_single", "chest", "bench", "fireplace", "lamp", "wall_torch", "candles", "garden", "campfire", "smelter", "forge", "torch_post"]
+	return def_id in ["door", "bed", "bed_single", "chest", "bench", "salvage", "fireplace", "lamp", "wall_torch", "candles", "garden", "campfire", "smelter", "forge", "torch_post"]
 
 func interact_reach() -> float:
 	return 3.0 if def_id in ["bed", "bed_single"] else 2.6
@@ -76,7 +78,7 @@ func interact(by: Actor) -> void:
 		"chest":
 			if Game.world:
 				Game.world.open_chest(self)
-		"bench", "smelter", "forge":
+		"bench", "smelter", "forge", "salvage":
 			if Game.world:
 				Game.world.open_crafting(self)
 		"fireplace", "campfire":

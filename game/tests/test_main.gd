@@ -918,6 +918,28 @@ func run(m) -> void:
 	ok(ui.craft(rec4["iron_shovel|Tools"]) and Game.tool_tier("digging") >= 1, "forge an iron shovel")
 	ok(ui.craft(rec4["lantern|Tools"]), "forge a lantern")
 	ui.close_window("crafting")
+	# v0.8: the dismantling bench
+	var db4 := b4.place("salvage", {"pos": world.ground_point(yard4 + Vector3(5.0, 0, 0)), "yaw": 0.0, "level": 0})
+	if db4 == null:
+		db4 = b4.place("salvage", {"i": 0, "j": 1, "side": 0, "level": 0})
+	ok(db4 != null, "build a dismantling bench")
+	if db4:
+		db4.interact(p4)
+	ok(ui.windows["crafting"].visible and ui.craft_tab == "Dismantle" and not ui.craft_tab_btns["Weapons"].visible, "it opens its own Dismantle tab")
+	ui.close_window("crafting")
+	ok(GameUI.salvage_yield(Game.make_item("silver_dagger", 1)) == {"silver_ingot": 1}, "a dagger of 2 silver + 1 iron gives back 1 silver")
+	ok(GameUI.salvage_yield(Game.make_item("iron_shield", 0)) == {"iron_ingot": 2, "wood": 1}, "an iron-bound shield (4 iron, 3 wood) gives back 2 iron and 1 wood")
+	ok(GameUI.salvage_yield(Game.make_item("steel_plate", 0)) == {"steel_ingot": 3, "hide": 1}, "steel plate (7 steel, 3 leather) gives back 3 steel and 1 leather")
+	ok(GameUI.salvage_yield(Game.make_item("bronze_helm", 0)) == {"bronze_ingot": 1}, "rounded down: 3 bronze -> 1")
+	ok(GameUI.salvage_yield(Game.make_item("potion_health", 0, 3)).is_empty() and GameUI.salvage_yield(Game.make_item("heirloom_locket", 0)).is_empty(), "potions and quest items can't be dismantled")
+	var shi4: int = Game.INV_SIZE - 1
+	for k4 in 3:
+		Game.inventory[Game.INV_SIZE - 1 - k4] = null   # room for what comes back
+	Game.inventory[shi4] = Game.make_item("iron_shield", 1)
+	var iron_b4 := Game.count_item("iron_ingot")
+	var wood_b4 := Game.wood
+	var got4 := GameUI.dismantle(shi4)
+	ok(Game.inventory[shi4] == null and Game.count_item("iron_ingot") == iron_b4 + 2 and Game.wood == wood_b4 + 1 and not got4.is_empty(), "dismantling the shield removes it and returns the materials")
 	var sw_idx := -1
 	for i4 in Game.INV_SIZE:
 		if Game.inventory[i4] != null and Game.inventory[i4]["base"] == "iron_sword":

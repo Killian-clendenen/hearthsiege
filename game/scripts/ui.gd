@@ -1326,8 +1326,9 @@ const RECIPES := [
 	["Lantern", {"iron_ingot": 1, "copper_ingot": 1, "coal": 1}, "lantern", "Tools", 1, 0],
 ]
 ## Which tabs each bench offers (v0.4).
-const BENCH_TABS := {"bench": ["Crafting", "Alchemy"], "smelter": ["Smelting"], "forge": ["Weapons", "Armour", "Tools"]}
-const BENCH_TITLES := {"bench": "Crafting Bench: gear, lights and potions", "smelter": "Smelter: ore and coal into ingots", "forge": "Forge & Anvil: metal weapons, armour and tools"}
+const BENCH_TABS := {"bench": ["Crafting", "Alchemy"], "smelter": ["Smelting"], "forge": ["Weapons", "Armour", "Tools"], "salvage": ["Dismantle"]}
+const BENCH_TITLES := {"bench": "Crafting Bench: gear, lights and potions", "smelter": "Smelter: ore and coal into ingots", "forge": "Forge & Anvil: metal weapons, armour and tools",
+	"salvage": "Dismantling Bench: break crafted gear back into materials (about half of what it took)"}
 var craft_bench := "bench"
 var craft_title: Label
 
@@ -1380,7 +1381,7 @@ func _build_crafting() -> void:
 	craft_title = _label("Timber, stone, hunting spoils and herbs become gear, tools and potions.", 16, "body", Color(0.85, 0.75, 0.55))
 	v.add_child(craft_title)
 	var tabs := HBoxContainer.new()
-	for t in ["Crafting", "Alchemy", "Smelting", "Weapons", "Armour", "Tools"]:
+	for t in ["Crafting", "Alchemy", "Smelting", "Weapons", "Armour", "Tools", "Dismantle"]:
 		var tt: String = t
 		var b := _button(t, func():
 			craft_tab = tt
@@ -1415,6 +1416,9 @@ func _refresh_crafting() -> void:
 		c.queue_free()
 	for t in craft_tab_btns:
 		craft_tab_btns[t].button_pressed = t == craft_tab
+	if craft_tab == "Dismantle":
+		_refresh_dismantle()
+		return
 	for r in RECIPES:
 		if r[3] != craft_tab:
 			continue
@@ -1455,6 +1459,95 @@ func craft(r: Array) -> bool:
 		_refresh_crafting()
 		return true
 	return false
+
+# --------------------------------------------------------------- dismantling (v0.8)
+## The recipe that made this kind of gear, or [] if it can't be broken down.
+static func salvage_recipe(it) -> Array:
+	if it == null:
+		return []
+	var b: Dictionary = Game.base_of(it)
+	if b.get("stackable", false) or b.get("quest_item", false):
+		return []
+	for r in RECIPES:
+		if r[2] == it["base"] and int(r[4] if r.size() > 4 else 1) == 1:
+			return r
+	return []
+
+## About half of each ingredient, rounded down; the main material (the biggest) always gives at least 1.
+## Gold spent on a recipe never comes back.
+static func salvage_yield(it) -> Dictionary:
+	var r := salvage_recipe(it)
+	if r.is_empty():
+		return {}
+	var cost: Dictionary = r[1]
+	var main := ""
+	for k in cost:
+		if k != "gold" and (main == "" or int(cost[k]) > int(cost[main])):
+			main = k
+	var out := {}
+	for k in cost:
+		if k == "gold":
+			continue
+		var n := int(cost[k]) / 2
+		if k == main:
+			n = maxi(n, 1)
+		if n > 0:
+			out[k] = n
+	return out
+
+static func salvage_text(y: Dictionary) -> String:
+	var bits := []
+	for k in y:
+		bits.append("%d %s" % [y[k], (k if k in ["wood", "stone"] else Game.BASES[k]["name"]).to_lower()])
+	return ", ".join(bits)
+
+## Breaks down the item in pack slot `i`. Returns what it gave (empty if nothing happened).
+static func dismantle(i: int) -> Dictionary:
+	var it = Game.inventory[i]
+	var y := salvage_yield(it)
+	if y.is_empty():
+		return {}
+	Game.inventory[i] = null
+	for k in y:
+		if k == "wood" or k == "stone":
+			Game.add_resources(int(y[k]) if k == "wood" else 0, int(y[k]) if k == "stone" else 0)
+		else:
+			var m := Game.make_item(k, 0, int(y[k]))
+			if not Game.add_item(m) and Game.world:
+				Game.world.drop_item(Game.world.player.global_position, m)
+	Game.flags["dismantled"] = int(Game.flags.get("dismantled", 0)) + 1
+	Game.inventory_changed.emit()
+	return y
+
+func _refresh_dismantle() -> void:
+	var any := false
+	for i in Game.inventory.size():
+		var it = Game.inventory[i]
+		var y := salvage_yield(it)
+		if y.is_empty():
+			continue
+		any = true
+		var h := HBoxContainer.new()
+		var ic := TextureRect.new()
+		ic.texture = icons.item_icon(it)
+		ic.custom_minimum_size = Vector2(44, 44)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		h.add_child(ic)
+		var warn := "  (Legendary!)" if int(it.get("rarity", 0)) >= 3 else ""
+		var l := _label("%s%s\nGives back: %s" % [it["name"], warn, salvage_text(y)], 15, "body", Game.item_color(it))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(l)
+		var idx := i
+		h.add_child(_button("Dismantle", func():
+			var got := dismantle(idx)
+			if not got.is_empty():
+				Audio.play("mine", -4.0, 0.2)
+				notify("Dismantled: got " + salvage_text(got), Color(0.8, 0.9, 1.0))
+			_refresh_crafting()))
+		craft_list.add_child(h)
+	if not any:
+		craft_list.add_child(_label("Nothing in your pack can be broken down. Crafted weapons, armour, tools and trinkets can.", 15, "body", Color(0.7, 0.62, 0.5)))
 
 # --------------------------------------------------------------- cooking
 func _build_cooking() -> void:
