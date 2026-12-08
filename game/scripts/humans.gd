@@ -36,7 +36,7 @@ const PRESETS := {
 	"cultist": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Buzzed", "brows": "Eyebrows_Regular", "hood": true, "tint": Color(0.36, 0.26, 0.34), "skin": Color(0.85, 0.82, 0.85)},
 	"cult_leader": {"body": "Female_Ranger", "head": "Female", "hair": "Hair_Long", "brows": "Eyebrows_Female", "hood": true, "tint": Color(0.3, 0.16, 0.2), "skin": Color(0.9, 0.85, 0.88), "hair_tint": Color(0.08, 0.06, 0.06)},
 	# ---- not quite human: bodies, skins and clothes picked to read as ogres, orcs and lizardfolk
-	"ogre": {"body": "Superhero_Male_FullBody", "head": "", "extra": ["Male_Peasant_Legs"], "beard": "Hair_Beard", "skin": Color(0.5, 0.6, 0.42), "tint": Color(0.55, 0.45, 0.35), "hair_tint": Color(0.18, 0.15, 0.1)},
+	"ogre": {"body": "Superhero_Male_FullBody", "head": "", "extra": ["Male_Peasant_Legs"], "grow": 0.03, "beard": "Hair_Beard", "skin": Color(0.5, 0.6, 0.42), "tint": Color(0.55, 0.45, 0.35), "hair_tint": Color(0.18, 0.15, 0.1)},
 	"orc": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Buzzed", "brows": "Eyebrows_Regular", "tex": "T_Ranger_3_BaseColor", "tint": Color(0.5, 0.42, 0.36), "skin": Color(0.5, 0.72, 0.4), "hair_tint": Color(0.06, 0.06, 0.05), "scale": 1.08},
 	"orc_chief": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Long", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tint": Color(0.42, 0.3, 0.26), "skin": Color(0.48, 0.68, 0.38), "hair_tint": Color(0.06, 0.06, 0.05), "scale": 1.2},
 	"lizardman": {"body": "Male_Ranger", "head": "Male", "hood": true, "tint": Color(0.42, 0.5, 0.36), "skin": Color(0.3, 0.62, 0.42)},
@@ -126,12 +126,28 @@ static func build(preset: String) -> Node3D:
 				_dress(m2, Color.WHITE, skin, "")
 			else:
 				_dress(m2, tint, skin, alt)
+			# v0.7.1: an outfit piece worn over a bulky body (the ogre's trousers) is pushed out a
+			# little so the body's knees and thighs don't poke through when it walks or swings
+			if p.has("grow") and part in p.get("extra", []):
+				_grow(m2, float(p["grow"]))
 		s.free()
 	var ap := AnimationPlayer.new()
 	ap.name = "AnimationPlayer"
 	root.add_child(ap)
 	ap.add_animation_library("", library())
 	return root
+
+static func _grow(m: MeshInstance3D, amount: float) -> void:
+	if m.mesh == null:
+		return
+	for i in m.mesh.get_surface_count():
+		var src := m.get_active_material(i)
+		if not (src is StandardMaterial3D):
+			continue
+		var d := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+		d.grow = true
+		d.grow_amount = amount
+		m.set_surface_override_material(i, d)
 
 ## Per-instance material tweaks: alternate outfit texture, outfit tint, skin tone. Materials whose
 ## name mentions Regular/Superhero are skin.
