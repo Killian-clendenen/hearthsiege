@@ -114,6 +114,7 @@ var regen_unless_fire := 0.0   # trolls: hp/s regenerated unless burned recently
 var burn_t := 0.0
 var single_anim := false       # morph-animated models with only a run cycle
 # v0.9: bone-less creatures (the dragon, the giant squid) animate through a vertex shader
+var anchored := false       # v0.10: rooted in place (the giant squid): turns and strikes, never walks
 var on_boat := false        # v0.10: riding a boat or ship (no deep-water check)
 var flex: ShaderMaterial = null
 var flex_cur_amp := 0.0
@@ -560,8 +561,24 @@ func _physics_process(delta: float) -> void:
 	if flying:
 		_fly_tick(delta)
 		return
+	if anchored:
+		_anchored_tick()
+		return
 	_combat_tick()
 	_move_tick(delta)
+
+## v0.10: a rooted creature faces its target and strikes whatever comes within reach.
+func _anchored_tick() -> void:
+	has_move = false
+	velocity = Vector3.ZERO
+	if target == null:
+		return
+	if not is_instance_valid(target) or target.dead:
+		target = null
+		return
+	face_towards(target.global_position)
+	if dist_to(target) <= attack_range + target.radius and attack_cd <= 0.0 and anim_lock <= 0.0:
+		start_attack(target)
 
 func _combat_tick() -> void:
 	if target != null:

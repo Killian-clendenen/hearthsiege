@@ -1077,8 +1077,8 @@ func reachable_point(pos: Vector3) -> Vector3:
 		var q := NavigationServer3D.map_get_closest_point(map, Vector3(pos.x, minf(gp.y, th + 0.5), pos.z))
 		if q != Vector3.ZERO and Vector2(q.x - pos.x, q.z - pos.z).length() < 8.0 and absf(q.y - th) < 1.5:
 			return ground_point(q + Vector3.UP * 0.3)
-	if gp.y > th + 1.0:
-		# landed on top of something tall: drop it beside, on the ground
+	if gp.y > th + 1.0 and th > Layout.WATER_Y - 0.2:
+		# landed on top of something tall: drop it beside, on the ground (not off a pier into the sea)
 		return Vector3(pos.x, th, pos.z)
 	return gp
 
@@ -1164,7 +1164,8 @@ func on_actor_died(a: Actor, killer: Actor) -> void:
 			# v0.7.1: companions land many killing blows; the hero still learns from the fight
 			Game.add_skill_xp(Game.weapon_skill(), a.xp_value * 0.35)
 		# loot
-		var pos := a.global_position
+		# v0.10: a creature out in the water drops its spoils where the party can reach them
+		var pos: Vector3 = a.get_meta("loot_at") if a.has_meta("loot_at") else a.global_position
 		drop_gold(pos + Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8)), randi_range(a.gold_drop.x, a.gold_drop.y))
 		var chance := 0.3 + a.loot_boost
 		if a.enemy_type == "wolf":
@@ -1237,7 +1238,8 @@ func on_actor_died(a: Actor, killer: Actor) -> void:
 func _drop_materials(a: Actor) -> void:
 	for d in Creatures.roll_drops(a.enemy_type):
 		var off := Vector3(randf_range(-1.0, 1.0), 0, randf_range(-1.0, 1.0))
-		drop_item(a.global_position + off, Game.make_item(d[0], 0, d[1]))
+		var at: Vector3 = a.get_meta("loot_at") if a.has_meta("loot_at") else a.global_position
+		drop_item(at + off, Game.make_item(d[0], 0, d[1]))
 
 func on_boss_engaged(b: Actor) -> void:
 	boss_active = true
@@ -1282,6 +1284,15 @@ func boss_summon(b: Actor, n: int) -> void:
 						var pa := o as Actor
 						if not pa.dead and pa.flat_dist(fp) < 3.0:
 							pa.take_damage(randf_range(b.dmg_min, b.dmg_max) * 0.6, b, "fire")
+			"pirate_captain":
+				for i in 2:
+					var e5 := make_enemy("pirate" if i == 0 else "pirate_gunner", b.global_position + Vector3(cos(i * PI + 0.4) * 4.5, 0, sin(i * PI + 0.4) * 4.5), b.group_id, false)
+					e5.target = player
+					e5.ai_state = "chase"
+				Game.notify.emit("\"All hands! Cut them down!\"", Color(1.0, 0.6, 0.4))
+			"giant_squid":
+				if harbor:
+					harbor.squid_special(b, n)
 			_:
 				shake(0.6)
 		return
@@ -2032,6 +2043,9 @@ func _slow_tick() -> void:
 ## Saving inside a landmark interior puts you back at its door on load (interiors are built on entry).
 func _save_pos() -> Array:
 	var sp := player.global_position
+	# v0.10: saved mid-voyage (or riding the ferry): wake on Saltmere's pier
+	if harbor and (harbor.riding or (harbor.skerrow and harbor.skerrow.voyaging)):
+		sp = harbor.docks["saltmere"]["stand"]
 	if landmarks and Layout.in_interior(sp):
 		var o := landmarks.outside_point()
 		if o != Vector3.INF:

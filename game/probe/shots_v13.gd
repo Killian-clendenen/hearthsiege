@@ -135,5 +135,113 @@ func run(m, args: Dictionary) -> void:
 			await secs(0.5)
 		await secs(1.5)
 		await shot("07_reedford_landing")
+	if want("08_cove"):
+		var c := Layout.COVE
+		var sx := Layout.coast_x(c.z)
+		w.teleport_party(w.ground_point(Vector3(c.x - 22.0, 2, c.z)))
+		await secs(3.0)
+		main.rig.manual = true
+		look(Vector3(c.x - 30.0, w.terrain.height_at(c.x - 30.0, c.z) + 9.0, c.z + 14.0), Vector3(sx, 0.5, c.z - 4.0))
+		await secs(1.0)
+		await shot("08_cove_pirates")
+		main.rig.manual = false
+	if want("09_drowned"):
+		var sp: Dictionary = {}
+		for s2 in w.spawners.list:
+			if str(s2["id"]).begins_with("shore_drowned"):
+				sp = s2
+				break
+		if not sp.is_empty():
+			Game.time_of_day = 22.5
+			var c2: Vector3 = sp["center"]
+			w.teleport_party(w.ground_point(c2 + Vector3(-18, 2, 0)))
+			await secs(3.0)
+			main.rig.manual = true
+			look(w.player.global_position + Vector3(-5, 4, 6), w.player.global_position + Vector3(8, 0.5, -3))
+			await secs(1.0)
+			await shot("09_drowned_at_night")
+			main.rig.manual = false
+			Game.time_of_day = 10.5
+			await secs(1.0)
+	var sk := h.skerrow
+	if want("10_voyage"):
+		w.teleport_party(h.marrow_stand())
+		await secs(1.0)
+		sk.start_voyage()
+		await secs(5.0)
+		main.rig.manual = true
+		var sp2 := sk.ship.global_position
+		look(sp2 + Vector3(-16, 9, 14), sp2 + Vector3(0, 2, -2))
+		await secs(0.3)
+		await shot("10_voyage")
+		main.rig.manual = false
+		var t := 0.0
+		while sk._phase != "fight" and t < 40.0:
+			await secs(0.5)
+			t += 0.5
+		await secs(2.5)
+		if sk.squid:
+			var q := sk.squid.global_position
+			var shp := sk.ship.global_position
+			main.rig.manual = true
+			look(shp + (shp - q).normalized() * 14.0 + Vector3(0, 9, 8), (q + shp) * 0.5 + Vector3(0, 2.5, 0))
+			await secs(0.5)
+			await shot("11_giant_squid")
+			await secs(2.0)
+			look(shp + (shp - q).normalized() * 6.0 + Vector3(0, 4.5, -7), q + Vector3(0, 3.5, 0))
+			await secs(0.6)
+			await shot("12_squid_fight")
+			main.rig.manual = false
+			sk.squid.take_damage(999999.0, w.player)
+			await secs(3.0)
+			sk.on_helm()
+			t = 0.0
+			while sk.voyaging and t < 60.0:
+				await secs(0.5)
+				t += 0.5
+			await secs(1.5)
+	if want("13_jetty"):
+		w.teleport_party(sk.dock_stand)
+		await secs(2.0)
+		main.rig.manual = true
+		look(sk.dock_stand + Vector3(14, 7, 16), sk.dock_stand + Vector3(-4, 2, -30))
+		await secs(1.0)
+		await shot("13_skerrow_jetty")
+		main.rig.manual = false
+	if want("14_camp"):
+		var c3 := sk.camp
+		w.teleport_party(w.ground_point(c3 + Vector3(0, 3, 22)))
+		await secs(3.0)
+		main.rig.manual = true
+		look(c3 + Vector3(4, w.terrain.height_at(c3.x, c3.z) + 9.0, 26), c3 + Vector3(0, w.terrain.height_at(c3.x, c3.z) + 1.0, 0))
+		await secs(1.0)
+		await shot("14_blackwake_camp")
+		main.rig.manual = false
+	if want("15_crown"):
+		var c4 := sk.crown
+		var ch := w.terrain.height_at(c4.x, c4.z)
+		w.teleport_party(w.ground_point(c4 + Vector3(0, 3, 16)))
+		await secs(3.0)
+		main.rig.manual = true
+		look(c4 + Vector3(5, ch + 6.0, 15), c4 + Vector3(0, ch + 1.2, -2))
+		await secs(1.0)
+		await shot("15_blackwake_and_hoard")
+		main.rig.manual = false
+	if want("16_wreck"):
+		var c5 := sk.wreck_land
+		var wh := w.terrain.height_at(c5.x, c5.z)
+		w.teleport_party(w.ground_point(c5 + Vector3(14, 3, 4)))
+		await secs(3.0)
+		main.rig.manual = true
+		look(c5 + Vector3(18, wh + 8.0, 12), sk.wreck + Vector3(6, 0.5, 0))
+		await secs(1.0)
+		await shot("16_wreck_drowned")
+		main.rig.manual = false
+	if want("17_isle"):
+		main.rig.manual = true
+		look(Sea.ISLAND + Vector3(150, 90, 170), Sea.ISLAND + Vector3(0, 0, 10))
+		await secs(1.5)
+		await shot("17_skerrow_isle")
+		main.rig.manual = false
 	print("SHOTS DONE")
 	main.safe_quit(0)

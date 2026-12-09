@@ -17,7 +17,8 @@ var _night := false
 func add(id: String, types: Array, center: Vector3, r: float, count: int, respawn: float, opts: Dictionary = {}) -> Dictionary:
 	var s := {"id": id, "types": types, "center": center, "r": r, "count": count, "respawn": respawn,
 		"dormant": opts.get("dormant", false), "night": opts.get("night", ""), "group": opts.get("group", id),
-		"ring": opts.get("ring", 0.0), "spread": opts.get("spread", r * 0.45), "actors": [], "spawned": false}
+		"ring": opts.get("ring", 0.0), "spread": opts.get("spread", r * 0.45), "actors": [], "spawned": false,
+		"night_only": opts.get("night_only", false)}
 	list.append(s)
 	by_id[id] = s
 	return s
@@ -63,6 +64,9 @@ func setup() -> void:
 		s["crypt"] = true
 	var b := add("boss", ["boss"], P.cw(0, -93, P.crypt_floor), 30.0, 1, 0.0)
 	b["crypt"] = true
+	# v0.10: the coast, the cove and Skerrow Isle
+	if world.harbor:
+		world.harbor.add_spawners(self)
 
 func _rot(v: Vector3) -> Vector3:
 	## Goblin village features are laid out facing its gate (towards the road).
@@ -99,6 +103,14 @@ func tick() -> void:
 	for s in list:
 		var d := Vector2(pp.x - s["center"].x, pp.z - s["center"].z).length()
 		_prune(s)
+		# v0.10: the Drowned Ones only walk the shore at night and slip back into the surf at dawn
+		if s["night_only"] and not night:
+			if s["spawned"]:
+				for a in s["actors"]:
+					if is_instance_valid(a) and not (a as Actor).dead:
+						Fx.burst((a as Actor).global_position + Vector3.UP, Color(0.6, 0.85, 0.8), 16, 2.0, 0.2, 0.8, -4.0)
+				_unload(s)
+			continue
 		if not s["spawned"]:
 			if d < SPAWN_R:
 				_populate(s)
@@ -165,7 +177,7 @@ func _spot(s: Dictionary, i: int) -> Vector3:
 			if Layout.in_dungeon(p.x, p.z, -1.2):
 				return p
 			continue
-		if Layout.height(p.x, p.z) > Layout.WATER_Y + 0.25 and not Layout.in_safe(p, 10.0):
+		if Layout.water_depth(p.x, p.z) < -0.25 and not Layout.in_safe(p, 10.0):
 			return p
 	return c
 

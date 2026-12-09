@@ -261,7 +261,7 @@ const QUEST_DEFS := {
 		"reward": {"gold": 220, "xp": 240, "item": "rare"}},
 	"skerrow": {"title": "Blackwake's Hoard", "giver": "Harbormaster Ysolde",
 		"desc": "The cove pirates answer to Captain Blackwake on Skerrow Isle, out on the Grey Sea. He holds Saltmere's strongbox - the town's whole treasury. Take Captain Marrow's ship to the isle, defeat Blackwake and bring the strongbox home.",
-		"objectives": [["blackwake", "Defeat Captain Blackwake on Skerrow Isle", 1], ["strongbox", "Find the Saltmere strongbox in his hoard", 1], ["return", "Bring the strongbox to Harbormaster Ysolde", 1]],
+		"objectives": [["blackwake", "Defeat Captain Blackwake on Skerrow Isle", 1], ["strongbox", "Recover Saltmere's strongbox from Blackwake", 1], ["return", "Bring the strongbox to Harbormaster Ysolde", 1]],
 		"turnin": "saltmere_strongbox", "turnin_say": "Is that... the strongbox? Still locked, gods be praised. Set it down here.",
 		"reward": {"gold": 600, "xp": 520, "item": "legendary", "mats": {"pearl": 6, "silver_ingot": 4, "sapphire": 2}}},
 	"squid": {"title": "The Thing Below", "giver": "Captain Marrow",
@@ -921,7 +921,10 @@ func turn_in(q: String) -> bool:
 		start_quest(q)
 	remove_items(QUEST_DEFS[q]["turnin"], 1)
 	inventory_changed.emit()
-	set_progress(q, QUEST_DEFS[q]["objectives"][0][0], 1)
+	# the quest item in hand stands for every step before handing it over
+	for obj in QUEST_DEFS[q]["objectives"]:
+		if obj[0] != "return":
+			quests[q]["progress"][obj[0]] = maxi(quest_progress(q, obj[0]), int(obj[2]))
 	set_progress(q, "return", 1)
 	return quests[q]["state"] == "done"
 

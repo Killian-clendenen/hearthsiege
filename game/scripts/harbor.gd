@@ -17,6 +17,8 @@ var riding := false
 var ride_boat: Node3D
 var _bob: Array = []      # [node, base_y, phase, amp]
 var bridges := 0
+var skerrow: Skerrow
+var marrow_pos := Vector3.ZERO
 
 static var _planks_mat: StandardMaterial3D
 static var _post_mat: StandardMaterial3D
@@ -36,6 +38,16 @@ func build() -> void:
 	_build_port()
 	_build_jetties()
 	_build_cove_dressing()
+	skerrow = Skerrow.new()
+	skerrow.name = "Skerrow"
+	skerrow.world = world
+	skerrow.harbor = self
+	add_child(skerrow)
+	skerrow.build()
+
+## Where the party steps off the Gull when it brings them home (the pier head).
+func marrow_stand() -> Vector3:
+	return marrow_pos + Vector3(-2.5, 0.1, 1.6)
 
 # ================================================================== building blocks
 ## A plank deck from a to b (top surface on the a-b line), optionally with posts down to the
@@ -246,6 +258,7 @@ func _build_port() -> void:
 	npcs["corwin"].global_position = Vector3(x0 + 18.4, DECK_Y + 0.05, pz + 1.0)
 	npcs["marrow"] = world._npc("Captain Marrow", "human:sea_captain", Vector3(x0 + 44.0, 0, pz - 4.0), PI * 0.5, ["1H_Sword_Offhand", "Badge_Shield", "Round_Shield", "Spike_Shield", "2H_Sword"], 0.0)
 	npcs["marrow"].global_position = Vector3(x0 + 44.0, DECK_Y + 0.05, pz - 4.0)
+	marrow_pos = npcs["marrow"].global_position
 	for k in ["ysolde", "nella", "sailor", "corwin", "marrow"]:
 		npcs[k].set_meta("talk", k)
 		npcs[k].home = npcs[k].global_position
@@ -552,13 +565,49 @@ func _dock_near(p: Vector3) -> String:
 			best = id
 	return best
 
+const PASSAGE := 40
+
 func _talk_marrow(npc: Actor) -> void:
 	var ui = world.ui
-	ui.open_dialog(npc.display_name, "The Gull sails when there's a fare to pay. Skerrow Isle and back, 40 gold.", [["Not now.", func(): ui.close_dialog()]])
+	var msg := "The Gull sails when there's a fare to pay. Skerrow Isle, %d gold - and I'll bring you back when you're done." % PASSAGE
+	if Game.quest_state("squid") == "done":
+		msg = "Since you cut that thing off my keel, the Gull's yours whenever you like. Still %d gold - sailors eat." % PASSAGE
+	elif Game.flags.get("marrow_warned", false) == false:
+		msg += " Fair warning: ships go missing out there. Something big lives under the Grey Sea."
+	ui.open_dialog(npc.display_name, msg, [["Sail to Skerrow Isle (%d gold)" % PASSAGE, func():
+		ui.close_dialog()
+		if Game.gold < PASSAGE:
+			Game.notify.emit("Not enough gold for the passage.", Color(1, 0.6, 0.5))
+			return
+		if not skerrow.can_sail():
+			return
+		Game.gold -= PASSAGE
+		Game.resources_changed.emit()
+		Game.flags["marrow_warned"] = true
+		skerrow.start_voyage()], ["Not now.", func(): ui.close_dialog()]])
 
 # ================================================================== quest hooks
 func on_actor_died(a: Actor) -> void:
-	pass
+	if a.enemy_type.begins_with("drowned"):
+		Game.add_progress("drowned", "drowned")
+	if a.enemy_type.begins_with("pirate") and a.group_id == "cove":
+		Game.add_progress("cove", "cove_pirates")
+	if skerrow:
+		skerrow.on_actor_died(a)
+
+## Cove pirates, the Drowned Ones on the Saltshore at night, and the isle's crews.
+func add_spawners(sp: Spawners) -> void:
+	sp.add("cove", ["pirate", "pirate", "pirate_gunner"], Layout.COVE, 26.0, 5, 900.0, {"spread": 9.0, "group": "cove"})
+	var k := 0
+	for dz in [-210.0, -120.0, 95.0, 185.0]:
+		var z: float = Layout.PORT.z + dz
+		if absf(z - Layout.COVE.z) < 60.0 or z < Layout.Z_MIN + 30.0 or z > Layout.Z_MIN + (Layout.N - 1) * Layout.STEP - 30.0:
+			continue
+		var c := Vector3(Layout.coast_x(z) - 8.0, 0, z)
+		sp.add("shore_drowned_%d" % k, ["drowned", "drowned", "drowned_brute"], c, 24.0, 3, 300.0, {"spread": 9.0, "group": "drowned", "night_only": true})
+		k += 1
+	if skerrow:
+		skerrow.add_spawners(sp)
 
 class BoatBoard extends StaticBody3D:
 	var harbor: Harbor

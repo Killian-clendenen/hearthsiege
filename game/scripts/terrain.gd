@@ -46,6 +46,8 @@ func hgrid(ix: int, iz: int) -> float:
 
 ## Bilinear height at a world position.
 func height_at(x: float, z: float) -> float:
+	if x < -1000.0:
+		return Sea.island_height(x, z)   # v0.10: Skerrow Isle and its sea, far west of the map
 	var fx := clampf((x - Layout.X_MIN) / step, 0.0, w - 1.001)
 	var fz := clampf((z - Layout.Z_MIN) / step, 0.0, d - 1.001)
 	var ix := int(fx)

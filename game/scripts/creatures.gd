@@ -3,7 +3,8 @@ class_name Creatures
 ## trolls, werewolves and their human "hermit" form, goblin guards/scouts, deer, stags and birds).
 
 const WILD_TYPES := ["deer", "stag", "bird"]
-const DRAGON_SCALE := 1.55  # Grab3D "Dragon" (CC0): 3.6 m tall, 5 m nose to tail at scale 1
+const DRAGON_SCALE := 1.55
+const SQUID_SCALE := 3.0    # Grab3D "Kraken": 2.7 m tall, 3 m across the arms at scale 1  # Grab3D "Dragon" (CC0): 3.6 m tall, 5 m nose to tail at scale 1
 
 ## Crafting materials dropped on death: [base, min, max, chance]
 const DROPS := {
@@ -35,6 +36,13 @@ const DROPS := {
 	"dark_elf_archmage": [["sapphire", 2, 3, 1.0], ["moonpetal", 3, 4, 1.0], ["silver_ingot", 2, 3, 1.0]],
 	"giant_spider": [["spider_silk", 1, 2, 0.8], ["raw_meat", 1, 1, 0.3]],
 	"broodmother": [["spider_silk", 5, 8, 1.0], ["emerald", 1, 2, 1.0], ["bone", 2, 4, 1.0]],
+	# v0.10
+	"pirate": [["leather", 1, 1, 0.3], ["pearl", 1, 1, 0.08]],
+	"pirate_gunner": [["feather", 1, 2, 0.4], ["pearl", 1, 1, 0.08]],
+	"pirate_captain": [["pearl", 2, 3, 1.0], ["silver_ingot", 1, 2, 1.0], ["sapphire", 1, 1, 0.5]],
+	"drowned": [["bone", 1, 1, 0.4], ["pearl", 1, 1, 0.18]],
+	"drowned_brute": [["bone", 1, 2, 0.8], ["pearl", 1, 2, 0.5]],
+	"giant_squid": [["pearl", 4, 6, 1.0], ["raw_meat", 3, 5, 1.0], ["sapphire", 1, 2, 1.0]],
 	"dragon": [["ruby", 1, 2, 1.0], ["emerald", 1, 2, 1.0], ["sapphire", 1, 2, 1.0], ["bone", 4, 6, 1.0], ["silver_ingot", 2, 3, 1.0]],
 }
 
@@ -339,10 +347,67 @@ static func configure(a: Actor, type: String) -> void:
 			glow.omni_range = 9.0
 			glow.position = Vector3(0, 3.0, 1.0)
 			a.add_child(glow)
+		# ---- v0.10: the coast and the Grey Sea
+		"pirate", "pirate_gunner":
+			a.display_name = "Cove Pirate" if type == "pirate" else "Pirate Gunner"
+			# Grab3D "Pirate" (CC0) on the UAL rig
+			a.setup_model("ual:pirate", 0.8)
+			a.max_hp = 96; a.armor = 3; a.dmg_min = 9; a.dmg_max = 14; a.walk_speed = 2.4; a.run_speed = 5.8
+			a.attack_range = 1.7; a.attack_interval = 1.15; a.level = 4; a.xp_value = 44; a.aggro_range = 15.0
+			a.gold_drop = Vector2i(8, 22); a.loot_level = 3; a.loot_boost = 0.05
+			if type == "pirate":
+				a.set_weapon_model(Assets.model_path("weapons", "sword_1handed"))
+			else:
+				a.set_weapon_model(Assets.model_path("weapons", "crossbow_1handed"))
+				a.max_hp = 70; a.attack_kind = "ranged"; a.projectile = "bolt"; a.attack_range = 15.0; a.attack_interval = 2.2
+		"pirate_captain":
+			a.display_name = "Captain Blackwake"
+			a.setup_model("ual:pirate", 0.92)
+			a.heavy_weapon = true
+			a.set_weapon_model(Assets.model_path("weapons", "sword_2handed"))
+			a.height = 2.3
+			a.max_hp = 950; a.armor = 9; a.dmg_min = 18; a.dmg_max = 28; a.walk_speed = 2.4; a.run_speed = 5.6
+			a.attack_range = 2.3; a.attack_interval = 1.5; a.level = 7; a.xp_value = 560; a.aggro_range = 15.0; a.leash = 40.0
+			a.gold_drop = Vector2i(180, 300); a.loot_level = 5; a.loot_boost = 0.8; a.is_boss = true; a.stagger_resist = 0.8
+		"drowned", "drowned_brute":
+			var br_ := type == "drowned_brute"
+			a.display_name = "Drowned Brute" if br_ else "Drowned One"
+			# Grab3D "Stylized Zombie" (CC0) on the UAL rig, sea-bleached and weed-green
+			a.setup_model("ual:drowned", 1.02 if br_ else 0.8)
+			a.height = 2.4 if br_ else 1.9
+			a.radius = 0.7 if br_ else 0.5
+			a.max_hp = 88; a.armor = 2; a.dmg_min = 8; a.dmg_max = 13; a.walk_speed = 1.7; a.run_speed = 4.6
+			a.attack_range = 1.6; a.attack_interval = 1.4; a.level = 4; a.xp_value = 40; a.aggro_range = 14.0
+			a.gold_drop = Vector2i(0, 6); a.loot_level = 3; a.stagger_resist = 0.2
+			if br_:
+				a.heavy_weapon = true
+				a.max_hp = 260; a.armor = 5; a.dmg_min = 15; a.dmg_max = 23; a.attack_range = 2.1; a.attack_interval = 1.9
+				a.xp_value = 120; a.gold_drop = Vector2i(4, 16); a.loot_level = 4; a.loot_boost = 0.2; a.stagger_resist = 0.6
+		"giant_squid":
+			a.display_name = "The Thing Below"
+			# Grab3D "Kraken" (CC0), animated by the creature_flex shader: the arms writhe and the
+			# body rears and slams down on the deck. It is rooted in the sea beside the ship.
+			a.setup_model("res://assets/monsters/squid.glb", SQUID_SCALE)
+			_flex_setup(a, {"wing_y": Vector2(100.0, 101.0), "tail_amp": 0.0, "neck_root": Vector3(0.0, 1.2, -1.6), "neck_len": 3.0,
+				"tent_y": 1.35, "tent_amp": 0.22, "breath": 0.02, "head_sway": 0.06, "roughness": 0.45, "specular": 0.55})
+			a.anchored = true
+			a.on_boat = true
+			a.height = 7.0
+			a.radius = 4.0
+			a.max_hp = 2600; a.armor = 10; a.dmg_min = 24; a.dmg_max = 36; a.walk_speed = 0.0; a.run_speed = 0.0
+			a.attack_range = 6.5; a.attack_interval = 2.4; a.level = 8; a.xp_value = 1100; a.aggro_range = 30.0; a.leash = 999.0
+			a.gold_drop = Vector2i(250, 400); a.loot_level = 6; a.loot_boost = 0.9; a.is_boss = true; a.stagger_resist = 1.0
 	a.hp = a.max_hp
 	# v0.6: the low-poly creature models lose their plastic sheen (matte, slightly muted colours)
 	if a.model and not a.model_path.begins_with("human:") and type != "bear" and a.flex == null and not type in ["giant_spider", "broodmother"]:
-		_naturalize(a, Color(0.88, 0.84, 0.74) if type.begins_with("skeleton") or type == "boss" else Color(0.9, 0.88, 0.85))
+		var mul := Color(0.9, 0.88, 0.85)
+		if type.begins_with("skeleton") or type == "boss":
+			mul = Color(0.88, 0.84, 0.74)
+		elif type.begins_with("drowned"):
+			mul = Color(0.62, 0.8, 0.72)   # sea-bleached, weed-green
+		elif type == "pirate_captain":
+			mul = Color(0.75, 0.6, 0.6)
+		_naturalize(a, mul)
 	if type == "skeleton" or type == "skeleton_warrior" or type == "boss":
 		a.stagger_resist = max(a.stagger_resist, 0.15)
 

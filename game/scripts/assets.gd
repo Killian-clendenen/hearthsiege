@@ -24,7 +24,7 @@ static func inst(path: String) -> Node3D:
 		ap.add_animation_library("", Humans.library())
 		_monster_mats(n)
 		return n
-	if path.begins_with("res://assets/monsters/"):
+	if path.begins_with("res://assets/monsters/") or path.begins_with("res://assets/sea/"):
 		var m: Node3D = scene(path).instantiate()
 		_monster_mats(m)
 		return m

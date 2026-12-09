@@ -780,6 +780,9 @@ func on_item_picked(base: String) -> void:
 		"lost_ledger":
 			Game.flags["got_lost_ledger"] = true
 			Game.set_progress("ledger", "ledger", 1)
+		"saltmere_strongbox":
+			Game.flags["got_saltmere_strongbox"] = true
+			Game.set_progress("skerrow", "strongbox", 1)
 
 func free_captive(npc: Actor) -> void:
 	Game.flags["pell_freed"] = true

@@ -33,7 +33,7 @@ func _process(delta: float) -> void:
 # ================================================================== wandering encounters
 func _can_encounter() -> bool:
 	var pp := world.player.global_position
-	if Layout.in_interior(pp) or world.zone == "dungeon" or Layout.in_safe(pp, 40.0):
+	if Layout.in_interior(pp) or Sea.in_island_area(pp) or world.zone == "dungeon" or Layout.in_safe(pp, 40.0):
 		return false
 	if world.boss_active or Game.shot_mode or Game.early_ramp():
 		return false
