@@ -1,9 +1,13 @@
-HEARTHSIEGE 0.10.0 -  a Dungeon Siege-style action RPG with home building
+HEARTHSIEGE 0.10.1 -  a Dungeon Siege-style action RPG with home building
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (it's a single
 file with the game data embedded). Needs a Vulkan-capable GPU (any gaming PC
 from the last ~8 years). If it runs slowly, open Settings and pick Low.
 Saves and settings go to %APPDATA%\Godot\app_userdata\Hearthsiege\
+
+NEW IN 0.10.1 (fixes)
+- Skerrow Isle: green trees, the minimap shows the isle, Blackwake's health
+  bar hides when he gives up, and the Gull waits at the isle's jetty.
 
 NEW IN 0.10.0 (the coast and the Grey Sea)
 - The vale now ends in a beach and the sea to the east, and the Saltrun river

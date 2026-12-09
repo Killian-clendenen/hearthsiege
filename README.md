@@ -2,10 +2,16 @@
 
 *Defend the vale. Build a home.*
 
-**Version 0.10.0**
+**Version 0.10.1**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.10.1 (fixes)
+
+- Skerrow Isle has green trees, the minimap shows the isle and the sea, Blackwake's health bar hides when he gives up the chase, and the Gull is always moored at the isle's jetty.
+- Model licences checked: the kraken, pirate and zombie are CC0 (sources in CREDITS.txt).
+- The automated tests are repeatable (fixed seeds, no companion interference).
 
 ## What's new in 0.10.0 (the coast and the Grey Sea)
 
