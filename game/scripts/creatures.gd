@@ -3,8 +3,8 @@ class_name Creatures
 ## trolls, werewolves and their human "hermit" form, goblin guards/scouts, deer, stags and birds).
 
 const WILD_TYPES := ["deer", "stag", "bird"]
-const DRAGON_SCALE := 1.55
-const SQUID_SCALE := 3.0    # Grab3D "Kraken": 2.7 m tall, 3 m across the arms at scale 1  # Grab3D "Dragon" (CC0): 3.6 m tall, 5 m nose to tail at scale 1
+const DRAGON_SCALE := 1.55  # Grab3D "Dragon" (CC0): 3.6 m tall, 5 m nose to tail at scale 1
+const SQUID_SCALE := 3.6    # Grab3D "Kraken" (CC0): 2.7 m tall, 3 m across the arms at scale 1
 
 ## Crafting materials dropped on death: [base, min, max, chance]
 const DROPS := {

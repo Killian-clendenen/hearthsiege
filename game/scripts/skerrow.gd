@@ -7,7 +7,7 @@ extends Node3D
 
 const SHIP_SCALE := 1.35
 const DECK_H := 2.05 * SHIP_SCALE      # sloop deck above its keel line
-const SHIP_Y := Layout.WATER_Y - 2.3    # keel line, so the deck stands ~0.5 m above the sea
+const SHIP_Y := Layout.WATER_Y - 1.6    # keel line: the deck stands ~1.2 m above the sea
 const SAIL_SPEED := 9.0
 const GRID := 2.0
 
@@ -345,7 +345,7 @@ func _ambush() -> void:
 	squid = world.make_enemy("giant_squid", Vector3(p.x, Layout.WATER_Y - 0.2, p.z), "squid", false, 0.0)
 	squid.global_position = Vector3(p.x, Layout.WATER_Y - 0.2, p.z)
 	if squid.model:
-		squid.model.position.y = -2.0
+		squid.model.position.y = -0.9
 	squid.set_meta("loot_at", deck_point(Vector3(-0.6, 0, -2.6)))
 	squid.face_towards(ship.global_position, true)
 	squid.target = world.player

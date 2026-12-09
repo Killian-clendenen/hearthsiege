@@ -2,10 +2,22 @@
 
 *Defend the vale. Build a home.*
 
-**Version 0.9.0**
+**Version 0.10.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.10.0 (the coast and the Grey Sea)
+
+- **The coast:** the vale now ends in a beach and open sea in the east. The **Saltrun** river runs from the hills to the sea, with timber bridges where roads cross it. Nobody swims: deep water stops you at the edge.
+- **Saltmere:** a port town on the coast (a safe zone) with a pier, a harbormaster, a fishwife's stall, a tavern and Captain Marrow's sloop, the *Gull*.
+- **Rowboats:** Corwin the ferryman rows you between Saltmere, Reedford Landing on the river and Wreckers' Cove (10 gold). You watch the ride, and Esc skips it.
+- **Pirates:** cutlass pirates and crossbow gunners hold **Wreckers' Cove** (*Wreckers' Cove*, from Harbormaster Ysolde).
+- **The Drowned Ones:** pale, weed-green dead that walk the Saltshore at night only, including hulking Drowned Brutes (*The Drowned Tide*, from Nella).
+- **Ship passage:** Captain Marrow sails you to **Skerrow Isle** for 40 gold. You stand on deck as the Gull crosses the Grey Sea.
+- **The giant squid:** on the first crossing, **The Thing Below** rises beside the ship. It strikes across the deck, slams its arms down on the party and sends Drowned Ones over the rail. Kill it, gather its spoils from the deck and take the helm to sail on (*The Thing Below*).
+- **Skerrow Isle:** a wooded island with a jetty, Blackwake's pirate camp, a wreck haunted by the Drowned, chests, and **Captain Blackwake** with his hoard on the island's crown. He carries Saltmere's strongbox. Bring it back to Ysolde (*Blackwake's Hoard*, legendary reward). From the isle's jetty, the Gull takes you home.
+- **New loot:** pearls (a gem that sells well).
 
 ## What's new in 0.9.0 (monster visuals)
 

@@ -184,7 +184,7 @@ func run(m, args: Dictionary) -> void:
 			var q := sk.squid.global_position
 			var shp := sk.ship.global_position
 			main.rig.manual = true
-			look(shp + (shp - q).normalized() * 14.0 + Vector3(0, 9, 8), (q + shp) * 0.5 + Vector3(0, 2.5, 0))
+			look(shp + (shp - q).normalized() * 16.0 + Vector3(0, 11, 12), q + Vector3(0, 3.0, 0))
 			await secs(0.5)
 			await shot("11_giant_squid")
 			await secs(2.0)

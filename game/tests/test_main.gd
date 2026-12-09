@@ -1355,6 +1355,93 @@ func run(m) -> void:
 	ok(sm9 is StandardMaterial3D and (sm9 as StandardMaterial3D).normal_enabled and (sm9 as StandardMaterial3D).albedo_texture != null, "giant spiders wear textured, bumpy chitin instead of flat grey")
 	s9.queue_free()
 	await get_tree().physics_frame
+	# ---- v0.10: the coast, Saltmere, the ferry, pirates, the Drowned, the voyage and Skerrow Isle
+	print("[v0.10 coast and sea]")
+	var skills10: Dictionary = Game.skills.duplicate(true)   # the kills below must not power up the hero for later sections
+	var h10 := world.harbor
+	var P10 := Layout.PORT
+	ok(Layout.water_depth(Layout.coast_x(P10.z) + 40.0, P10.z) > 1.5, "the sea lies east of the vale (%.1f m deep off Saltmere)" % Layout.water_depth(Layout.coast_x(P10.z) + 40.0, P10.z))
+	ok(Layout.in_safe(P10, 0.0), "Saltmere is a safe town")
+	ok(Layout.RIVER_PTS.size() >= 6 and h10.bridges > 0, "the Saltrun river runs to the sea, bridged where roads cross (%d bridges)" % h10.bridges)
+	ok(h10.docks.has("saltmere") and h10.docks.has("reedford") and h10.docks.has("cove"), "the ferry has landings at Saltmere, Reedford and the cove")
+	h10.ride("saltmere", "cove", true)
+	await get_tree().physics_frame
+	ok(world.player.global_position.distance_to(h10.docks["cove"]["stand"]) < 4.0, "a rowboat ride lands the party at Wreckers' Cove")
+	var types10 := {}
+	for t10 in ["pirate", "pirate_gunner", "pirate_captain", "drowned", "drowned_brute"]:
+		var e10 := world.make_enemy(t10, world.player.global_position + Vector3(40, 0, 40), "test", false)
+		types10[t10] = String(e10.model_path).begins_with("ual:") and String(e10.anims.get("attack1", "")) != ""
+		e10.queue_free()
+	ok(not types10.values().has(false), "pirates, Blackwake and the Drowned are rigged models with attacks (%s)" % str(types10))
+	# quest hooks
+	Game.start_quest("drowned")
+	var dr10 := world.make_enemy("drowned", world.player.global_position + Vector3(30, 0, 30), "drowned", false)
+	dr10.take_damage(99999.0, null)
+	await get_tree().physics_frame
+	ok(Game.quest_progress("drowned", "drowned") >= 1, "killing a Drowned One counts for Nella's quest")
+	Game.start_quest("cove")
+	var pc10 := world.make_enemy("pirate", world.player.global_position + Vector3(30, 0, 32), "cove", false)
+	pc10.take_damage(99999.0, null)
+	await get_tree().physics_frame
+	ok(Game.quest_progress("cove", "cove_pirates") >= 1, "killing cove pirates counts for Ysolde's quest")
+	var nd10 := false
+	for s10 in world.spawners.list:
+		if s10.get("night_only", false):
+			nd10 = true
+	ok(nd10, "the Drowned Ones have night-only spawners on the Saltshore")
+	# the voyage and the giant squid
+	var sk10 := h10.skerrow
+	world.god_mode = true
+	world.teleport_party(h10.marrow_stand())
+	await get_tree().physics_frame
+	Game.gold += 100
+	sk10.start_voyage()
+	ok(await wait_until(func(): return sk10.voyaging, 5.0), "Marrow's passage puts the party aboard the Gull at sea")
+	ok(Sea.in_island_area(world.player.global_position) and world.player.global_position.distance_to(sk10.ship.global_position) < 9.0, "the party stands on the ship's deck")
+	ok(await wait_until(func(): return sk10._phase == "fight" and sk10.squid != null, 30.0), "the giant squid rises on the first crossing")
+	if sk10.squid:
+		var sq := sk10.squid
+		var sp0 := sq.global_position
+		ok(sq.flex != null and sq.anchored and sq.is_boss, "the squid is a flex-animated, rooted boss")
+		ok(Game.quest_state("squid") == "active", "the squid quest starts when it attacks")
+		for i10 in 40:
+			await get_tree().physics_frame
+		ok(sq.global_position.distance_to(sp0) < 0.2, "the squid stays rooted beside the ship")
+		ok(world.player.global_position.y > Layout.WATER_Y + 0.6, "the party fights from the deck, above the water (y %.2f, deck %.2f, %.1f m from the ship)" % [world.player.global_position.y, sk10.deck_point(Vector3.ZERO).y, world.player.global_position.distance_to(sk10.ship.global_position)])
+		sq.take_damage(9999999.0, null)
+		await secs(0.5)
+		ok(Game.quest_state("squid") == "done", "killing the squid completes 'The Thing Below'")
+		var loot10 := 0
+		for n10 in world.get_children():
+			if n10 is LootDrop and (n10 as Node3D).global_position.distance_to(sk10.ship.global_position) < 10.0 and (n10 as Node3D).global_position.y > Layout.WATER_Y:
+				loot10 += 1
+		ok(loot10 > 0, "the squid's spoils land on the deck (%d drops)" % loot10)
+		ok(world._save_pos()[0] > 0.0, "saving mid-voyage wakes you in Saltmere")
+		sk10.on_helm()
+		ok(await wait_until(func(): return not sk10.voyaging, 45.0), "the Gull sails on to Skerrow Isle")
+		await secs(1.0)
+		ok(world.player.global_position.distance_to(sk10.dock_stand) < 4.0 and Sea.in_island_area(world.player.global_position), "the party lands on Skerrow Isle's jetty")
+	# Blackwake and the strongbox
+	Game.start_quest("skerrow")
+	var bw := world.make_enemy("pirate_captain", sk10.crown, "blackwake", false)
+	bw.take_damage(9999999.0, null)
+	await get_tree().physics_frame
+	var box10: LootDrop = null
+	for n11 in world.get_children():
+		if n11 is LootDrop and String((n11 as LootDrop).item.get("base", "")) == "saltmere_strongbox":
+			box10 = n11
+	ok(box10 != null and Game.quest_progress("skerrow", "blackwake") == 1, "Blackwake drops Saltmere's strongbox")
+	if box10:
+		Game.add_item(box10.item)
+		box10.queue_free()
+	ok(Game.quest_progress("skerrow", "strongbox") == 1, "picking up the strongbox counts")
+	ok(Game.turn_in("skerrow") and Game.quest_state("skerrow") == "done", "Ysolde takes the strongbox and the quest completes")
+	sk10.sail_home()
+	ok(await wait_until(func(): return not sk10.voyaging, 20.0) and not Sea.in_island_area(world.player.global_position), "the Gull brings the party home to Saltmere")
+	world.god_mode = false
+	Game.skills = skills10
+	Game.stats_changed.emit()
+	await get_tree().physics_frame
 	# ---- v0.7: every hostile creature detects, chases and hurts the hero; wildlife flees
 	print("[v0.7 creature audit]")
 	await _creature_audit()
@@ -1380,7 +1467,8 @@ func run(m) -> void:
 const AUDIT_TYPES := ["wolf", "goblin", "goblin_scout", "goblin_guard", "chieftain", "bear", "troll", "werewolf",
 	"skeleton", "skeleton_warrior", "skeleton_archer", "skeleton_mage", "boss", "orc_raider",
 	"lizardman", "lizard_shaman", "bandit", "bandit_archer", "bandit_lord", "cultist", "cult_leader",
-	"ogre", "giant", "dragon", "dark_elf", "dark_elf_mage", "dark_elf_archmage", "giant_spider", "broodmother"]
+	"ogre", "giant", "dragon", "dark_elf", "dark_elf_mage", "dark_elf_archmage", "giant_spider", "broodmother",
+	"pirate", "pirate_gunner", "pirate_captain", "drowned", "drowned_brute"]
 
 func _creature_audit() -> void:
 	var p := world.player
@@ -1416,6 +1504,8 @@ func _creature_audit() -> void:
 		p.hp = p.max_hp
 		hits["n"] = 0.0
 		var e := world.make_enemy(type, spot + off, "audit_" + type, false, atan2(-off.x, -off.z))
+		var who := {"src": ""}
+		e.hurt.connect(func(_amt: float, src: Actor): who["src"] = (src.display_name if src != null else "null"))
 		var t := 0.0
 		while t < 12.0 and hits["n"] <= 0.0 and is_instance_valid(e) and not e.dead:
 			await get_tree().physics_frame
@@ -1426,6 +1516,9 @@ func _creature_audit() -> void:
 		if hits["n"] <= 0.0:
 			silent.append(type)
 			if is_instance_valid(e):
+				print("    hurt by: ", who["src"])
+				for c9 in get_tree().get_nodes_in_group("party"):
+					print("      party %s ai=%s phys=%s pos=%s comp=%s kind=%s" % [(c9 as Actor).display_name, (c9 as Actor).ai_enabled, (c9 as Actor).is_physics_processing(), (c9 as Actor).global_position, c9 in world.companions, (c9 as Actor).kind])
 				print("    %s: target=%s state=%s dist=%.1f ai=%s dead=%s pm=%d hero_dead=%s safe=%s home=%s pos=%s spot=%s leash=%.0f vill=%.0f" % [type, e.target, e.ai_state, e.dist_to(p), e.ai_enabled, e.dead, e.process_mode, p.dead, Layout.in_safe(p.global_position, -6.0), e.home, e.global_position, spot, e.leash, Layout.v2(spot).distance_to(Layout.v2(Layout.VILLAGE))])
 			else:
 				print("    %s: freed" % type)

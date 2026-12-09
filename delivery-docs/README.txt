@@ -1,9 +1,22 @@
-HEARTHSIEGE 0.9.0  -  a Dungeon Siege-style action RPG with home building
+HEARTHSIEGE 0.10.0 -  a Dungeon Siege-style action RPG with home building
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (it's a single
 file with the game data embedded). Needs a Vulkan-capable GPU (any gaming PC
 from the last ~8 years). If it runs slowly, open Settings and pick Low.
 Saves and settings go to %APPDATA%\Godot\app_userdata\Hearthsiege\
+
+NEW IN 0.10.0 (the coast and the Grey Sea)
+- The vale now ends in a beach and the sea to the east, and the Saltrun river
+  runs down to it, with bridges where roads cross it.
+- Saltmere, a port town on the coast. Corwin the ferryman rows you between
+  Saltmere, Reedford Landing and Wreckers' Cove (Esc skips the ride).
+- Pirates hold Wreckers' Cove. The Drowned Ones walk the shore at night.
+- Captain Marrow (at the end of the pier) sails you to Skerrow Isle for 40
+  gold. On the first crossing a giant squid attacks the ship: fight it from
+  the deck, gather its spoils, then take the helm (F) to sail on.
+- On Skerrow Isle: Captain Blackwake's camp and hoard, a haunted wreck and
+  Saltmere's stolen strongbox. Board the Gull at the isle's jetty to go home.
+- New quests from Ysolde, Nella and Marrow.
 
 NEW IN 0.9.0 (monster visuals)
 - Goblins, trolls, werewolves and skeletons (and the Bone Warden) are now
