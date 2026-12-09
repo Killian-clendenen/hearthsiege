@@ -42,6 +42,8 @@ var welcomed := false
 var send_t := 0.0
 var time_t := 0.0
 var char_t := 60.0
+var house_t := 2.0
+var house_hash := 0
 var stats := {"hits_sent": 0, "hits_applied": 0, "hurt_forwarded": 0, "pickups": 0, "xp_shared": 0}
 
 static func is_host() -> bool:
@@ -237,6 +239,7 @@ func c_ready() -> void:
 	players[pid]["ready"] = true
 	known[pid] = {}
 	known_loot[pid] = {}
+	house_hash = house_json().hash()   # the newcomer got the home with the welcome
 	_note("%s joined your world." % players[pid]["name"])
 
 # ================================================================== the per-frame sync
@@ -275,6 +278,10 @@ func _host_tick() -> void:
 	for id in players:
 		if players[id]["ready"]:
 			rows.append(_player_row(id, players[id]))
+	house_t -= SEND_DT
+	if house_t <= 0.0:
+		house_t = 2.0
+		_sync_house()
 	time_t -= SEND_DT
 	var send_time := time_t <= 0.0
 	if send_time:
@@ -333,6 +340,36 @@ func h_time(tod: float, day_: int) -> void:
 		return
 	Game.time_of_day = tod
 	Game.day = day_
+
+# ================================================================== building (host -> clients)
+func house_json() -> String:
+	var b = Game.world.build
+	return JSON.stringify({"house": b.serialize(), "homesite_pieces": b.homesite_lots.map(func(l): return b.serialize(l))})
+
+## Host: re-sends the home and homesites whenever they change.
+func _sync_house(force := false) -> void:
+	var js := house_json()
+	var h := js.hash()
+	if h == house_hash and not force:
+		return
+	house_hash = h
+	for id in players:
+		if players[id]["ready"]:
+			rpc_id(id, "h_house", js)
+
+@rpc("authority", "call_remote", "reliable")
+func h_house(js: String) -> void:
+	if mode != "client" or Game.world == null:
+		return
+	var d = JSON.parse_string(js)
+	if typeof(d) != TYPE_DICTIONARY:
+		return
+	var b = Game.world.build
+	b.deserialize(d.get("house", []))
+	var hp_arr: Array = d.get("homesite_pieces", [])
+	for i in mini(hp_arr.size(), b.homesite_lots.size()):
+		b.deserialize(hp_arr[i], Vector3.ZERO, b.homesite_lots[i])
+	stats["house_syncs"] = int(stats.get("house_syncs", 0)) + 1
 
 # ================================================================== other heroes (puppets)
 func _make_puppet(id: int, pname: String) -> Actor:

@@ -2359,6 +2359,9 @@ func toggle_build(on: bool) -> void:
 	if on == b.active:
 		return
 	if on:
+		if NetSession.is_client():
+			notify("In co-op the host builds; you'll see their home change as they do.", Color(1, 0.6, 0.45))
+			return
 		if world.player.global_position.distance_to(Layout.PLOT_CENTER) > 60.0:
 			notify("You can only build on your plot east of the village.", Color(1, 0.6, 0.45))
 			Audio.play("ui_error_004", -6.0, 0.0)
