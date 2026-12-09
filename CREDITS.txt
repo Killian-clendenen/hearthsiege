@@ -43,6 +43,8 @@ All art, audio and music below is CC0 1.0 (public domain) unless noted
     Zombie" (the Drowned Ones), "Kraken" (the giant squid). Reduced in triangles, 1024 px
     textures; the humanoids were moved onto the Universal Animation Library rig, and the
     squid is animated by a vertex shader. Recoloured in-game.
+      https://grab3d.com/models/creatures/kraken/  .../characters/pirate/
+      https://grab3d.com/models/creatures/stylized-zombie/  (licence: https://grab3d.com/license/)
 - "Bear"  -  Google Data Arts Team (Google Poly), via poly.pizza
   (https://poly.pizza/m/Coppphok4P)  -  CC-BY 3.0
   (https://creativecommons.org/licenses/by/3.0/). Recoloured in-game.
