@@ -691,6 +691,9 @@ func _decorate(iid: String, root: Node3D, plan: Dictionary, cells: Dictionary, s
 func enter(iid: String, fade := true) -> void:
 	if not sites.has(iid) and not PLANS.has(iid):
 		return
+	if NetSession.is_client():
+		Game.notify.emit("In co-op only the host can go inside for now.", Color(1, 0.7, 0.5))
+		return
 	if fade and world.ui:
 		world.ui.fade_through(func(): _do_enter(iid))
 	else:

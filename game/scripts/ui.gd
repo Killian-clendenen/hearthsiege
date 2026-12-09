@@ -119,6 +119,7 @@ func attach_world(w: World, c: PlayerController) -> void:
 	for i in party_frames.size():
 		party_frames[i]["actor"] = w.player if i == 0 else w.companions[i - 1]
 		party_frames[i]["name"].text = "You" if i == 0 else w.companions[i - 1].display_name
+		party_frames[i]["panel"].visible = true
 	w.party_changed.connect(_refresh_stance)
 	_refresh_stance()
 	_refresh_all()
@@ -274,14 +275,14 @@ func toggle_window(id: String) -> void:
 
 func is_blocking() -> bool:
 	return (title_root and title_root.visible) or (pause_root and pause_root.visible) or (death_root and death_root.visible) \
-		or (settings_root and settings_root.visible) or (newgame_root and newgame_root.visible) or dialog_panel.visible or (board_panel and board_panel.visible) or (map_root and map_root.visible) or (help_root and help_root.visible)
+		or (settings_root and settings_root.visible) or (newgame_root and newgame_root.visible) or (coop_root and coop_root.visible) or dialog_panel.visible or (board_panel and board_panel.visible) or (map_root and map_root.visible) or (help_root and help_root.visible)
 
 func mouse_over_ui() -> bool:
 	var c := root.get_viewport().gui_get_hovered_control()
 	return c != null and c != root
 
 func text_focus() -> bool:
-	return false
+	return chat_edit != null and chat_edit.visible and chat_edit.has_focus()
 
 # ================================================================== tooltip
 func _build_tooltip() -> void:
@@ -562,9 +563,9 @@ func _process(delta: float) -> void:
 	orb_mp.frac = pl.mana / max(pl.max_mana, 1.0)
 	orb_mp.label = "%d" % floor(pl.mana)
 	for f in party_frames:
-		var a: Actor = f["actor"]
-		if a == null:
+		if f["actor"] == null or not is_instance_valid(f["actor"]):
 			continue
+		var a: Actor = f["actor"]
 		f["hp"].max_value = a.max_hp
 		f["hp"].value = a.hp
 		f["mp"].max_value = max(a.max_mana, 1.0)
@@ -1856,7 +1857,10 @@ func _build_pause() -> void:
 	v.add_child(_divider())
 	v.add_child(_button("Resume", func(): toggle_pause(false)))
 	v.add_child(_button("Save Game", func():
-		if Game.save_game():
+		if NetSession.is_client():
+			if NetSession.inst.save_character():
+				notify("Your hero is saved (the world is saved by the host).", Color(0.7, 1, 0.7))
+		elif Game.save_game():
 			notify("Game saved.", Color(0.7, 1, 0.7))
 		toggle_pause(false)))
 	v.add_child(_button("Load Game", func():
@@ -2065,6 +2069,7 @@ func _build_title() -> void:
 	continue_btn = _button("Continue", func(): title_action.emit("continue"), 320)
 	title_buttons.add_child(continue_btn)
 	title_buttons.add_child(_button("New Game", func(): _open_new_game(), 320))
+	title_buttons.add_child(_button("Co-op (Host / Join)", func(): _open_coop(), 320))
 	title_buttons.add_child(_button("Settings", func(): open_settings(), 320))
 	title_buttons.add_child(_button("Controls", func(): help_root.visible = true, 320))
 	title_buttons.add_child(_button("Quit", func(): title_action.emit("quit"), 320))
@@ -2080,6 +2085,113 @@ func _build_title() -> void:
 	vl.position = Vector2(790, 222)
 	title_root.add_child(vl)
 	_build_new_game()
+	_build_coop()
+	_build_chat()
+
+# ================================================================== v0.11 co-op menu + chat
+var coop_root: Control
+var coop_name: LineEdit
+var coop_ip: LineEdit
+var coop_port: LineEdit
+var coop_status: Label
+const COOP_CFG := "user://coop.cfg"
+
+func _coop_edit(v: VBoxContainer, caption: String, w: float) -> LineEdit:
+	var h := HBoxContainer.new()
+	var c := _label(caption, 20, "title", Color(0.95, 0.82, 0.55))
+	c.custom_minimum_size = Vector2(150, 0)
+	h.add_child(c)
+	var e := LineEdit.new()
+	e.custom_minimum_size = Vector2(w, 40)
+	e.add_theme_font_size_override("font_size", 20)
+	h.add_child(e)
+	v.add_child(h)
+	return e
+
+func _build_coop() -> void:
+	coop_root = _dim_root()
+	var v := _center_box(coop_root, 600)
+	v.add_child(_title("Co-op", 34))
+	var l := _label("Play with 1-3 friends. The host's world, creatures, loot and quests are shared; everyone brings their own hero, saved on their own computer. Friends join with the host's IP address - over the internet the easy way is Tailscale (see README).", 16)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(560, 0)
+	v.add_child(l)
+	coop_name = _coop_edit(v, "Your name", 300)
+	coop_ip = _coop_edit(v, "Host IP", 300)
+	coop_port = _coop_edit(v, "Port", 120)
+	var cfg := ConfigFile.new()
+	cfg.load(COOP_CFG)
+	coop_name.text = str(cfg.get_value("coop", "name", "Wanderer"))
+	coop_ip.text = str(cfg.get_value("coop", "ip", "127.0.0.1"))
+	coop_port.text = str(cfg.get_value("coop", "port", NetSession.DEFAULT_PORT))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.add_child(_button("Join", func(): _coop_go("join"), 160))
+	h.add_child(_button("Host my saved game", func(): _coop_go("host_load"), 200))
+	h.add_child(_button("Host a new world", func(): _coop_go("host_new"), 180))
+	v.add_child(h)
+	coop_status = _label("", 16, "body", Color(1, 0.75, 0.6))
+	coop_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	coop_status.custom_minimum_size = Vector2(560, 0)
+	v.add_child(coop_status)
+	v.add_child(_button("Back", func(): coop_root.visible = false))
+
+func _open_coop(msg := "") -> void:
+	coop_status.text = msg
+	coop_root.visible = true
+	coop_root.move_to_front()
+
+func _coop_go(what: String) -> void:
+	var nm := coop_name.text.strip_edges()
+	if nm == "":
+		nm = "Wanderer"
+	var port := int(coop_port.text) if coop_port.text.strip_edges().is_valid_int() else NetSession.DEFAULT_PORT
+	var ip := coop_ip.text.strip_edges()
+	if ip == "":
+		ip = "127.0.0.1"
+	var cfg := ConfigFile.new()
+	cfg.set_value("coop", "name", nm)
+	cfg.set_value("coop", "ip", ip)
+	cfg.set_value("coop", "port", port)
+	cfg.save(COOP_CFG)
+	NetSession.inst.my_name = nm
+	coop_root.visible = false
+	match what:
+		"join":
+			title_action.emit("join:%s:%d" % [ip, port])
+		"host_load":
+			title_action.emit("host:%d:load" % port)
+		_:
+			title_action.emit("host:%d:new" % port)
+
+var chat_edit: LineEdit
+func _build_chat() -> void:
+	chat_edit = LineEdit.new()
+	chat_edit.placeholder_text = "Say something to your party (Enter to send, Esc to cancel)"
+	chat_edit.custom_minimum_size = Vector2(560, 38)
+	chat_edit.position = Vector2(20, 690)
+	chat_edit.size = Vector2(560, 38)
+	chat_edit.add_theme_font_size_override("font_size", 18)
+	chat_edit.visible = false
+	root.add_child(chat_edit)
+	chat_edit.text_submitted.connect(func(t: String):
+		NetSession.inst.send_chat(t)
+		chat_edit.text = ""
+		chat_edit.release_focus()
+		chat_edit.visible = false)
+	chat_edit.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventKey and ev.pressed and (ev as InputEventKey).keycode == KEY_ESCAPE:
+			chat_edit.text = ""
+			chat_edit.release_focus()
+			chat_edit.visible = false
+			chat_edit.accept_event())
+
+func open_chat() -> void:
+	if not NetSession.active():
+		return
+	chat_edit.visible = true
+	chat_edit.move_to_front()
+	chat_edit.grab_focus()
 
 var newgame_root: Control
 var seed_edit: LineEdit
@@ -2295,6 +2407,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if pause_root.visible or death_root.visible or world == null:
+		return
+	if (e as InputEventKey).keycode in [KEY_ENTER, KEY_KP_ENTER] and NetSession.active() and not dialog_panel.visible:
+		open_chat()
+		get_viewport().set_input_as_handled()
 		return
 	if e.is_action("inventory"):
 		toggle_window("inventory")

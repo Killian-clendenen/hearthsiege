@@ -25,6 +25,8 @@ var _rt := 5.0
 var _raid_delay := -1.0
 
 func _process(delta: float) -> void:
+	if NetSession.is_client():
+		return   # v0.11: raids and ambushes happen on the host
 	if world == null or world.player == null or world.player.dead:
 		return
 	_tick_encounters(delta)

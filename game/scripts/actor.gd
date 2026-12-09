@@ -140,6 +140,13 @@ var footstep_t := 0.0
 var surface := "grass"
 var shadow_blob: MeshInstance3D
 var cur_anim := ""
+## v0.11 co-op: net_id is the host's id for this actor; a net_mirror is a client-side copy driven
+## by the host; net_peer != 0 marks the stand-in for another player's hero.
+var net_id := -1
+var net_mirror := false
+var net_peer := 0
+var last_logical := "idle"
+var anim_seq := 0
 
 # ------------------------------------------------------------------ setup
 func setup_model(path: String, scale_: float, hide_meshes: Array = []) -> void:
@@ -239,6 +246,9 @@ func _resolve_anims() -> void:
 			anim.get_animation(n).loop_mode = Animation.LOOP_NONE
 
 func play(logical: String, blend: float = 0.15, speed: float = 1.0, restart: bool = false) -> float:
+	if logical != last_logical or restart:
+		anim_seq += 1
+	last_logical = logical
 	if flex != null:
 		return _flex_play(logical, speed)
 	if anim == null:
@@ -529,6 +539,8 @@ func stop() -> void:
 func _physics_process(delta: float) -> void:
 	if flex != null:
 		_flex_tick(delta)
+	if net_mirror or net_peer != 0:
+		return   # moved and animated by NetSession
 	if dead:
 		return
 	attack_cd = max(attack_cd - delta, 0.0)
@@ -878,6 +890,29 @@ func on_dealt_damage(_amount: float, _kind: String, _victim: Actor) -> void:
 func take_damage(amount: float, src: Actor, dkind: String = "melee") -> void:
 	if dead:
 		return
+	if net_peer != 0:
+		# another player's hero: their own game applies the damage
+		if NetSession.is_host() and not (src != null and is_instance_valid(src) and src.team == Team.PARTY):
+			NetSession.inst.forward_damage(net_peer, amount, dkind)
+		return
+	if net_mirror:
+		# a creature the host runs: show the blow here, let the host apply it
+		if src != null and is_instance_valid(src) and src.team == team:
+			return
+		var red := maxf(1.0, round(amount * (1.0 - float(armor) / (float(armor) + 45.0))))
+		if src != null and is_instance_valid(src):
+			src.on_dealt_damage(minf(red, maxf(hp, 0.0)), dkind, self)
+		Fx.number(center() + Vector3.UP * 0.6, str(int(red)), Color(1, 0.95, 0.8), red > max_hp * 0.25)
+		if flash_mat:
+			flash_mat.albedo_color = Color(1, 1, 1, 0.55)
+			var twm := create_tween()
+			twm.tween_property(flash_mat, "albedo_color:a", 0.0, 0.18)
+		_hit_feel(red, src, dkind)
+		Fx.hit(center(), true)
+		Audio.play_at("hit_flesh", global_position, -6.0)
+		hp = maxf(hp - red, 1.0)
+		NetSession.inst.send_hit(net_id, amount, dkind)
+		return
 	if team == Team.PARTY and Game.world and Game.world.god_mode:
 		amount = 0.0
 	if dkind == "fire":
@@ -986,7 +1021,7 @@ func die(killer: Actor) -> void:
 	if anim and length > 0.0 and anim.has_animation(cur_anim):
 		anim.get_animation(cur_anim).loop_mode = Animation.LOOP_NONE
 	died.emit(self)
-	if world():
+	if world() and not net_mirror:
 		world().on_actor_died(self, killer)
 	if kind == "enemy" or kind == "animal":
 		var tw := create_tween()

@@ -96,12 +96,18 @@ func _process(delta: float) -> void:
 	tick()
 
 func tick() -> void:
+	if NetSession.is_client():
+		return   # v0.11: in co-op the host runs every creature
 	var pp := world.player.global_position
 	var night := world.is_night()
 	var flip := night != _night
 	_night = night
+	# v0.11 co-op: the host keeps creatures alive around every player
+	var others: Array = NetSession.remote_positions()
 	for s in list:
 		var d := Vector2(pp.x - s["center"].x, pp.z - s["center"].z).length()
+		for op in others:
+			d = minf(d, Vector2((op as Vector3).x - s["center"].x, (op as Vector3).z - s["center"].z).length())
 		_prune(s)
 		# v0.10: the Drowned Ones only walk the shore at night and slip back into the surf at dawn
 		if s["night_only"] and not night:

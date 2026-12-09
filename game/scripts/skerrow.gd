@@ -245,6 +245,9 @@ func can_sail() -> bool:
 ## Marrow's passage: the party boards the Gull out at sea and she sails to the isle. On the first
 ## crossing the squid rises halfway and the voyage waits until it is dead.
 func start_voyage() -> void:
+	if NetSession.is_client():
+		Game.notify.emit("In co-op only the host can charter the Gull for now.", Color(1, 0.7, 0.5))
+		return
 	if not can_sail():
 		return
 	_boarding = true

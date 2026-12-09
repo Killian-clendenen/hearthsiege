@@ -9,6 +9,9 @@ var beam: MeshInstance3D
 var bob := 0.0
 var visual: Node3D
 var age := 0.0
+## v0.11 co-op: the host's id for this drop (a client's copy asks the host before taking it)
+var net_id := -1
+var net_pending := false
 
 func setup(it: Dictionary, g: int) -> void:
 	item = it
@@ -103,12 +106,19 @@ func _process(delta: float) -> void:
 	# gold is picked up automatically when the hero walks over it
 	if gold > 0 and Game.world and Game.world.player and age > 0.6:
 		var p: Actor = Game.world.player
-		if not p.dead and p.flat_dist(global_position) < 1.4:
+		if not p.dead and not net_pending and p.flat_dist(global_position) < 1.4:
 			interact(p)
 
 var hovered := false
 
 func interact(_by: Actor) -> void:
+	if net_id >= 0 and NetSession.is_client():
+		if not net_pending:
+			net_pending = true
+			visible = false
+			collision_layer = 0
+			NetSession.inst.request_pickup(net_id)
+		return
 	if gold > 0:
 		Game.add_gold(gold)
 		Audio.play_at("coins", global_position, -3.0)

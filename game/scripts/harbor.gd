@@ -576,6 +576,9 @@ func _talk_marrow(npc: Actor) -> void:
 		msg += " Fair warning: ships go missing out there. Something big lives under the Grey Sea."
 	ui.open_dialog(npc.display_name, msg, [["Sail to Skerrow Isle (%d gold)" % PASSAGE, func():
 		ui.close_dialog()
+		if NetSession.is_client():
+			skerrow.start_voyage()   # explains that only the host can sail
+			return
 		if Game.gold < PASSAGE:
 			Game.notify.emit("Not enough gold for the passage.", Color(1, 0.6, 0.5))
 			return

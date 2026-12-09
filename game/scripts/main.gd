@@ -10,6 +10,7 @@ var loading: Control
 var mode := "title"
 var autosave_t := 180.0
 var args := {}
+var net: NetSession
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
@@ -17,6 +18,10 @@ func _ready() -> void:
 		if a.begins_with("--"):
 			var kv := a.substr(2).split("=", true, 1)
 			args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	net = NetSession.new()
+	net.name = "Net"
+	net.main = self
+	add_child(net)
 	ui = GameUI.new()
 	add_child(ui)
 	ui.title_action.connect(_on_title_action)
@@ -85,6 +90,8 @@ func wait_nav_idle() -> void:
 			t += 1
 
 func safe_quit(code: int = 0) -> void:
+	if net:
+		net.leave()   # a client's hero is saved on the way out
 	await wait_nav_idle()
 	get_tree().quit(code)
 
@@ -159,6 +166,8 @@ func show_title() -> void:
 
 ## Starts a new game on world `seed_` (-1 = keep the seed of the world shown on the title screen).
 func start_new(seed_: int = -1, story := false) -> void:
+	if net and NetSession.is_client():
+		net.leave()
 	mode = "play"
 	ui.hide_title()
 	var reuse := world != null and world.time_frozen and (seed_ < 0 or seed_ == Game.world_seed)
@@ -267,6 +276,8 @@ func _enter_play() -> void:
 	autosave_t = 180.0
 
 func load_game() -> bool:
+	if net and NetSession.is_client():
+		net.leave()
 	var d := Game.read_save()
 	if d.is_empty():
 		ui.notify("No saved game found.", Color(1, 0.5, 0.4))
@@ -281,6 +292,14 @@ func load_game() -> bool:
 	return true
 
 func _on_title_action(what: String) -> void:
+	if what.begins_with("host:"):
+		var hp := what.split(":")
+		await host_game(int(hp[1]), hp.size() > 2 and hp[2] == "load")
+		return
+	if what.begins_with("join:"):
+		var jp := what.split(":")
+		join_game(jp[1], int(jp[2]))
+		return
 	if what.begins_with("new:"):
 		var parts := what.split(":")
 		await start_new(int(parts[1]), parts.size() > 2 and parts[2] == "story")
@@ -298,8 +317,81 @@ func _on_title_action(what: String) -> void:
 func _process(delta: float) -> void:
 	if mode != "play" or world == null or Game.test_mode or Game.shot_mode:
 		return
+	if NetSession.is_client():
+		return   # the client's hero is saved by NetSession; the world belongs to the host
 	autosave_t -= delta
 	if autosave_t <= 0.0 and not world.in_combat and not world.player.dead:
 		autosave_t = 180.0
 		if Game.save_game():
 			ui.notify("Autosaved.", Color(0.6, 0.8, 0.6))
+
+# ================================================================== v0.11 co-op
+## Hosts the saved game (or a new world when there is none / `use_save` is false) for 1-3 friends.
+func host_game(port: int, use_save: bool) -> bool:
+	if use_save and Game.has_save():
+		if not await load_game():
+			return false
+	else:
+		await start_new()
+	var err := net.host(port)
+	if err != OK:
+		ui.notify("Could not host on port %d (error %d). Is another game using it?" % [port, err], Color(1, 0.5, 0.4))
+		return false
+	ui.notify("Hosting co-op on port %d. Friends choose Co-op > Join and type your IP (your Tailscale IP works from anywhere)." % port, Color(0.75, 0.9, 1.0))
+	for ip in IP.get_local_addresses():
+		if ip.count(".") == 3 and not ip.begins_with("127.") and not ip.begins_with("169.254"):
+			ui.notify("Your address: %s" % ip, Color(0.75, 0.9, 1.0))
+	return true
+
+func join_game(ip: String, port: int) -> void:
+	ui.hide_title()
+	loading.visible = true
+	loading.move_to_front()
+	var err := net.join(ip, port)
+	if err != OK:
+		on_net_dropped("Could not start the connection (error %d)." % err)
+
+## Called by NetSession once the host has said hello: build the host's world around our own hero.
+func client_enter(seed_: int, tod: float, day_: int, house: Dictionary, at: Vector3) -> void:
+	mode = "play"
+	Game.reset_run()
+	net.load_character()
+	Game.world_seed = seed_
+	await build_world()
+	Game.time_of_day = tod
+	Game.day = day_
+	# the host runs the creatures; this side keeps only what the host sends
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not (e as Actor).net_mirror:
+			e.queue_free()
+	for e in get_tree().get_nodes_in_group("wild"):
+		if not (e as Actor).net_mirror:
+			e.queue_free()
+	for c in world.companions:
+		(c as Actor).queue_free()
+	world.companions.clear()
+	for i in range(1, ui.party_frames.size()):
+		ui.party_frames[i]["actor"] = null
+		ui.party_frames[i]["panel"].visible = false
+	world.party_changed.emit()
+	if not house.is_empty():
+		var lo: Array = house.get("lot_origin", [world.build.player_lot.origin.x, world.build.player_lot.origin.y, world.build.player_lot.origin.z])
+		world.build.deserialize(house.get("house", []), world.build.player_lot.origin - Vector3(float(lo[0]), float(lo[1]), float(lo[2])))
+		var hp_arr: Array = house.get("homesite_pieces", [])
+		for i in mini(hp_arr.size(), world.build.homesite_lots.size()):
+			world.build.deserialize(hp_arr[i], Vector3.ZERO, world.build.homesite_lots[i])
+	world.player.refresh_stats(true)
+	world.player.global_position = world.ground_point(at) + Vector3.UP * 0.1
+	Game.respawn_point = world.ground_point(at)
+	world.navs.update(world.player.global_position)
+	world.veg.reset_stream()
+	world.veg.stream(world.player.global_position, 999, true)
+	world.time_frozen = false
+	_enter_play()
+
+func on_net_dropped(why: String) -> void:
+	loading.visible = false
+	if mode == "play" and world:
+		await show_title()
+	ui._open_coop(why)
+	ui.notify(why, Color(1, 0.6, 0.5))
