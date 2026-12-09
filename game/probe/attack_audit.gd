@@ -5,7 +5,7 @@ extends Node
 const TYPES := ["wolf", "goblin", "goblin_scout", "goblin_guard", "chieftain", "bear", "troll", "werewolf",
 	"skeleton", "skeleton_warrior", "skeleton_archer", "skeleton_mage", "boss", "orc_raider",
 	"lizardman", "lizard_shaman", "bandit", "bandit_archer", "bandit_lord", "cultist", "cult_leader",
-	"ogre", "giant", "dragon"]
+	"ogre", "giant", "dragon", "dark_elf", "dark_elf_mage", "dark_elf_archmage", "giant_spider", "broodmother"]
 
 var w: World
 
