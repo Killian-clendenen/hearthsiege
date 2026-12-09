@@ -120,6 +120,7 @@ var flex_amp := 0.08
 var flex_speed := 1.4
 var flex_phase := 0.0
 var flex_moving := false
+var flex_move_t := 0.0
 var flex_hover := 0.0          # how high the model lifts off while moving (the dragon flies)
 var flex_lunge_tw: Tween
 var flex_lunge_v := Vector3.ZERO
@@ -306,11 +307,15 @@ func play(logical: String, blend: float = 0.15, speed: float = 1.0, restart: boo
 func _flex_play(logical: String, speed: float) -> float:
 	match logical:
 		"idle", "combat_idle", "talk", "dormant":
-			flex_moving = false
-			flex_amp = 0.07; flex_speed = 1.3
+			# idle is asked for every frame the creature stands still, so a brief stop mid-flight
+			# keeps it airborne; it settles once it has been still for a moment
+			if flex_move_t <= 0.0:
+				flex_moving = false
+				flex_amp = 0.07; flex_speed = 1.3
 			return 0.0
 		"walk", "run", "fly", "jump":
 			flex_moving = true
+			flex_move_t = 0.6
 			flex_amp = 0.42 if logical != "walk" else 0.34
 			flex_speed = 6.0 if logical != "walk" else 4.4
 			return 0.8 / max(speed, 0.01)
@@ -319,6 +324,7 @@ func _flex_play(logical: String, speed: float) -> float:
 			return 0.35
 		"death", "death2":
 			flex_moving = false
+			flex_move_t = 0.0
 			flex_amp = 0.0
 			var tw := create_tween()
 			tw.tween_method(func(v: float): flex.set_shader_parameter("fold", v), 0.0, 0.85, 1.0)
@@ -350,6 +356,7 @@ func _set_flex_lunge(v: Vector3) -> void:
 		flex.set_shader_parameter("lunge", v)
 
 func _flex_tick(delta: float) -> void:
+	flex_move_t -= delta
 	flex_cur_amp = move_toward(flex_cur_amp, flex_amp, delta * 0.6)
 	flex.set_shader_parameter("flap_amp", flex_cur_amp)
 	flex_phase = fmod(flex_phase + delta * flex_speed, TAU * 100.0)

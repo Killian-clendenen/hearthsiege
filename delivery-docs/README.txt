@@ -1,9 +1,18 @@
-HEARTHSIEGE 0.8.1  -  a Dungeon Siege-style action RPG with home building
+HEARTHSIEGE 0.9.0  -  a Dungeon Siege-style action RPG with home building
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (it's a single
 file with the game data embedded). Needs a Vulkan-capable GPU (any gaming PC
 from the last ~8 years). If it runs slowly, open Settings and pick Low.
 Saves and settings go to %APPDATA%\Godot\app_userdata\Hearthsiege\
+
+NEW IN 0.9.0 (monster visuals)
+- Goblins, trolls, werewolves and skeletons (and the Bone Warden) are now
+  detailed models that walk, swing, flinch and fall with full animations and
+  carry their weapons and shields.
+- Wolves are realistic wolves that trot, gallop and bite.
+- Emberwing the dragon is a detailed red dragon that beats its wings, rears
+  back to strike and flies while it moves.
+- Spiders wear bristly chitin with glowing markings.
 
 NEW IN 0.8.1 (hidden depths)
 - Return Hessa's locket, then go back to Greyholm Catacombs: the stairway in

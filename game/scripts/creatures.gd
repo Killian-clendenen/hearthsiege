@@ -449,6 +449,7 @@ static func _flex_setup(a: Actor, params: Dictionary) -> void:
 		m.set_shader_parameter(k, params[k])
 	m.set_shader_parameter("t_offset", randf() * 10.0)
 	a.flex = m
+	a._resolve_anims()
 
 ## Multiplies every surface colour of the actor's model (used for trolls and werewolves).
 static func _tint(a: Actor, mul: Color) -> void:

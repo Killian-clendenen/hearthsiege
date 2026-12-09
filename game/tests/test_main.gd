@@ -1319,6 +1319,42 @@ func run(m) -> void:
 		ok(e6.anim != null and String(e6.anims.get("walk", "")) != "" and String(e6.anims.get("death", "")) != "", "%s walks and dies with animations" % t6)
 		e6.queue_free()
 	ok(seen6["orc_raider"] != seen6["ogre"] and seen6["ogre"] != seen6["giant"] and seen6["lizardman"] != seen6["goblin"], "orcs, ogres, giants and lizardmen no longer share one model (%s)" % str(seen6))
+	# ---- v0.9: detailed monster models
+	print("[v0.9 monster visuals]")
+	var bad9 := []
+	for t9 in ["goblin", "goblin_guard", "troll", "werewolf", "skeleton", "skeleton_warrior", "skeleton_archer", "skeleton_mage", "boss"]:
+		var e9 := world.make_enemy(t9, hp6.global_position + Vector3(30, 0, 30), "test", false)
+		var ok9: bool = String(e9.model_path).begins_with("ual:") and e9.skel != null and e9.skel.find_bone("hand_r") != -1
+		for k9 in ["walk", "run", "attack1", "hit", "death"]:
+			ok9 = ok9 and String(e9.anims.get(k9, "")) != ""
+		for mi9 in e9.model.find_children("*", "MeshInstance3D", true, false):
+			var m9 = (mi9 as MeshInstance3D).get_active_material(0)
+			if m9 is StandardMaterial3D and (m9 as StandardMaterial3D).metallic > 0.5:
+				ok9 = false
+		if not ok9:
+			bad9.append(t9)
+		e9.queue_free()
+	ok(bad9.is_empty(), "goblins, trolls, werewolves and skeletons are detailed UAL-rigged models with matte skin and full animations (bad: %s)" % str(bad9))
+	var w9 := world.make_enemy("wolf", hp6.global_position + Vector3(30, 0, 34), "test", false)
+	ok(String(w9.model_path).contains("monsters/wolf") and String(w9.anims.get("run", "")) != "" and String(w9.anims.get("attack1", "")) != "", "wolves are the detailed wolf model with run and bite clips")
+	w9.queue_free()
+	var d9 := world.make_enemy("dragon", hp6.global_position + Vector3(36, 0, 30), "test", false)
+	ok(d9.flex != null and String(d9.model_path).contains("monsters/dragon"), "the dragon is the detailed model, animated by the flex shader")
+	d9.play("run", 0.1)
+	for i9 in 40:
+		d9.flex_moving = true
+		await get_tree().physics_frame
+	ok(d9.model.position.y > 0.5, "the dragon takes to the air when it moves (%.2f m)" % d9.model.position.y)
+	var dl9: float = d9.play("attack1", 0.05, 1.0, true)
+	ok(dl9 > 0.5, "the dragon has a strike (%.2f s)" % dl9)
+	d9.queue_free()
+	var s9 := world.make_enemy("giant_spider", hp6.global_position + Vector3(30, 0, 38), "test", false)
+	var sm9 = null
+	for mi9 in s9.model.find_children("*", "MeshInstance3D", true, false):
+		sm9 = (mi9 as MeshInstance3D).get_surface_override_material(0)
+	ok(sm9 is StandardMaterial3D and (sm9 as StandardMaterial3D).normal_enabled and (sm9 as StandardMaterial3D).albedo_texture != null, "giant spiders wear textured, bumpy chitin instead of flat grey")
+	s9.queue_free()
+	await get_tree().physics_frame
 	# ---- v0.7: every hostile creature detects, chases and hurts the hero; wildlife flees
 	print("[v0.7 creature audit]")
 	await _creature_audit()

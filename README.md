@@ -2,10 +2,20 @@
 
 *Defend the vale. Build a home.*
 
-**Version 0.8.1**
+**Version 0.9.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.9.0 (monster visuals)
+
+- **Detailed monsters:** the blocky low-poly monsters are gone.
+  - Goblins, hill trolls, werewolves and every skeleton (including the Bone Warden) are detailed, textured models. They share the humans' animation set, so they walk, swing, flinch and fall like people do, and they hold their weapons and shields.
+  - Grey wolves are a realistic wolf that trots, gallops and bites.
+  - **Emberwing the Drake** is a detailed red dragon. It beats its wings, rears back and strikes, and it takes to the air while it moves.
+  - Giant spiders and the Broodmother keep their model but wear bristly, mottled chitin with glowing markings instead of flat grey.
+- **Matte skin:** monster skin no longer reflects the sky like metal.
+- **Credits:** the new models are Grab3D CC0 models, credited in CREDITS.txt.
 
 ## What's new in 0.8.1 (hidden depths)
 
