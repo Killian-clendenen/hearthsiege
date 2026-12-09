@@ -1,9 +1,26 @@
-HEARTHSIEGE 0.11.0 -  a Dungeon Siege-style action RPG with home building
+HEARTHSIEGE 0.12.0 -  a Dungeon Siege-style action RPG with home building
 ==========================================================================
-Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (it's a single
-file with the game data embedded). Needs a Vulkan-capable GPU (any gaming PC
+Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (the game
+data is in Hearthsiege.pck next to it). Needs a Vulkan-capable GPU (any gaming PC
 from the last ~8 years). If it runs slowly, open Settings and pick Low.
 Saves and settings go to %APPDATA%\Godot\app_userdata\Hearthsiege\
+
+UNZIP ONCE, THEN THE GAME UPDATES ITSELF
+- Unzip this into ONE folder you keep (for example Documents\Games\Hearthsiege)
+  and run Hearthsiege.exe. Keep Hearthsiege.exe and Hearthsiege.pck together.
+- When a new version is out, the main menu shows "Update to vX.Y.Z". Click it,
+  read what's new and press Update now: the game downloads it, closes, swaps
+  its files and starts again. No new folders needed.
+- The version it replaced is kept in old_versions\vX.Y.Z inside the game
+  folder (the newest 5); run the Hearthsiege.exe in there to go back.
+- Your saves live in %APPDATA%\Godot\app_userdata\Hearthsiege (paste that into
+  the Explorer address bar), NOT in the game folder, so updates never touch
+  them. They are also backed up to its "backups" folder before every update,
+  on the first start of a new version and before a restore (newest 10 kept).
+  Main menu > Backups lists them and can restore one.
+
+NEW IN 0.12.0
+- The self-updater, save backups and the Backups screen described above.
 
 NEW IN 0.11.0 (co-op, 2-4 players)
 - Main menu > Co-op (Host / Join). Type your name, then:

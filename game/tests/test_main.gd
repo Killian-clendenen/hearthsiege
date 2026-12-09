@@ -1454,6 +1454,8 @@ func run(m) -> void:
 	Game.stats_changed.emit()
 	await get_tree().physics_frame
 	# ---- v0.7: every hostile creature detects, chases and hurts the hero; wildlife flees
+	print("[v0.12 updater + backups]")
+	await _updater_tests()
 	print("[v0.7 creature audit]")
 	await _creature_audit()
 	# ---- 15. death + respawn
@@ -1480,6 +1482,87 @@ const AUDIT_TYPES := ["wolf", "goblin", "goblin_scout", "goblin_guard", "chiefta
 	"lizardman", "lizard_shaman", "bandit", "bandit_archer", "bandit_lord", "cultist", "cult_leader",
 	"ogre", "giant", "dragon", "dark_elf", "dark_elf_mage", "dark_elf_archmage", "giant_spider", "broodmother",
 	"pirate", "pirate_gunner", "pirate_captain", "drowned", "drowned_brute"]
+
+func _updater_tests() -> void:
+	ok(Updater.compare_versions("0.12.0", "0.11.0") == 1, "0.12.0 is newer than 0.11.0")
+	ok(Updater.compare_versions("v0.10.1", "0.10.1") == 0, "v-prefix ignored")
+	ok(Updater.compare_versions("0.9.9", "0.10.0") == -1, "numeric compare (0.9.9 < 0.10.0)")
+	ok(Updater.compare_versions("1.0", "0.99.9") == 1 and Updater.compare_versions("0.12", "0.12.0") == 0, "short versions")
+	var js := JSON.stringify({"tag_name": "v9.1.2", "name": "Hearthsiege v9.1.2", "body": "## Notes\n- thing", "html_url": "https://example/r",
+		"assets": [{"name": "other.zip", "browser_download_url": "x", "size": 1},
+			{"name": "Hearthsiege-win64.zip", "browser_download_url": "https://example/Hearthsiege-win64.zip", "size": 1234}]})
+	var info := Updater.parse_release(js)
+	ok(info.get("version") == "9.1.2" and info.get("url") == "https://example/Hearthsiege-win64.zip" and info.get("size") == 1234 and str(info.get("notes")).contains("thing"), "release JSON parsed (version, zip asset, size, notes)")
+	ok(Updater.is_newer(info, "0.12.0") and not Updater.is_newer(info, "9.1.2"), "newer check")
+	ok(Updater.parse_release("{\"message\": \"API rate limit exceeded\"}").is_empty() and Updater.parse_release("garbage").is_empty(), "bad API answers ignored")
+	ok(Updater.parse_release(JSON.stringify({"tag_name": "v99.0.0", "prerelease": true})).is_empty(), "prereleases ignored")
+	# backups in a scratch user:// folder
+	var root := "user://test_updater"
+	Updater.remove_tree(root)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(root))
+	ok(Updater.make_backup(root, "0.12.0", "manual") == "", "nothing to back up -> no backup")
+	var put := func(nm: String, txt: String):
+		var f := FileAccess.open(root.path_join(nm), FileAccess.WRITE)
+		f.store_string(txt)
+		f.close()
+	put.call("hearthsiege_save.json", "{\"gold\": 1}")
+	put.call("character.json", "{\"name\": \"Dad\"}")
+	put.call("settings.cfg", "[s]")
+	var b1 := Updater.make_backup(root, "0.11.0", "before-update")
+	ok(b1.begins_with("v0.11.0_") and b1.ends_with("_before-update"), "backup named v<version>_<time>_<reason> (%s)" % b1)
+	var files := Array(DirAccess.get_files_at(root.path_join("backups").path_join(b1)))
+	ok(files.has("hearthsiege_save.json") and files.has("character.json") and files.has("settings.cfg"), "backup holds the save, character and settings")
+	var lst := Updater.list_backups(root)
+	ok(lst.size() == 1 and lst[0]["version"] == "0.11.0" and lst[0]["reason"] == "before-update", "backup listed with version and reason")
+	ok(GameUI.backup_label(lst[0]).contains("before an update"), "backup label readable: " + GameUI.backup_label(lst[0]))
+	put.call("hearthsiege_save.json", "{\"gold\": 999}")
+	ok(Updater.restore_backup(b1, root) == "", "restore runs")
+	ok(FileAccess.get_file_as_string(root.path_join("hearthsiege_save.json")).contains("\"gold\": 1}"), "restore put the old save back")
+	ok(Updater.list_backups(root).any(func(b): return b["reason"] == "before-restore"), "the save being replaced was backed up first")
+	for i in 14:
+		Updater.make_backup(root, "0.12.0", "manual")
+	ok(Updater.list_backups(root).size() == Updater.KEEP_BACKUPS, "only the newest %d backups kept" % Updater.KEEP_BACKUPS)
+	# first launch of a new version
+	Updater.remove_tree(root.path_join("backups"))
+	put.call("last_version.txt", "0.11.0")
+	var fl := Updater.first_launch_backup(root)
+	ok(fl.begins_with("v0.11.0_") and fl.contains("first-launch-v" + Game.VERSION), "first start of a new version backs up the old saves (%s)" % fl)
+	ok(Updater.first_launch_backup(root) == "", "only on the first start")
+	# staging: unpack a release zip
+	var zp := root.path_join("rel.zip")
+	var zw := ZIPPacker.new()
+	zw.open(ProjectSettings.globalize_path(zp))
+	for nm in ["Hearthsiege.exe", "Hearthsiege.pck", "README.txt", "CREDITS.txt"]:
+		zw.start_file(nm)
+		zw.write_file(("contents of " + nm).to_utf8_buffer())
+		zw.close_file()
+	zw.close()
+	ok(Updater.extract_zip(zp, root.path_join("staging")) == "", "release zip unpacked to staging")
+	ok(FileAccess.get_file_as_string(root.path_join("staging/Hearthsiege.pck")) == "contents of Hearthsiege.pck", "staged files intact")
+	var bad := ZIPPacker.new()
+	bad.open(ProjectSettings.globalize_path(root.path_join("bad.zip")))
+	bad.start_file("../evil.exe")
+	bad.write_file("x".to_utf8_buffer())
+	bad.close_file()
+	bad.close()
+	ok(Updater.extract_zip(root.path_join("bad.zip"), root.path_join("staging2")).contains("unsafe"), "zip with ../ paths refused")
+	ok(Updater.extract_zip(root.path_join("missing.zip"), root.path_join("staging3")) != "", "missing zip reported")
+	var bat := Updater.bat_text("C:/Users/Dad/AppData/Roaming/Godot/app_userdata/Hearthsiege/updates/staging", "C:/Games/Hearth siege", "0.12.0", 4321)
+	ok(bat.contains("set \"GAME=C:\\Games\\Hearth siege\"") and bat.contains("set \"OLD=C:\\Games\\Hearth siege\\old_versions\\v0.12.0\""), ".bat: game folder and old_versions/v<current> (spaces quoted)")
+	ok(bat.contains("PID eq 4321") and bat.contains("goto wait"), ".bat waits for the game to close")
+	ok(bat.contains("for %%F in (Hearthsiege.exe Hearthsiege.pck README.txt CREDITS.txt) do if exist \"%GAME%\\%%F\" copy /y \"%GAME%\\%%F\" \"%OLD%\\\""), ".bat keeps the current files in old_versions")
+	ok(bat.contains("copy /y \"%STAGE%\\Hearthsiege.exe\" \"%GAME%\\Hearthsiege.exe\"") and bat.contains(":rollback"), ".bat swaps with retries and rolls back on failure")
+	ok(bat.contains("start \"\" \"%GAME%\\Hearthsiege.exe\"") and bat.contains("\r\n"), ".bat relaunches; CRLF line ends")
+	var gd := root.path_join("gamedir")
+	for v in ["0.9.0", "0.10.0", "0.10.1", "0.11.0", "0.12.0", "0.8.1", "0.11.1"]:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(gd.path_join("old_versions").path_join("v" + v)))
+	Updater.prune_old_versions(gd)
+	var left := Array(DirAccess.get_directories_at(gd.path_join("old_versions")))
+	ok(left.size() == Updater.KEEP_OLD_VERSIONS and not left.has("v0.8.1") and left.has("v0.12.0"), "old_versions pruned to the newest %d" % Updater.KEEP_OLD_VERSIONS)
+	ok(Updater.dir_writable(root), "writable-folder check")
+	ok(not Updater.can_self_update(), "self-update off outside the Windows game")
+	Updater.remove_tree(root)
+	await get_tree().process_frame
 
 func _creature_audit() -> void:
 	var p := world.player

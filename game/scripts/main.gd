@@ -11,6 +11,7 @@ var mode := "title"
 var autosave_t := 180.0
 var args := {}
 var net: NetSession
+var updater: Updater
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
@@ -22,8 +23,13 @@ func _ready() -> void:
 	net.name = "Net"
 	net.main = self
 	add_child(net)
+	updater = Updater.new()
+	updater.name = "Updater"
+	add_child(updater)
 	ui = GameUI.new()
+	ui.updater = updater
 	add_child(ui)
+	updater.checked.connect(func(info): ui.show_update(info))
 	ui.title_action.connect(_on_title_action)
 	_make_loading()
 	if args.has("test"):
@@ -54,6 +60,10 @@ func _ready() -> void:
 		add_child(load("res://probe/fps.gd").new())
 	if args.has("gfx"):
 		Game.graphics = int(args["gfx"])
+	# v0.12: back up the saves the first time a new version starts; tidy old versions
+	Updater.first_launch_backup()
+	if Updater.can_self_update():
+		Updater.prune_old_versions()
 	if args.has("quit_after"):
 		get_tree().create_timer(float(args["quit_after"])).timeout.connect(func(): safe_quit())
 	await show_title()
@@ -163,6 +173,8 @@ func show_title() -> void:
 	world.veg.stream(world.player.global_position, 999, true)
 	ui.show_title(Game.has_save())
 	Audio.set_music("title")
+	if not Game.test_mode and not Game.shot_mode and not args.has("no_update_check"):
+		updater.check()   # in the background; the menu shows "Update to vX" if there is one
 
 ## Starts a new game on world `seed_` (-1 = keep the seed of the world shown on the title screen).
 func start_new(seed_: int = -1, story := false) -> void:

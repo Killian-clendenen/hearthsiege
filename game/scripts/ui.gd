@@ -275,7 +275,7 @@ func toggle_window(id: String) -> void:
 
 func is_blocking() -> bool:
 	return (title_root and title_root.visible) or (pause_root and pause_root.visible) or (death_root and death_root.visible) \
-		or (settings_root and settings_root.visible) or (newgame_root and newgame_root.visible) or (coop_root and coop_root.visible) or dialog_panel.visible or (board_panel and board_panel.visible) or (map_root and map_root.visible) or (help_root and help_root.visible)
+		or (settings_root and settings_root.visible) or (newgame_root and newgame_root.visible) or (coop_root and coop_root.visible) or (update_root and update_root.visible) or (backups_root and backups_root.visible) or dialog_panel.visible or (board_panel and board_panel.visible) or (map_root and map_root.visible) or (help_root and help_root.visible)
 
 func mouse_over_ui() -> bool:
 	var c := root.get_viewport().gui_get_hovered_control()
@@ -2062,21 +2062,26 @@ func _build_title() -> void:
 	sub.position = Vector2(118, 290)
 	title_root.add_child(sub)
 	title_buttons = VBoxContainer.new()
-	title_buttons.position = Vector2(118, 400)
+	title_buttons.position = Vector2(118, 360)
 	title_buttons.custom_minimum_size = Vector2(320, 0)
-	title_buttons.add_theme_constant_override("separation", 12)
+	title_buttons.add_theme_constant_override("separation", 8)
 	title_root.add_child(title_buttons)
+	update_btn = _button("Update available", func(): _open_update(), 320)
+	update_btn.visible = false
+	update_btn.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6))
+	title_buttons.add_child(update_btn)
 	continue_btn = _button("Continue", func(): title_action.emit("continue"), 320)
 	title_buttons.add_child(continue_btn)
 	title_buttons.add_child(_button("New Game", func(): _open_new_game(), 320))
 	title_buttons.add_child(_button("Co-op (Host / Join)", func(): _open_coop(), 320))
 	title_buttons.add_child(_button("Settings", func(): open_settings(), 320))
+	title_buttons.add_child(_button("Backups", func(): open_backups(), 320))
 	title_buttons.add_child(_button("Controls", func(): help_root.visible = true, 320))
 	title_buttons.add_child(_button("Quit", func(): title_action.emit("quit"), 320))
 	for b in title_buttons.get_children():
 		(b as Button).add_theme_font_override("font", Game.font("title"))
 		(b as Button).add_theme_font_size_override("font_size", 24)
-		(b as Button).custom_minimum_size = Vector2(320, 54)
+		(b as Button).custom_minimum_size = Vector2(320, 46)
 	var ver := _outlined(_label("v%s · Godot 4 · art by Kay Lousberg, Quaternius, ambientCG, Kenney & Google (see CREDITS)" % Game.VERSION, 15, "body", Color(0.85, 0.8, 0.7)), 4)
 	ver.position = Vector2(118, 860)
 	ver.name = "Version"
@@ -2087,6 +2092,153 @@ func _build_title() -> void:
 	_build_new_game()
 	_build_coop()
 	_build_chat()
+	_build_update()
+	_build_backups()
+
+# ================================================================== v0.12 updates + backups
+var update_btn: Button
+var update_root: Control
+var update_title: Label
+var update_notes: RichTextLabel
+var update_status: Label
+var update_bar: ProgressBar
+var update_go: Button
+var update_info := {}
+var updater: Updater
+var backups_root: Control
+var backups_list: VBoxContainer
+var backups_status: Label
+
+func _build_update() -> void:
+	update_root = _dim_root()
+	var v := _center_box(update_root, 760)
+	update_title = _title("Update", 32)
+	v.add_child(update_title)
+	update_notes = RichTextLabel.new()
+	update_notes.custom_minimum_size = Vector2(700, 380)
+	update_notes.scroll_active = true
+	update_notes.add_theme_font_size_override("normal_font_size", 16)
+	v.add_child(update_notes)
+	var l := _label("Your saves are backed up first and the current version is kept in the game folder's old_versions. The game closes, updates itself and starts again.", 15)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(700, 0)
+	v.add_child(l)
+	update_bar = ProgressBar.new()
+	update_bar.custom_minimum_size = Vector2(700, 22)
+	update_bar.max_value = 1.0
+	update_bar.visible = false
+	v.add_child(update_bar)
+	update_status = _label("", 16, "body", Color(1, 0.8, 0.6))
+	update_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	update_status.custom_minimum_size = Vector2(700, 0)
+	v.add_child(update_status)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	update_go = _button("Update now", func(): _do_update(), 200)
+	h.add_child(update_go)
+	h.add_child(_button("Open the download page", func(): OS.shell_open(str(update_info.get("page", Updater.RELEASES_PAGE))), 260))
+	h.add_child(_button("Later", func(): update_root.visible = false, 140))
+	v.add_child(h)
+
+## Called with the latest release when it is newer than this game ({} hides the button).
+func show_update(info: Dictionary) -> void:
+	update_info = info
+	if update_btn == null:
+		return
+	update_btn.visible = not info.is_empty()
+	if not info.is_empty():
+		update_btn.text = "Update to v%s" % info["version"]
+
+func _open_update() -> void:
+	if update_info.is_empty():
+		return
+	update_title.text = "Update to v%s  (you have v%s)" % [update_info["version"], Game.VERSION]
+	update_notes.text = str(update_info.get("notes", ""))
+	update_status.text = "" if Updater.can_self_update() else "Self-update works in the Windows game; here, use the download page."
+	update_go.disabled = not Updater.can_self_update()
+	update_bar.visible = false
+	update_root.visible = true
+	update_root.move_to_front()
+
+func _do_update() -> void:
+	if updater == null:
+		return
+	update_go.disabled = true
+	update_bar.visible = true
+	if not updater.progress.is_connected(_on_update_progress):
+		updater.progress.connect(_on_update_progress)
+		updater.failed.connect(func(why: String):
+			update_status.text = why
+			update_go.disabled = false
+			update_bar.visible = false)
+	updater.start_update(update_info)
+
+func _on_update_progress(text: String, frac: float) -> void:
+	update_status.text = text
+	update_bar.value = frac
+
+func _build_backups() -> void:
+	backups_root = _dim_root()
+	var v := _center_box(backups_root, 760)
+	v.add_child(_title("Save Backups", 32))
+	var l := _label("A backup is made before every update, on the first start of a new version and before a restore (the newest 10 are kept). Restoring puts that backup's saves back; your current saves are backed up first.", 15)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(700, 0)
+	v.add_child(l)
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(700, 360)
+	v.add_child(sc)
+	backups_list = VBoxContainer.new()
+	backups_list.add_theme_constant_override("separation", 6)
+	backups_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(backups_list)
+	backups_status = _label("", 16, "body", Color(0.8, 1, 0.8))
+	v.add_child(backups_status)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.add_child(_button("Back up now", func():
+		var nm := Updater.make_backup("user://", Game.VERSION, "manual")
+		backups_status.text = ("Backed up: " + nm) if nm != "" else "There are no saves to back up yet."
+		_fill_backups(), 180))
+	h.add_child(_button("Open saves folder", func(): OS.shell_open(ProjectSettings.globalize_path("user://")), 220))
+	h.add_child(_button("Back", func(): backups_root.visible = false, 140))
+	v.add_child(h)
+
+func open_backups() -> void:
+	backups_status.text = ""
+	_fill_backups()
+	backups_root.visible = true
+	backups_root.move_to_front()
+
+static func backup_label(b: Dictionary) -> String:
+	var w: String = b["when"]
+	var when := w
+	if w.length() == 15:
+		when = "%s-%s-%s %s:%s" % [w.substr(0, 4), w.substr(4, 2), w.substr(6, 2), w.substr(9, 2), w.substr(11, 2)]
+	var why: String = b["reason"]
+	why = {"before-update": "before an update", "manual": "made by hand", "before-restore": "before a restore"}.get(why,
+		why.replace("first-launch-v", "first start of v") if why.begins_with("first-launch") else why)
+	return "%s  ·  v%s  ·  %s  ·  %d files" % [when, b["version"], why, (b["files"] as Array).size()]
+
+func _fill_backups() -> void:
+	for c in backups_list.get_children():
+		c.queue_free()
+	var all := Updater.list_backups()
+	if all.is_empty():
+		backups_list.add_child(_label("No backups yet.", 17))
+		return
+	for b in all:
+		var row := HBoxContainer.new()
+		var lb := _label(backup_label(b), 16)
+		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lb)
+		var nm: String = b["name"]
+		row.add_child(_button("Restore", func():
+			var err := Updater.restore_backup(nm)
+			backups_status.text = err if err != "" else "Restored %s. Choose Continue to play it." % nm
+			continue_btn.visible = Game.has_save()
+			_fill_backups(), 120))
+		backups_list.add_child(row)
 
 # ================================================================== v0.11 co-op menu + chat
 var coop_root: Control

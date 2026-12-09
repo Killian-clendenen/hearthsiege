@@ -2,10 +2,25 @@
 
 *Defend the vale. Build a home.*
 
-**Version 0.11.0**
+**Version 0.12.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.12.0 (the game updates itself)
+- **Unzip once, then the game updates itself.** On the main menu Hearthsiege quietly asks GitHub
+  for the newest release. If there is one, an **Update to vX.Y.Z** button appears: it shows the
+  release notes and **Update now** downloads the new version, closes the game, swaps the files and
+  starts the new version. No more folders per version.
+- The game is now `Hearthsiege.exe` plus `Hearthsiege.pck` (keep them together in one folder).
+- The version you replaced stays in the game folder under `old_versions\vX.Y.Z\` (the newest 5) -
+  run the Hearthsiege.exe in there to go back.
+- **Your saves live in `%APPDATA%\Godot\app_userdata\Hearthsiege`**, not in the game folder, so
+  updating never touches them. They are also backed up automatically to `backups\` there before
+  every update, on the first start of a new version and before a restore (newest 10 kept).
+- Main menu > **Backups** lists them; **Restore** puts one back (your current saves are backed up
+  first). **Back up now** and **Open saves folder** are there too.
+- The version shows on the main menu.
 
 ## What's new in 0.11.0 (co-op)
 - **Play together, 2-4 players.** Main menu > **Co-op (Host / Join)**. Type your name, then:
