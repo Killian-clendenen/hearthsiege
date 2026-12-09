@@ -407,7 +407,7 @@ class MapView extends Control:
 			var lbls := [["Your Plot", Layout.PLOT_CENTER + Vector3(14, 0, -16), 15]]
 			for q in Layout.pois:
 				if q["name"] != "" and q["kind"] != "plot":
-					var big: bool = q["kind"] in ["village", "goblins", "crypt", "lake", "bearcave", "trolls", "werewolves"]
+					var big: bool = q["kind"] in ["port", "village", "goblins", "crypt", "lake", "bearcave", "trolls", "werewolves"]
 					lbls.append([q["name"], q["pos"] + Vector3(0, 0, maxf(float(q["r"]) * 0.6, 14.0 / scale_px + 4.0)), 20 if big else 15])
 					if not UIW.MARK_STYLE.has(q["kind"]):
 						draw_circle(w2m(q["pos"]), 4.0, Color(1, 0.85, 0.4) if big else Color(0.95, 0.45, 0.3))

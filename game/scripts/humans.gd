@@ -35,6 +35,12 @@ const PRESETS := {
 	"bandit_lord": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Long", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tint": Color(0.45, 0.3, 0.3), "scale": 1.12, "hair_tint": Color(0.1, 0.08, 0.07)},
 	"cultist": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Buzzed", "brows": "Eyebrows_Regular", "hood": true, "tint": Color(0.36, 0.26, 0.34), "skin": Color(0.85, 0.82, 0.85)},
 	"cult_leader": {"body": "Female_Ranger", "head": "Female", "hair": "Hair_Long", "brows": "Eyebrows_Female", "hood": true, "tint": Color(0.3, 0.16, 0.2), "skin": Color(0.9, 0.85, 0.88), "hair_tint": Color(0.08, 0.06, 0.06)},
+	# ---- v0.10: Saltmere folk
+	"harbormaster": {"body": "Female_Ranger", "head": "Female", "hair": "Hair_Buns", "brows": "Eyebrows_Female", "tint": Color(0.45, 0.55, 0.72), "hair_tint": Color(0.2, 0.14, 0.1)},
+	"ferryman": {"body": "Male_Peasant", "head": "Male", "hair": "Hair_Long", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tint": Color(0.6, 0.66, 0.74), "hair_tint": Color(0.82, 0.82, 0.8)},
+	"fishwife": {"body": "Female_Peasant", "head": "Female", "hair": "Hair_Long", "brows": "Eyebrows_Female", "tex": "T_Peasant_2_BaseColor", "tint": Color(0.75, 0.82, 0.86), "hair_tint": Color(0.55, 0.3, 0.15)},
+	"sea_captain": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_SimpleParted", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tint": Color(0.32, 0.36, 0.5), "hair_tint": Color(0.3, 0.3, 0.32), "scale": 1.05},
+	"sailor": {"body": "Male_Peasant", "head": "Male", "hair": "Hair_Buzzed", "brows": "Eyebrows_Regular", "tint": Color(0.7, 0.75, 0.85), "hair_tint": Color(0.35, 0.22, 0.12)},
 	# ---- v0.8.1: dark elves (ash-violet skin, white hair, near-black clothes)
 	"dark_elf": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Long", "brows": "Eyebrows_Regular", "tint": Color(0.26, 0.22, 0.34), "skin": Color(0.46, 0.42, 0.62), "hair_tint": Color(0.95, 0.95, 1.0), "scale": 1.04},
 	"dark_elf_mage": {"body": "Female_Ranger", "head": "Female", "hair": "Hair_Long", "brows": "Eyebrows_Female", "hood": true, "tex": "T_Ranger_3_BaseColor", "tint": Color(0.32, 0.16, 0.42), "skin": Color(0.48, 0.42, 0.66), "hair_tint": Color(0.95, 0.95, 1.0)},

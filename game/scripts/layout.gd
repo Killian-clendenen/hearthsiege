@@ -47,6 +47,13 @@ static var crypt_top := 5.0
 static var crypt_floor := 1.0
 static var crypt_basis := Basis.IDENTITY
 static var DUNGEON_RECTS: Array = []
+# ---- v0.10: the east coast, the port of Saltmere, Wreckers' Cove and the Saltrun river
+const COAST_X := 338.0          # mean x of the shoreline (the sea lies east of it)
+static var PORT := Vector3(300, 0, 0)
+static var COVE := Vector3(310, 0, 160)
+static var RIVER_PTS := PackedVector2Array()   # from the spring (Reedford Landing) to the sea
+static var REEDFORD := Vector3(180, 0, 60)     # upper river landing
+static var _nc: FastNoiseLite
 static var pois: Array = []          # [{id, kind, name, pos, r}]
 static var roads: Array = []         # [{pts: PackedVector2Array, w: float}]
 static var heights := PackedFloat32Array()
@@ -129,7 +136,11 @@ static func biome_at(x: float, z: float) -> int:
 static func biome_name(x: float, z: float) -> String:
 	return BIOME_NAMES[biome_at(x, z)]
 
+const PORT_SAFE_R := 46.0       # v0.10: Saltmere is a safe town too
+
 static func in_safe(p: Vector3, margin: float = 0.0) -> bool:
+	if Vector2(p.x, p.z).distance_to(v2(PORT)) < PORT_SAFE_R + margin:
+		return true
 	return Vector2(p.x, p.z).distance_to(v2(VILLAGE)) < SAFE_R + margin
 
 static func in_dungeon(x: float, z: float, margin: float = 0.0) -> bool:
@@ -137,6 +148,25 @@ static func in_dungeon(x: float, z: float, margin: float = 0.0) -> bool:
 		if x > r[0] - margin and x < r[2] + margin and z > r[1] - margin and z < r[3] + margin:
 			return true
 	return false
+
+## v0.10: x of the shoreline at a given z (the sea is east of it).
+static func coast_x(z: float) -> float:
+	if _nc == null:
+		_nc = _mk_noise(seed_value * 19 + 4, 0.006, 2)
+	return COAST_X + _nc.get_noise_1d(z) * 14.0
+
+## v0.10: metres of water above the ground at (x, z) (negative on dry land).
+static func water_depth(x: float, z: float) -> float:
+	if x < -1000.0:
+		return Sea.island_depth(x, z)
+	if x > 1000.0:
+		return -1.0
+	return WATER_Y - height(x, z)
+
+static func river_dist(x: float, z: float) -> float:
+	if RIVER_PTS.size() < 2:
+		return 1e9
+	return poly_dist(Vector2(x, z), RIVER_PTS)
 
 static func dungeon_dist(x: float, z: float) -> float:
 	var d := 1e9
@@ -191,6 +221,7 @@ static func generate(s: int) -> void:
 	_ne = _mk_noise(s * 7 + 3, 0.0032, 3)
 	_nm = _mk_noise(s * 11 + 5, 0.0036, 2)
 	_nd = _mk_noise(s * 13 + 9, 0.006, 2)
+	_nc = _mk_noise(s * 19 + 4, 0.006, 2)
 	pois.clear()
 	roads.clear()
 	_place_pois(rng)
@@ -274,6 +305,7 @@ static func _place_pois(rng: RandomNumberGenerator) -> void:
 			var b1 := cw(r[2], r[3])
 			DUNGEON_RECTS.append([min(a1.x, b1.x), min(a1.z, b1.z), max(a1.x, b1.x), max(a1.z, b1.z)])
 	_add_poi("crypt", "crypt", "Hollowmere Crypt", CRYPT, 30.0)
+	_place_coast(rng)
 	# --- major danger areas
 	CAMP = _pick(rng, 160, 240, 34, SAFE_R + 80)
 	_add_poi("goblins", "goblins", "Goblin Village", CAMP, 34.0)
@@ -348,6 +380,9 @@ static func _place_pois(rng: RandomNumberGenerator) -> void:
 			_add_poi("birds%d" % i, "birds", "", p, 8.0)
 	PLAYER_START = VILLAGE + Vector3(4, 0, 14)
 	_place_landmarks()
+	var crr := RandomNumberGenerator.new()
+	crr.seed = seed_value * 29 + 1
+	_coast_roads(crr)
 
 ## v0.5 landmarks: a castle, a cemetery over catacombs, a cave, two abandoned houses and a hidden
 ## grove. They use their own random stream so the older places keep their spots.
@@ -359,6 +394,103 @@ const LANDMARKS := [
 	["cottage", "Widow's Cottage", 110.0, 280.0, 12.0, 0.0],
 	["grove", "", 170.0, 320.0, 12.0, 0.0],
 ]
+
+## v0.10: Saltmere on the east coast, Wreckers' Cove further along the shore and the Saltrun, a
+## river that springs at Reedford Landing and runs past Saltmere into the sea.
+static func _place_coast(rng: RandomNumberGenerator) -> void:
+	var cr := RandomNumberGenerator.new()
+	cr.seed = seed_value * 23 + 5
+	PORT = Vector3.INF
+	for i in 200:
+		var z := cr.randf_range(-200.0, 200.0)
+		var p := Vector2(coast_x(z) - 40.0, z)
+		if not DUNGEON_RECTS.is_empty() and dungeon_dist(p.x, p.y) < 90.0:
+			continue
+		PORT = Vector3(p.x, 0, p.y)
+		break
+	if PORT == Vector3.INF:
+		PORT = Vector3(coast_x(0.0) - 40.0, 0, 0.0)
+	_add_poi("port", "port", "Saltmere", PORT, 32.0)
+	# the cove: along the shore, on whichever side has more room
+	var side := -1.0 if PORT.z > 0.0 else 1.0
+	COVE = Vector3.INF
+	for i in 200:
+		var z := PORT.z + side * cr.randf_range(120.0, 190.0)
+		var p := Vector2(coast_x(z) - 24.0, z)
+		if absf(z) > 300.0 or (not DUNGEON_RECTS.is_empty() and dungeon_dist(p.x, p.y) < 60.0):
+			continue
+		COVE = Vector3(p.x, 0, p.y)
+		break
+	if COVE == Vector3.INF:
+		COVE = Vector3(coast_x(PORT.z + side * 150.0) - 24.0, 0, PORT.z + side * 150.0)
+	_add_poi("cove", "cove", "Wreckers' Cove", COVE, 22.0)
+	# the river: mouth on the far side of the port from the cove, spring 130-150 m inland
+	var best := PackedVector2Array()
+	var best_h := 1e9
+	for t in 48:
+		var rs := -side if t < 32 else side
+		var mz := PORT.z + rs * 62.0
+		if absf(mz) > 320.0:
+			continue
+		var mouth := Vector2(coast_x(mz) + 12.0, mz)
+		var src := Vector2(mouth.x - cr.randf_range(125.0, 155.0), clampf(mz + cr.randf_range(-50.0, 50.0), -290.0, 290.0))
+		if absf(src.y - COVE.z) < 40.0 or absf(mz - COVE.z) < 50.0:
+			continue
+		if src.distance_to(v2(VILLAGE)) < SAFE_R + 60.0:
+			continue
+		if not DUNGEON_RECTS.is_empty() and dungeon_dist(src.x, src.y) < 50.0:
+			continue
+		var ph := cr.randf() * TAU
+		var pts := PackedVector2Array()
+		var n := int(src.distance_to(mouth) / 4.0)
+		var perp := (mouth - src).orthogonal().normalized()
+		var ok := true
+		for k in n + 1:
+			var f := float(k) / n
+			var q := src.lerp(mouth, f) + perp * sin(f * PI * 2.4 + ph) * 13.0 * (1.0 - f * 0.6)
+			if not DUNGEON_RECTS.is_empty() and dungeon_dist(q.x, q.y) < 30.0:
+				ok = false
+				break
+			pts.append(q)
+		if not ok:
+			continue
+		# prefer low ground (the base noise only; the grids aren't built yet)
+		var hs := 0.0
+		for q in pts:
+			hs += _ne.get_noise_2d(q.x, q.y) + 0.5 * _n2.get_noise_2d(q.x, q.y)
+		if hs < best_h:
+			best_h = hs
+			best = pts
+	if best.is_empty():
+		var fz := PORT.z - side * 62.0
+		var fm := Vector2(coast_x(fz) + 12.0, fz)
+		for k in 36:
+			best.append(fm - Vector2(140.0 - k * 4.0, 0.0))
+	RIVER_PTS = best
+	REEDFORD = Vector3(best[0].x, 0, best[0].y)
+	for k in range(0, best.size(), 6):
+		_add_poi("river%d" % k, "river", "", Vector3(best[k].x, 0, best[k].y), 12.0)
+	_add_poi("reedford", "reedford", "Reedford Landing", REEDFORD + Vector3((best[0] - best[3]).normalized().x * 10.0, 0, (best[0] - best[3]).normalized().y * 10.0), 12.0)
+
+## v0.10: roads to Saltmere, the cove and Reedford Landing (after every other road, so they branch).
+static func _coast_roads(rng: RandomNumberGenerator) -> void:
+	for id in ["port", "cove", "reedford"]:
+		var target := v2(poi(id)["pos"])
+		var stop := target + Vector2(-1, 0) * (float(poi(id)["r"]) * 0.4)
+		var gate := _gate_for(target)
+		var start: Vector2 = gate[1]
+		var bd := target.distance_to(start) - 30.0
+		var from_road := false
+		for rd in roads:
+			for rq in rd["pts"]:
+				if rq.distance_to(v2(VILLAGE)) > SAFE_R and target.distance_to(rq) < bd and absf(rq.x) < 330.0:
+					bd = target.distance_to(rq)
+					start = rq
+					from_road = true
+		if from_road:
+			_add_road(rng, [start, start], stop, 1.0 if id == "port" else 0.7, false)
+		else:
+			_add_road(rng, gate, stop, 1.0 if id == "port" else 0.7, true)
 
 static func in_interior(p: Vector3) -> bool:
 	return p.x > 1000.0
@@ -533,9 +665,16 @@ static func _build_grids(rng: RandomNumberGenerator) -> void:
 				h = lerpf(h, 0.3 + n1 * 0.4 + pool, marsh_w)
 			elif h < 0.4:
 				h = 0.4 + (h - 0.4) * 0.12
-			var edge: float = min(min(x - X_MIN, X_MAX - x), min(z - Z_MIN, Z_MAX - z))
+			# v0.10: no mountain wall on the east side - the land runs down to the sea there
+			var edge: float = min(x - X_MIN, min(z - Z_MIN, Z_MAX - z))
 			h += smooth(64.0, 0.0, edge) * (30.0 + n1 * 10.0)
 			h = lerpf(h, n1 * 0.25, smooth(64.0, 30.0, dv))
+			var sd := x - coast_x(z)
+			if sd > -40.0:
+				var beach := lerpf(1.1, -1.0, smooth(-30.0, 0.0, sd)) + n1 * 0.2
+				if sd > 0.0:
+					beach = -1.0 - smooth(0.0, 50.0, sd) * 8.0 + n1 * 0.6
+				h = lerpf(h, beach, smooth(-40.0, -16.0, sd))
 			heights[i] = h
 			var b := Biome.FOREST
 			var best := 0.4
@@ -555,12 +694,17 @@ static func _build_grids(rng: RandomNumberGenerator) -> void:
 			var col := c_meadow * meadow_w + c_forest * forest_w + c_deep * deep_w + c_hills * hills_w + c_marsh * marsh_w
 			var ws := meadow_w + forest_w + deep_w + hills_w + marsh_w
 			tint[i] = col / max(ws, 0.01)
+			if x - coast_x(z) > -18.0:
+				tint[i] = tint[i].lerp(Color(1.05, 0.98, 0.78), smooth(-18.0, -8.0, x - coast_x(z)))
 			_dirt[i] = clampf((0.22 + n1 * 0.9) * (forest_w + deep_w * 1.4), 0.0, 0.8) + marsh_w * 0.55 + f_c * 0.5
 			_rock[i] = hills_w * 0.35 + smooth(40.0, 10.0, edge) * 0.6
+			if sd > -20.0:
+				_dirt[i] = max(_dirt[i], smooth(-20.0, -8.0, sd) * 0.7)
+				_rock[i] *= smooth(-6.0, -20.0, sd)
 	# --- POI stamps: flat clearings
 	for p in pois:
 		var k: String = p["kind"]
-		if k in ["village", "lake", "crypt", "plot", "windmill", "birds"]:
+		if k in ["village", "lake", "crypt", "plot", "windmill", "birds", "river", "port", "cove"]:
 			continue
 		var c := v2(p["pos"])
 		var target := clampf(height(c.x, c.y), 0.6, 14.0)
@@ -569,6 +713,13 @@ static func _build_grids(rng: RandomNumberGenerator) -> void:
 			var n := _n1.get_noise_2d(x * 2.0, z * 2.0)
 			heights[i] = lerpf(heights[i], target + n * 0.3, smooth(rad + 14.0, rad * 0.7, d)))
 		p["pos"] = Vector3(c.x, target, c.y)
+	# v0.10: Saltmere sits on a flat terrace above the beach; its quay drops to the water
+	var pc := v2(PORT)
+	_stamp(pc, 56.0, func(i, x, z, d):
+		var sd2: float = x - coast_x(z)
+		var w: float = smooth(56.0, 36.0, d) * smooth(-2.0, -14.0, sd2)
+		heights[i] = lerpf(heights[i], 1.3 + _n1.get_noise_2d(x * 2.0, z * 2.0) * 0.12, w))
+	PORT.y = 1.3
 	# windmill knoll
 	_stamp(v2(WINDMILL), 16.0, func(i, x, z, d): heights[i] += smooth(14.0, 2.0, d) * 2.2)
 	# the plot: perfectly flat square
@@ -637,6 +788,28 @@ static func _build_grids(rng: RandomNumberGenerator) -> void:
 		var dd := road_d[i]
 		if dd < 12.0:
 			heights[i] = lerpf(heights[i], road_h[i], smooth(11.0, 3.5, dd))
+	# --- v0.10: the Saltrun river, cut after the roads (timber bridges carry the roads over it)
+	if RIVER_PTS.size() > 1:
+		var rb := Rect2(RIVER_PTS[0], Vector2.ZERO)
+		for q in RIVER_PTS:
+			rb = rb.expand(q)
+		rb = rb.grow(16.0)
+		var ri0 := clampi(int((rb.position.x - X_MIN) / STEP), 0, N - 1)
+		var ri1 := clampi(int((rb.end.x - X_MIN) / STEP) + 1, 0, N - 1)
+		var rj0 := clampi(int((rb.position.y - Z_MIN) / STEP), 0, N - 1)
+		var rj1 := clampi(int((rb.end.y - Z_MIN) / STEP) + 1, 0, N - 1)
+		for gz in range(rj0, rj1 + 1):
+			for gx in range(ri0, ri1 + 1):
+				var x := X_MIN + gx * STEP
+				var z := Z_MIN + gz * STEP
+				var dd := poly_dist(Vector2(x, z), RIVER_PTS) + _n1.get_noise_2d(x * 3.0, z * 3.0) * 1.2
+				if dd > 15.0:
+					continue
+				var gi3 := gz * N + gx
+				var bed := lerpf(WATER_Y - 1.5, heights[gi3], smooth(3.5, 12.0, dd))
+				heights[gi3] = min(heights[gi3], bed)
+				_dirt[gi3] = max(_dirt[gi3], smooth(9.0, 4.0, dd) * 0.8)
+				_rock[gi3] = 0.0
 	# --- the crypt pit and its stairway (after roads so nothing raises the floor)
 	_stamp(cc, 120.0, func(i, x, z, d):
 		if in_dungeon(x, z, 0.6):

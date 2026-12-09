@@ -90,6 +90,11 @@ func build_world(quick: bool = false) -> void:
 	var lrng := RandomNumberGenerator.new()
 	lrng.seed = Game.world_seed * 41 + 11
 	landmarks.build_outdoor(lrng)
+	harbor = Harbor.new()
+	harbor.name = "Harbor"
+	harbor.world = self
+	add_child(harbor)
+	harbor.build()
 	veg = Vegetation.new()
 	veg.name = "Vegetation"
 	veg.world = self
@@ -125,6 +130,7 @@ func build_world(quick: bool = false) -> void:
 # ------------------------------------------------------------------ v0.4: ore veins
 var ore_veins: Array = []
 var landmarks: Landmarks
+var harbor: Harbor
 var encounters: Encounters
 var tutorial: Tutorial
 
@@ -284,6 +290,7 @@ func _build_environment() -> void:
 	water_normals = [nm1]
 
 var water_normals := []
+var water_mat: ShaderMaterial
 
 func apply_graphics() -> void:
 	var g := Game.graphics
@@ -462,6 +469,28 @@ func _build_water() -> void:
 	mi.position = Vector3(0, Layout.WATER_Y, 0)
 	mi.name = "Water"
 	add_child(mi)
+	# v0.10: the open sea past the east coast, out to the horizon, over a dark sea bed
+	water_mat = m
+	var sea := MeshInstance3D.new()
+	var spm := PlaneMesh.new()
+	spm.size = Vector2(600.0, 1800.0)
+	spm.subdivide_width = 30
+	spm.subdivide_depth = 90
+	sea.mesh = spm
+	sea.material_override = m
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sea.position = Vector3(Layout.X_MAX + 300.0, Layout.WATER_Y, 0)
+	sea.name = "OpenSea"
+	add_child(sea)
+	var bed := MeshInstance3D.new()
+	var bpm := PlaneMesh.new()
+	bpm.size = Vector2(700.0, 1800.0)
+	bed.mesh = bpm
+	bed.material_override = Assets.flat(Color(0.08, 0.12, 0.13))
+	bed.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bed.position = Vector3(Layout.X_MAX + 340.0, Layout.WATER_Y - 9.5, 0)
+	bed.name = "SeaBed"
+	add_child(bed)
 	if build_quick:
 		return
 	# reeds around the lake shore and in the marsh pools
@@ -802,6 +831,8 @@ func clear_spot(x: float, z: float, margin: float = 2.0, road_margin: float = 6.
 	if p.distance_to(Vector2(Layout.VILLAGE.x, Layout.VILLAGE.z)) < 42.0 + margin:
 		return false
 	if Layout.plot_rect().grow(8.0 + margin).has_point(p):
+		return false
+	if p.distance_to(Vector2(Layout.PORT.x, Layout.PORT.z)) < 44.0 + margin:
 		return false
 	for q in Layout.pois:
 		var k: String = q["kind"]
@@ -1150,6 +1181,8 @@ func on_actor_died(a: Actor, killer: Actor) -> void:
 		if a.is_boss:
 			drop_item(pos + Vector3(0, 0, 2.0), Game.make_legendary(["axe", "staff", "bow"][randi() % 3]))
 			drop_item(pos + Vector3(1.5, 0, 1.0), Game.roll_loot(5, 1.0))
+		if harbor:
+			harbor.on_actor_died(a)
 		# group bookkeeping and quests
 		var g := a.group_id
 		if g != "":
@@ -1415,6 +1448,20 @@ func open_cooking(f: BuildPiece) -> void:
 		ui.open_cooking(f)
 
 ## Moves the hero and companions to `p` (portal, unstuck).
+## A spot beside `p` for the i-th companion that is not in the water (piers and jetties are narrow).
+func _dry_spot_near(p: Vector3, i: int) -> Vector3:
+	var offs := [Vector3(-1.5, 0, 2.0), Vector3(1.5, 0, 2.0), Vector3(-1.5, 0, -2.0), Vector3(1.5, 0, -2.0),
+		Vector3(-1.2, 0, 0), Vector3(1.2, 0, 0), Vector3(0, 0, 1.2), Vector3(0, 0, -1.2)]
+	var tried := 0
+	var k := i * 2
+	while tried < offs.size():
+		var g := ground_point(p + (offs[k % offs.size()] as Vector3))
+		if g.y > Layout.WATER_Y + 0.25 or p.x > 1000.0:
+			return g
+		k += 1
+		tried += 1
+	return p
+
 func teleport_party(p: Vector3) -> void:
 	player.velocity = Vector3.ZERO
 	player.place_at(p)
@@ -1424,7 +1471,7 @@ func teleport_party(p: Vector3) -> void:
 		var a := c as Actor
 		if a.waiting:
 			continue
-		a.place_at(ground_point(p + Vector3(-1.5 + i * 3.0, 0, 2.0)) + Vector3.UP * 0.1)
+		a.place_at(_dry_spot_near(p, i) + Vector3.UP * 0.1)
 		a.velocity = Vector3.ZERO
 		i += 1
 	navs.update(p)
@@ -1466,6 +1513,9 @@ func talk(npc: Actor) -> void:
 	if ui == null:
 		return
 	var who: String = npc.get_meta("talk", "")
+	if harbor and harbor.talks(who):
+		harbor.talk(npc, who)
+		return
 	match who:
 		"elder":
 			_talk_elder(npc)
@@ -1788,15 +1838,24 @@ func zone_at(p: Vector3) -> String:
 		return "dungeon"
 	if Layout.in_dungeon(p.x, p.z, 0.5) and Layout.cl(p).y < -1.0 and p.y < Layout.crypt_top - 1.0:
 		return "dungeon"
+	if Sea.in_island_area(p):
+		return "sea" if Layout.water_depth(p.x, p.z) > 0.6 else "island"
+	if Vector2(p.x - Layout.PORT.x, p.z - Layout.PORT.z).length() < Layout.PORT_SAFE_R:
+		return "port"
 	if Layout.in_safe(p) or Layout.plot_rect().grow(12).has_point(Vector2(p.x, p.z)):
 		return "village"
+	if Vector2(p.x - Layout.COVE.x, p.z - Layout.COVE.z).length() < 34.0:
+		return "cove"
+	if p.x > Layout.coast_x(p.z) - 22.0:
+		return "coast"
 	for q in Layout.pois:
 		if q["kind"] in ["goblins", "bearcave", "trolls", "werewolves"] and Vector2(p.x - q["pos"].x, p.z - q["pos"].z).length() < float(q["r"]) + 6.0:
 			return q["kind"] if q["kind"] != "goblins" else "camp"
 	return "biome_%d" % Layout.biome_at(p.x, p.z)
 
 func zone_display(z: String) -> String:
-	var names := {"village": "Hearthvale", "camp": "Goblin Village", "dungeon": "Hollowmere Crypt", "bearcave": "Bear Cave",
+	var names := {"port": "Saltmere", "cove": "Wreckers' Cove", "coast": "The Saltshore", "island": "Skerrow Isle", "sea": "The Grey Sea",
+		"village": "Hearthvale", "camp": "Goblin Village", "dungeon": "Hollowmere Crypt", "bearcave": "Bear Cave",
 		"trolls": "Troll Camp", "werewolves": "Moonfell Hollow"}
 	if z == "dungeon" and landmarks and landmarks.inside != "":
 		return String(Landmarks.PLANS[landmarks.inside]["title"])
@@ -1855,7 +1914,7 @@ func _update_zone(delta: float) -> void:
 		music = "battle"
 	elif zone == "dungeon":
 		music = "dungeon"
-	elif zone == "village":
+	elif zone == "village" or zone == "port":
 		music = "night" if is_night() else "village"
 	elif zone == "camp" or zone == "trolls" or zone == "bearcave":
 		music = "forest"
@@ -1876,7 +1935,15 @@ func _update_zone(delta: float) -> void:
 		amb["amb_crickets"] = 0.6 if night else 0.0
 		amb["amb_wind"] = 0.45 if zone == "biome_3" else (0.35 if woods else 0.15)
 		var dl := Vector2(player.global_position.x - Layout.LAKE.x, player.global_position.z - Layout.LAKE.z).length()
-		amb["amb_river"] = clampf(1.0 - (dl - Layout.LAKE_R) / 25.0, 0.0, 1.0) * 0.5
+		var river := clampf(1.0 - (dl - Layout.LAKE_R) / 25.0, 0.0, 1.0) * 0.5
+		# v0.10: the river and the surf
+		var pp := player.global_position
+		river = max(river, clampf(1.0 - (Layout.river_dist(pp.x, pp.z) - 6.0) / 20.0, 0.0, 1.0) * 0.45)
+		if Sea.in_island_area(pp):
+			river = max(river, clampf(1.0 - (Vector2(pp.x - Sea.ISLAND.x, pp.z - Sea.ISLAND.z).length() - Sea.ISLAND_R + 30.0) / 40.0, 0.2, 1.0) * 0.6)
+		else:
+			river = max(river, clampf(1.0 - (Layout.coast_x(pp.z) - pp.x) / 40.0, 0.0, 1.0) * 0.6)
+		amb["amb_river"] = river
 	Audio.set_ambience(amb)
 	# revive downed companions once the fight is over
 	if not in_combat and not player.dead:

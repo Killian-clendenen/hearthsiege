@@ -114,6 +114,7 @@ var regen_unless_fire := 0.0   # trolls: hp/s regenerated unless burned recently
 var burn_t := 0.0
 var single_anim := false       # morph-animated models with only a run cycle
 # v0.9: bone-less creatures (the dragon, the giant squid) animate through a vertex shader
+var on_boat := false        # v0.10: riding a boat or ship (no deep-water check)
 var flex: ShaderMaterial = null
 var flex_cur_amp := 0.0
 var flex_amp := 0.08
@@ -672,6 +673,15 @@ func _move_tick(delta: float) -> void:
 		velocity.y = -1.0
 	else:
 		velocity.y -= GRAVITY * delta
+	# v0.10: nobody swims - walking (or being pushed) into water deeper than the waist stops at
+	# the edge, unless the step leads back towards shallower water. Decks and quays stand well above
+	# the water line, so they never trip this.
+	if not on_boat and global_position.y < Layout.WATER_Y + 0.7 and (absf(velocity.x) > 0.01 or absf(velocity.z) > 0.01):
+		var hvn := Vector2(velocity.x, velocity.z).normalized() * 0.7
+		var dn := Layout.water_depth(global_position.x + hvn.x, global_position.z + hvn.y)
+		if dn > 1.05 and dn > Layout.water_depth(global_position.x, global_position.z) - 0.02:
+			velocity.x = 0.0
+			velocity.z = 0.0
 	var before := global_position
 	move_and_slide()
 	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length()
