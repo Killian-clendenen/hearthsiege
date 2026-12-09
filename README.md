@@ -2,10 +2,39 @@
 
 *Defend the vale. Build a home.*
 
-**Version 0.10.1**
+**Version 0.11.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.11.0 (co-op)
+- **Play together, 2-4 players.** Main menu > **Co-op (Host / Join)**. Type your name, then:
+  - **Host my saved game** (or **Host a new world**): you play as normal and up to 3 friends can join.
+    The host's computer runs the world: creatures, loot, quests, raids and the save file.
+  - **Join**: type the host's IP address and port (default **7777**).
+- Everyone brings **their own hero**. A joining player's skills, pack, gear and gold are saved on
+  their own computer (`character.json` next to the saves) and come along to any host's world.
+- In sync: everyone sees each other move, fight and fall; you fight the same creatures and
+  see their wounds and deaths; drops go to **whoever picks them up first**; kill XP is shared with
+  everyone within 40 m; the host's companions fight with the group; the host's home and homesites
+  update for everyone as they build; press **Enter** to chat.
+- Not synced yet (host-only for now): going inside crypts/caves/houses, the voyage to Skerrow Isle,
+  building by joining players, the quest log (kills by friends still count toward the host's quests), boss health bars
+  on joining players, friendly NPCs (each player sees their own villagers), chests (each player
+  opens their own copy).
+
+### Hosting, joining and Tailscale
+- **Same house / LAN:** the host reads "Your address: 192.168.x.x" in the top-left after hosting;
+  friends join that address. Allow Hearthsiege through the Windows firewall when asked.
+- **Over the internet without port forwarding - use [Tailscale](https://tailscale.com) (free):**
+  1. Everyone installs Tailscale and signs in. The host invites friends to their tailnet
+     (admin console > Users > Invite, or share the host's machine with each friend).
+  2. The host opens the Tailscale icon and copies their **100.x.y.z** address.
+  3. The host chooses Co-op > Host; friends choose Co-op > Join and type that 100.x.y.z address
+     and port 7777.
+- **Or port forwarding:** forward UDP port 7777 on the host's router to the host's PC and give
+  friends your public IP.
+- Everyone must run the same version of Hearthsiege.
 
 ## What's new in 0.10.1 (fixes)
 
@@ -202,6 +231,9 @@ docs/        README screenshots
 ```
 
 ### Run the automated tests
+
+Co-op loopback test (a host and a client Godot talking over 127.0.0.1): `GODOT=/path/to/godot bash scripts/net_test.sh`.
+
 
 The tests run the game headless with `--test`. Use the helper (set `GODOT` to your Godot 4.7.2 binary, or have `godot` on your PATH):
 

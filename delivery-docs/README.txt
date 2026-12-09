@@ -1,9 +1,38 @@
-HEARTHSIEGE 0.10.1 -  a Dungeon Siege-style action RPG with home building
+HEARTHSIEGE 0.11.0 -  a Dungeon Siege-style action RPG with home building
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (it's a single
 file with the game data embedded). Needs a Vulkan-capable GPU (any gaming PC
 from the last ~8 years). If it runs slowly, open Settings and pick Low.
 Saves and settings go to %APPDATA%\Godot\app_userdata\Hearthsiege\
+
+NEW IN 0.11.0 (co-op, 2-4 players)
+- Main menu > Co-op (Host / Join). Type your name, then:
+  * Host my saved game / Host a new world: play as normal; up to 3 friends
+    can join. The host's PC runs the world, creatures, loot, quests and save.
+  * Join: type the host's IP address and port (default 7777).
+- Everyone brings their own hero. A joining player's skills, pack, gear and
+  gold are saved on their own PC (character.json in the saves folder) and
+  come along to any host's world.
+- Synced: players see each other move, fight and fall; the same creatures,
+  their wounds and deaths; drops go to whoever picks them up first; kill XP
+  is shared within 40 m; the host's companions fight with the group; the
+  host's home updates for everyone as they build. Press Enter to chat.
+- Host-only for now: going inside crypts/caves/houses, sailing to Skerrow
+  Isle, building (friends see the host's building live) and the quest log
+  (friends' kills still count toward the host's quests). Each player sees
+  their own villagers and opens their own copy of a chest.
+
+HOW TO PLAY CO-OP OVER THE INTERNET (no port forwarding): TAILSCALE
+1. Everyone installs Tailscale (free, https://tailscale.com) and signs in.
+   The host invites the friends to their tailnet (Tailscale admin console >
+   Users > Invite, or "Share" the host's machine with each friend).
+2. The host clicks the Tailscale tray icon and copies their 100.x.y.z address.
+3. Host: Co-op > Host. Friends: Co-op > Join, type that 100.x.y.z address
+   and port 7777.
+On the same home network, join the "Your address: 192.168..." the host sees
+after hosting. Allow Hearthsiege through the Windows firewall when asked.
+Or forward UDP port 7777 on the host's router and use the host's public IP.
+Everyone must run the same version.
 
 NEW IN 0.10.1 (fixes)
 - Skerrow Isle: green trees, the minimap shows the isle, Blackwake's health

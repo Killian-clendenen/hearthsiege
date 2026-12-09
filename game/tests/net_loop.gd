@@ -65,6 +65,14 @@ func run(m, args: Dictionary) -> void:
 func _host() -> void:
 	var net: NetSession = main.net
 	net.my_name = "Killian"
+	if shotdir != "":
+		Game.world_seed = seed_
+		await main.show_title()
+		main.ui._open_coop()
+		main.ui.coop_name.text = "Killian"
+		await secs(1.5)
+		await shot("00_coop_menu")
+		main.ui.coop_root.visible = false
 	await main.start_new(seed_)
 	var w: World = main.world
 	w.god_mode = true
@@ -91,6 +99,8 @@ func _host() -> void:
 	wolf.target = pup
 	wolf.ai_state = "chase"
 	var hp0 := wolf.hp
+	if shotdir != "":
+		w.player.order_move(pup.global_position + Vector3(-3.5, 0, 2.5))   # stand by the friend for the picture
 	var killer := ["?"]
 	wolf.died.connect(func(_a): killer[0] = str(wolf.last_attacker.name) if wolf.last_attacker != null and is_instance_valid(wolf.last_attacker) else "none")
 	await secs(3.0)
