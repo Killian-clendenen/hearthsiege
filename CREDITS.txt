@@ -28,6 +28,15 @@ All art, audio and music below is CC0 1.0 (public domain) unless noted
     Universal Animation Library [Standard] (all human animations)
       https://quaternius.itch.io/universal-animation-library
   Textures downscaled to 1024 px; the heads were cut from the base bodies; recoloured in-game.
+- Monsters (v0.9)  -  Grab3D (grab3d.com)  -  CC0 1.0, no attribution required:
+    "Goblin" (goblins), "Troll" (hill trolls), "Werewolf", "Skeleton Warrior" (all the
+    skeletons and the Bone Warden), "Wolf" (grey wolves), "Dragon" (Emberwing)
+      https://grab3d.com/models/characters/goblin/  .../characters/troll/
+      https://grab3d.com/models/creatures/werewolf/  .../characters/skeleton-warrior/
+      https://grab3d.com/models/animals/wolf/  .../creatures/dragon/
+  Reduced to 14-24k triangles and 1024 px textures. The humanoids were moved onto the
+  Universal Animation Library rig; the wolf was skinned onto the Quaternius wolf's rig and
+  animations; the dragon is animated by a vertex shader. Recoloured in-game.
 - "Bear"  -  Google Data Arts Team (Google Poly), via poly.pizza
   (https://poly.pizza/m/Coppphok4P)  -  CC-BY 3.0
   (https://creativecommons.org/licenses/by/3.0/). Recoloured in-game.

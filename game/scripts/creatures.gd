@@ -3,7 +3,7 @@ class_name Creatures
 ## trolls, werewolves and their human "hermit" form, goblin guards/scouts, deer, stags and birds).
 
 const WILD_TYPES := ["deer", "stag", "bird"]
-const DRAGON_SCALE := 1.3   # Quaternius "Dragon Evolved" (CC0); set from its measured size
+const DRAGON_SCALE := 1.55  # Grab3D "Dragon" (CC0): 3.6 m tall, 5 m nose to tail at scale 1
 
 ## Crafting materials dropped on death: [base, min, max, chance]
 const DROPS := {
@@ -48,7 +48,8 @@ static func configure(a: Actor, type: String) -> void:
 	match type:
 		"wolf":
 			a.display_name = "Grey Wolf"
-			a.setup_model("res://assets/chars/wolf.glb", 0.42)
+			# v0.9: Grab3D "Wolf" (CC0, high detail) skinned onto the Quaternius wolf's rig and clips
+			a.setup_model("res://assets/monsters/wolf.glb", 0.42)
 			a.height = 1.2
 			a.radius = 0.6
 			a.max_hp = 40; a.dmg_min = 4; a.dmg_max = 7; a.walk_speed = 2.6; a.run_speed = 7.2
@@ -56,7 +57,10 @@ static func configure(a: Actor, type: String) -> void:
 			a.gold_drop = Vector2i(0, 3); a.loot_level = 1
 		"goblin", "goblin_scout", "goblin_guard":
 			a.display_name = {"goblin": "Goblin Raider", "goblin_scout": "Goblin Scout", "goblin_guard": "Goblin Guard"}[type]
-			a.setup_model("res://assets/chars/goblin.glb", 0.8 if type != "goblin_guard" else 0.9)
+			# v0.9: Grab3D "Goblin Tinkerer" (CC0) on the UAL rig
+			a.setup_model("ual:goblin", 0.66 if type != "goblin_guard" else 0.74)
+			if type != "goblin_guard":
+				a.set_weapon_model(Assets.model_path("weapons", "dagger"))
 			a.height = 1.6
 			a.radius = 0.45
 			a.max_hp = 48; a.dmg_min = 5; a.dmg_max = 8; a.walk_speed = 2.4; a.run_speed = 5.6
@@ -95,23 +99,25 @@ static func configure(a: Actor, type: String) -> void:
 			a.gold_drop = Vector2i(0, 0); a.loot_level = 2; a.stagger_resist = 0.25
 		"troll":
 			a.display_name = "Hill Troll"
-			a.setup_model("res://assets/creatures/troll.glb", 0.85)
+			# v0.9: Grab3D "Bridge Troll" (CC0) on the UAL rig, about 3.5 m tall
+			a.setup_model("ual:troll", 1.55)
 			a.height = 3.6
 			a.radius = 1.0
 			a.max_hp = 420; a.armor = 6; a.dmg_min = 16; a.dmg_max = 26; a.walk_speed = 1.6; a.run_speed = 3.6
 			a.attack_range = 2.6; a.attack_interval = 2.2; a.level = 4; a.xp_value = 140; a.aggro_range = 13.0
 			a.gold_drop = Vector2i(20, 45); a.loot_level = 3; a.loot_boost = 0.3; a.stagger_resist = 0.5
 			a.regen_unless_fire = 9.0
-			_tint(a, Color(0.78, 0.92, 0.72))
+			_tint(a, Color(0.82, 0.9, 0.8))
 		"werewolf":
 			a.display_name = "Werewolf"
-			a.setup_model("res://assets/creatures/werewolf.glb", 0.9)
+			# v0.9: Grab3D "Werewolf" (CC0) on the UAL rig
+			a.setup_model("ual:werewolf", 1.15)
 			a.height = 2.8
 			a.radius = 0.8
 			a.max_hp = 230; a.armor = 5; a.dmg_min = 14; a.dmg_max = 22; a.walk_speed = 2.6; a.run_speed = 7.4
 			a.attack_range = 2.0; a.attack_interval = 1.1; a.level = 4; a.xp_value = 110; a.aggro_range = 17.0
 			a.gold_drop = Vector2i(5, 20); a.loot_level = 3; a.loot_boost = 0.2; a.stagger_resist = 0.35
-			_tint(a, Color(0.5, 0.44, 0.42))
+			_tint(a, Color(0.72, 0.66, 0.62))
 			var eye := OmniLight3D.new()
 			eye.light_color = Color(1.0, 0.3, 0.15)
 			eye.light_energy = 1.6
@@ -150,14 +156,16 @@ static func configure(a: Actor, type: String) -> void:
 			a.gold_drop = Vector2i(0, 0); a.flee_range = 8.0
 		"skeleton":
 			a.display_name = "Risen Skeleton"
-			a.setup_model("res://assets/chars/Skeleton_Minion.glb", 0.8)
+			a.setup_model("ual:skeleton", 0.9)
+			_tint(a, Color(0.96, 0.94, 0.9))
 			a.max_hp = 62; a.dmg_min = 7; a.dmg_max = 11; a.walk_speed = 2.2; a.run_speed = 5.0
 			a.attack_range = 1.8; a.attack_interval = 1.4; a.level = 3; a.xp_value = 28; a.aggro_range = 12.0
 			a.gold_drop = Vector2i(4, 14); a.loot_level = 3
 			a.set_weapon_model(Assets.model_path("weapons", "Skeleton_Blade"))
 		"skeleton_warrior":
 			a.display_name = "Skeleton Warrior"
-			a.setup_model("res://assets/chars/Skeleton_Warrior.glb", 0.82)
+			a.setup_model("ual:skeleton", 0.94)
+			_tint(a, Color(0.86, 0.83, 0.8))
 			a.max_hp = 100; a.armor = 8; a.dmg_min = 9; a.dmg_max = 14; a.walk_speed = 2.0; a.run_speed = 4.6
 			a.attack_range = 1.9; a.attack_interval = 1.6; a.level = 4; a.xp_value = 40; a.aggro_range = 12.0
 			a.gold_drop = Vector2i(6, 18); a.loot_level = 3; a.loot_boost = 0.1
@@ -165,21 +173,24 @@ static func configure(a: Actor, type: String) -> void:
 			a.set_offhand_model(Assets.model_path("weapons", "Skeleton_Shield_Small_A"))
 		"skeleton_archer":
 			a.display_name = "Skeleton Archer"
-			a.setup_model("res://assets/chars/Skeleton_Rogue.glb", 0.8)
+			a.setup_model("ual:skeleton", 0.88)
+			_tint(a, Color(0.84, 0.92, 0.82))
 			a.max_hp = 50; a.dmg_min = 7; a.dmg_max = 10; a.walk_speed = 2.2; a.run_speed = 4.6
 			a.attack_kind = "ranged"; a.projectile = "skel_bolt"; a.attack_range = 14.0; a.attack_interval = 2.0
 			a.level = 3; a.xp_value = 30; a.aggro_range = 16.0; a.gold_drop = Vector2i(4, 12); a.loot_level = 3
 			a.set_weapon_model(Assets.model_path("weapons", "Skeleton_Crossbow"))
 		"skeleton_mage":
 			a.display_name = "Skeleton Mage"
-			a.setup_model("res://assets/chars/Skeleton_Mage.glb", 0.8)
+			a.setup_model("ual:skeleton", 0.9)
+			_tint(a, Color(0.9, 0.82, 0.98))
 			a.max_hp = 55; a.dmg_min = 9; a.dmg_max = 13; a.walk_speed = 2.0; a.run_speed = 4.4
 			a.attack_kind = "magic"; a.projectile = "dark_spark"; a.attack_range = 13.0; a.attack_interval = 2.2
 			a.level = 4; a.xp_value = 36; a.aggro_range = 15.0; a.gold_drop = Vector2i(6, 16); a.loot_level = 3; a.loot_boost = 0.1
 			a.set_weapon_model(Assets.model_path("weapons", "Skeleton_Staff"))
 		"boss":
 			a.display_name = "The Bone Warden"
-			a.setup_model("res://assets/chars/Skeleton_Warrior.glb", 1.9)
+			a.setup_model("ual:skeleton", 2.05)
+			_tint(a, Color(0.72, 0.72, 0.78))
 			a.height = 4.6
 			a.radius = 1.3
 			a.max_hp = 1500; a.armor = 10; a.dmg_min = 18; a.dmg_max = 28; a.walk_speed = 2.2; a.run_speed = 4.8
@@ -307,12 +318,17 @@ static func configure(a: Actor, type: String) -> void:
 				a.max_hp = 1400; a.armor = 9; a.dmg_min = 26; a.dmg_max = 38; a.walk_speed = 2.2; a.run_speed = 5.4
 				a.attack_range = 3.4; a.attack_interval = 1.8; a.level = 7; a.xp_value = 800; a.aggro_range = 16.0; a.leash = 45.0
 				a.gold_drop = Vector2i(120, 220); a.loot_level = 6; a.loot_boost = 0.9; a.is_boss = true; a.stagger_resist = 1.0
-			_tint(a, Color(0.45, 0.38, 0.42) if bm_ else Color(0.62, 0.56, 0.5))
+			_spider_skin(a, bm_)
 		"dragon":
 			a.display_name = "Emberwing the Drake"
-			a.setup_model("res://assets/creatures/dragon.glb", DRAGON_SCALE)
-			a.height = 4.5
-			a.radius = 2.0
+			# v0.9: Grab3D "Dragon" (CC0, 24k triangles), animated by the creature_flex shader: it
+			# beats its wings, rears and strikes, and takes to the air when it moves
+			a.setup_model("res://assets/monsters/dragon.glb", DRAGON_SCALE)
+			_flex_setup(a, {"wing_l_root": Vector3(-0.45, 2.05, 0.2), "wing_r_root": Vector3(0.35, 2.05, 0.0), "neck_root": Vector3(0.0, 2.0, 0.55),
+				"tail_root": Vector3(0.3, 1.2, -0.8), "roughness": 0.62, "specular": 0.45})
+			a.flex_hover = 1.6
+			a.height = 5.0
+			a.radius = 2.2
 			a.max_hp = 2400; a.armor = 12; a.dmg_min = 30; a.dmg_max = 46; a.walk_speed = 2.4; a.run_speed = 6.0
 			a.attack_kind = "magic"; a.projectile = "fireball"; a.attack_range = 14.0; a.attack_interval = 2.6
 			a.level = 9; a.xp_value = 1200; a.aggro_range = 22.0; a.leash = 70.0
@@ -325,7 +341,7 @@ static func configure(a: Actor, type: String) -> void:
 			a.add_child(glow)
 	a.hp = a.max_hp
 	# v0.6: the low-poly creature models lose their plastic sheen (matte, slightly muted colours)
-	if a.model and not a.model_path.begins_with("human:") and type != "bear":
+	if a.model and not a.model_path.begins_with("human:") and type != "bear" and a.flex == null and not type in ["giant_spider", "broodmother"]:
 		_naturalize(a, Color(0.88, 0.84, 0.74) if type.begins_with("skeleton") or type == "boss" else Color(0.9, 0.88, 0.85))
 	if type == "skeleton" or type == "skeleton_warrior" or type == "boss":
 		a.stagger_resist = max(a.stagger_resist, 0.15)
@@ -353,6 +369,86 @@ static func _naturalize(a: Actor, mul: Color) -> void:
 				d.metallic_specular = 0.28
 				_nat_cache[key] = d
 			m.set_surface_override_material(i, _nat_cache[key])
+
+static var _spider_mats := {}
+
+## v0.9: no detailed spider model fit, so the Quaternius spider gets real materials instead of
+## flat grey plastic: mottled, bristly chitin (procedural noise albedo + bump, triplanar, a
+## soft rim) and glowing markings and eyes.
+static func _spider_skin(a: Actor, bm: bool) -> void:
+	var key := "bm" if bm else "sp"
+	if not _spider_mats.has(key):
+		var nz := FastNoiseLite.new()
+		nz.noise_type = FastNoiseLite.TYPE_CELLULAR
+		nz.frequency = 0.035
+		nz.fractal_type = FastNoiseLite.FRACTAL_FBM
+		nz.fractal_octaves = 3
+		var grad := Gradient.new()
+		if bm:
+			grad.set_color(0, Color(0.05, 0.03, 0.06))
+			grad.set_color(1, Color(0.3, 0.2, 0.34))
+		else:
+			grad.set_color(0, Color(0.06, 0.045, 0.035))
+			grad.set_color(1, Color(0.36, 0.27, 0.19))
+		var alb := NoiseTexture2D.new()
+		alb.width = 512; alb.height = 512; alb.seamless = true
+		alb.noise = nz; alb.color_ramp = grad
+		var hair := FastNoiseLite.new()
+		hair.noise_type = FastNoiseLite.TYPE_SIMPLEX
+		hair.frequency = 0.25
+		var nrm := NoiseTexture2D.new()
+		nrm.width = 512; nrm.height = 512; nrm.seamless = true
+		nrm.as_normal_map = true; nrm.bump_strength = 6.0; nrm.noise = hair
+		var body := StandardMaterial3D.new()
+		body.albedo_texture = alb
+		body.normal_enabled = true
+		body.normal_texture = nrm
+		body.normal_scale = 0.8
+		body.uv1_triplanar = true
+		body.uv1_scale = Vector3(0.6, 0.6, 0.6)
+		body.roughness = 0.58
+		body.metallic_specular = 0.55
+		body.rim_enabled = true
+		body.rim = 0.55
+		body.rim_tint = 0.4
+		var mark := StandardMaterial3D.new()
+		mark.albedo_color = Color(0.75, 0.12, 0.08) if not bm else Color(0.85, 0.1, 0.35)
+		mark.emission_enabled = true
+		mark.emission = mark.albedo_color
+		mark.emission_energy_multiplier = 0.9 if not bm else 1.6
+		mark.roughness = 0.3
+		_spider_mats[key] = [body, mark]
+	var mats: Array = _spider_mats[key]
+	for mi in a.model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		for i in m.mesh.get_surface_count():
+			var src = m.mesh.surface_get_material(i)
+			var red: bool = src is StandardMaterial3D and (src as StandardMaterial3D).albedo_color.r > (src as StandardMaterial3D).albedo_color.g * 2.0
+			m.set_surface_override_material(i, mats[1] if red else mats[0])
+
+static var _flex_shader: Shader
+
+## v0.9: swaps a single-mesh creature's materials for the creature_flex vertex-animation shader
+## (keeping its textures) and hands the material to the Actor, which drives it.
+static func _flex_setup(a: Actor, params: Dictionary) -> void:
+	if _flex_shader == null:
+		_flex_shader = load("res://shaders/creature_flex.gdshader")
+	var m := ShaderMaterial.new()
+	m.shader = _flex_shader
+	for mi in a.model.find_children("*", "MeshInstance3D", true, false):
+		var src = (mi as MeshInstance3D).mesh.surface_get_material(0)
+		if src is StandardMaterial3D:
+			m.set_shader_parameter("albedo_tex", (src as StandardMaterial3D).albedo_texture)
+			if (src as StandardMaterial3D).normal_texture:
+				m.set_shader_parameter("normal_tex", (src as StandardMaterial3D).normal_texture)
+				m.set_shader_parameter("has_normal", true)
+		(mi as MeshInstance3D).material_override = m
+	for k in params:
+		m.set_shader_parameter(k, params[k])
+	m.set_shader_parameter("t_offset", randf() * 10.0)
+	a.flex = m
 
 ## Multiplies every surface colour of the actor's model (used for trolls and werewolves).
 static func _tint(a: Actor, mul: Color) -> void:

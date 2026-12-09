@@ -14,7 +14,35 @@ static func scene(path: String) -> PackedScene:
 static func inst(path: String) -> Node3D:
 	if path.begins_with("human:"):
 		return Humans.build(path.substr(6))
+	if path.begins_with("ual:"):
+		# v0.9: detailed monsters re-rigged onto the humans' skeleton, so they share the
+		# Universal Animation Library clips (walks, swings, spells, deaths)
+		var n: Node3D = scene("res://assets/monsters/%s.glb" % path.substr(4)).instantiate()
+		var ap := AnimationPlayer.new()
+		ap.name = "AnimationPlayer"
+		n.add_child(ap)
+		ap.add_animation_library("", Humans.library())
+		_monster_mats(n)
+		return n
+	if path.begins_with("res://assets/monsters/"):
+		var m: Node3D = scene(path).instantiate()
+		_monster_mats(m)
+		return m
 	return scene(path).instantiate()
+
+## The v0.9 monster GLBs come out of Blender marked fully metallic, which turns their skin
+## into a tinted mirror of the sky (red-brown skeletons); make the shared materials matte once.
+static func _monster_mats(n: Node) -> void:
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var mesh := (mi as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		for i in mesh.get_surface_count():
+			var mat = mesh.surface_get_material(i)
+			if mat is StandardMaterial3D and mat.metallic > 0.5:
+				mat.metallic = 0.0
+				mat.metallic_specular = 0.35
+				mat.roughness = 0.82
 
 static func model(dir: String, name: String) -> Node3D:
 	var p := "res://assets/%s/%s.glb" % [dir, name]

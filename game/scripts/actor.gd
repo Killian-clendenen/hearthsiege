@@ -113,6 +113,16 @@ var fly_t := 0.0
 var regen_unless_fire := 0.0   # trolls: hp/s regenerated unless burned recently
 var burn_t := 0.0
 var single_anim := false       # morph-animated models with only a run cycle
+# v0.9: bone-less creatures (the dragon, the giant squid) animate through a vertex shader
+var flex: ShaderMaterial = null
+var flex_cur_amp := 0.0
+var flex_amp := 0.08
+var flex_speed := 1.4
+var flex_phase := 0.0
+var flex_moving := false
+var flex_hover := 0.0          # how high the model lifts off while moving (the dragon flies)
+var flex_lunge_tw: Tween
+var flex_lunge_v := Vector3.ZERO
 # jumping / stepping
 var jump_req := 0.0
 var air_t := 0.0
@@ -171,6 +181,11 @@ func _find_anim(cands: Array) -> String:
 	return ""
 
 func _resolve_anims() -> void:
+	if flex != null:
+		# shader-animated creatures (the dragon): every logical clip is "present"
+		for k in ["idle", "combat_idle", "walk", "run", "fly", "attack1", "attack2", "attack3", "hit", "death", "dormant"]:
+			anims[k] = "flex_" + k
+		return
 	var table := {
 		# (v0.6: the trailing names are the Universal Animation Library's, used by the human models)
 		"idle": ["Idle", "Unarmed_Idle", "Idle_Loop", "Flying_Idle", "Spider_Idle"],
@@ -199,7 +214,7 @@ func _resolve_anims() -> void:
 		"cheer": ["Cheer", "Dance"],
 		"taunt": ["Taunt_Longer", "Taunt", "Cheer"],
 		"awaken": ["Skeletons_Awaken_Floor", "Spawn_Ground_Skeletons", "Spawn_Ground"],
-		"dormant": ["Skeletons_Inactive_Floor_Pose", "Lie_Pose"],
+		"dormant": ["Skeletons_Inactive_Floor_Pose", "Lie_Pose", "Death01"],
 		"spawn": ["Spawn_Ground_Skeletons", "Spawn_Ground"],
 		"sit": ["Sit_Chair_Idle", "Sit_Floor_Idle", "Sitting_Idle"],
 		"talk": ["Idle_B", "Cheer", "Idle_Talking", "Idle"],
@@ -221,6 +236,8 @@ func _resolve_anims() -> void:
 			anim.get_animation(n).loop_mode = Animation.LOOP_NONE
 
 func play(logical: String, blend: float = 0.15, speed: float = 1.0, restart: bool = false) -> float:
+	if flex != null:
+		return _flex_play(logical, speed)
 	if anim == null:
 		return 0.0
 	var n: String = anims.get(logical, "")
@@ -265,6 +282,14 @@ func play(logical: String, blend: float = 0.15, speed: float = 1.0, restart: boo
 		anim.speed_scale = speed
 		cur_anim = only
 		return anim.get_animation(only).length / max(speed, 0.01)
+	if n == "" and (logical == "awaken" or logical == "spawn") and String(anims.get("death", "")) != "":
+		# v0.9: rigs without a rise-from-the-floor clip (the re-rigged skeletons) play their
+		# fall backwards, from lying on the floor to standing
+		var dn: String = anims["death"]
+		cur_anim = dn
+		anim.play_backwards(dn, blend)
+		anim.speed_scale = speed
+		return anim.get_animation(dn).length / max(speed, 0.01)
 	if n == "":
 		return 0.0
 	if n == cur_anim and not restart and anim.is_playing():
@@ -276,6 +301,62 @@ func play(logical: String, blend: float = 0.15, speed: float = 1.0, restart: boo
 	if restart:
 		anim.seek(0.0, true)
 	return anim.get_animation(n).length / max(speed, 0.01)
+
+## v0.9: shader-driven "animation" for flex creatures. Returns the clip length like play().
+func _flex_play(logical: String, speed: float) -> float:
+	match logical:
+		"idle", "combat_idle", "talk", "dormant":
+			flex_moving = false
+			flex_amp = 0.07; flex_speed = 1.3
+			return 0.0
+		"walk", "run", "fly", "jump":
+			flex_moving = true
+			flex_amp = 0.42 if logical != "walk" else 0.34
+			flex_speed = 6.0 if logical != "walk" else 4.4
+			return 0.8 / max(speed, 0.01)
+		"hit", "hit2":
+			_flex_lunge([[Vector3(0, 0.12, -0.3), 0.08], [Vector3.ZERO, 0.25]])
+			return 0.35
+		"death", "death2":
+			flex_moving = false
+			flex_amp = 0.0
+			var tw := create_tween()
+			tw.tween_method(func(v: float): flex.set_shader_parameter("fold", v), 0.0, 0.85, 1.0)
+			if model:
+				var tw2 := create_tween()
+				tw2.tween_property(model, "position:y", 0.0, 0.5)
+				tw2.tween_property(model, "rotation:z", PI * 0.42, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			_flex_lunge([[Vector3(0, -0.6, 0.3), 1.0]])
+			return 1.4
+		"interact", "pickup", "use", "cheer", "taunt", "awaken", "spawn", "sit", "lie", "block", "eat":
+			return 0.0
+	# every attack: rear the head back, then strike forward (fire comes out at the strike)
+	flex_amp = 0.22; flex_speed = 2.4
+	_flex_lunge([[Vector3(0, 0.35, -0.45), 0.4 / speed], [Vector3(0, -0.25, 0.75), 0.16 / speed], [Vector3.ZERO, 0.45 / speed]])
+	return 1.0 / max(speed, 0.01)
+
+func _flex_lunge(steps: Array) -> void:
+	if flex_lunge_tw and flex_lunge_tw.is_valid():
+		flex_lunge_tw.kill()
+	flex_lunge_tw = create_tween()
+	var from := flex_lunge_v
+	for st in steps:
+		flex_lunge_tw.tween_method(_set_flex_lunge, from, st[0], st[1]).set_trans(Tween.TRANS_SINE)
+		from = st[0]
+
+func _set_flex_lunge(v: Vector3) -> void:
+	flex_lunge_v = v
+	if flex:
+		flex.set_shader_parameter("lunge", v)
+
+func _flex_tick(delta: float) -> void:
+	flex_cur_amp = move_toward(flex_cur_amp, flex_amp, delta * 0.6)
+	flex.set_shader_parameter("flap_amp", flex_cur_amp)
+	flex_phase = fmod(flex_phase + delta * flex_speed, TAU * 100.0)
+	flex.set_shader_parameter("phase", flex_phase)
+	if model and not dead and flex_hover > 0.0:
+		var want := flex_hover if flex_moving else 0.0
+		model.position.y = move_toward(model.position.y, want + (sin(flex_phase) * 0.12 if want > 0.0 else 0.0), delta * 2.2)
 
 func _on_anim_finished(_n: StringName) -> void:
 	if dead:
@@ -437,6 +518,8 @@ func stop() -> void:
 
 # ------------------------------------------------------------------ main loop
 func _physics_process(delta: float) -> void:
+	if flex != null:
+		_flex_tick(delta)
 	if dead:
 		return
 	attack_cd = max(attack_cd - delta, 0.0)
