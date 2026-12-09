@@ -357,6 +357,12 @@ class MapView extends Control:
 		var origin := Vector2(Layout.X_MIN, Layout.Z_MIN)
 		var tl := size * 0.5 + (origin - center) * scale_px
 		draw_texture_rect(map_tex, Rect2(tl, Vector2(map_tex.get_width(), map_tex.get_height()) * Layout.STEP * scale_px), false)
+		# v0.10.1: Skerrow Isle and the Grey Sea around it (far west of the vale)
+		if Sea.in_island_area(Vector3(center.x, 0, center.y)):
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0.12, 0.22, 0.35))
+			var it := UIW.island_map()
+			var itl := size * 0.5 + (Vector2(Sea.ISLAND.x - Sea.SEA_HALF, Sea.ISLAND.z - Sea.SEA_HALF) - center) * scale_px
+			draw_texture_rect(it, Rect2(itl, Vector2(Sea.SEA_HALF, Sea.SEA_HALF) * 2.0 * scale_px), false)
 		# lots (houses)
 		for lot in w.build.lots:
 			var r := Rect2(w2m(lot.origin), Vector2(lot.w, lot.d) * 4.0 * scale_px)
@@ -434,6 +440,31 @@ class MapView extends Control:
 			var f2 := Game.font("title")
 			draw_string_outline(f2, Vector2(size.x * 0.5 - 5, 18), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color.BLACK)
 			draw_string(f2, Vector2(size.x * 0.5 - 5, 18), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 0.9, 0.6))
+
+static var _island_tex: ImageTexture
+
+## v0.10.1: the minimap's picture of Skerrow Isle (4 m per pixel over the isle's sea area).
+static func island_map() -> ImageTexture:
+	if _island_tex != null:
+		return _island_tex
+	var n := int(Sea.SEA_HALF * 2.0 / 4.0)
+	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+	for zi in n:
+		for xi in n:
+			var x := Sea.ISLAND.x - Sea.SEA_HALF + xi * 4.0
+			var z := Sea.ISLAND.z - Sea.SEA_HALF + zi * 4.0
+			var c := Color(0.12, 0.22, 0.35)
+			if absf(x - Sea.ISLAND.x) < Sea.ISLAND_R + 60.0 and absf(z - Sea.ISLAND.z) < Sea.ISLAND_R + 60.0:
+				var h := Sea.island_height(x, z)
+				if h < Layout.WATER_Y:
+					c = Color(0.2, 0.36, 0.5).lerp(Color(0.12, 0.22, 0.35), clampf((Layout.WATER_Y - h) / 3.0, 0, 1))
+				elif h < 1.4:
+					c = Color(0.78, 0.72, 0.52)
+				else:
+					c = Color(0.36, 0.5, 0.24).lerp(Color(0.55, 0.53, 0.48), clampf((h - 9.0) / 6.0, 0, 1))
+			img.set_pixel(xi, zi, c)
+	_island_tex = ImageTexture.create_from_image(img)
+	return _island_tex
 
 static func bake_map(w) -> ImageTexture:
 	## One pixel per 2 m heightmap vertex, coloured by biome, roads, rock, water and trees.

@@ -230,7 +230,7 @@ func _build_ship() -> void:
 func _moor() -> void:
 	ship.global_position = moor_pos
 	ship.rotation.y = PI          # bow (+z in the model) to the north, towards the isle
-	ship.visible = Game.flags.get("skerrow_visited", false)
+	ship.visible = true   # v0.10.1: the Gull is always at the jetty when she is not at sea
 	helm.set_active(false)
 
 func deck_point(local: Vector3) -> Vector3:
@@ -504,7 +504,7 @@ func _chest(id: String, kind: String, lvl: int, p: Vector3, yaw: float) -> void:
 func _scatter() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1717
-	var trees := ["tree_1", "tree_2", "tree_3", "pine_2", "pine_4", "twisted_tree", "tree_4"]
+	var trees := ["tree_1", "tree_2", "tree_3", "pine_2", "pine_4", "tree_5", "tree_4"]   # no twisted (red-leaved) trees
 	var placed := 0
 	for k in 900:
 		if placed >= 70:
@@ -547,7 +547,7 @@ func _scatter() -> void:
 		var z := I.z + sin(a) * r
 		if Sea.island_height(x, z) < 1.4 or trail_dist(x, z) < 2.0 or not _clear(x, z, 9.0):
 			continue
-		_prop("nature", ["grass_tall", "fern", "bush_1", "bush_2"][k % 4], Vector3(x, 0, z), rng.randf() * TAU, rng.randf_range(0.7, 1.1) * (0.25 if k % 4 == 1 else 1.0), false)
+		_prop("nature", ["grass_tall", "fern", "grass_tall", "fern"][k % 4], Vector3(x, 0, z), rng.randf() * TAU, rng.randf_range(0.7, 1.1) * (0.25 if k % 4 == 1 else 1.0), false)
 
 func _clear(x: float, z: float, r: float) -> bool:
 	for c in [camp, crown, wreck_land]:

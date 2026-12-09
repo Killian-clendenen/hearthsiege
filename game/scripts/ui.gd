@@ -634,8 +634,9 @@ func _process(delta: float) -> void:
 				boss_frame.create_tween().tween_property(boss_frame, "modulate:a", 0.0, 2.0)
 				boss_ref = null
 				boss_fading = true
-		elif world.player and boss_ref.global_position.distance_to(world.player.global_position) > 80.0:
-			hide_boss()   # left it behind (e.g. walked out of an interior)
+		elif world.player and (boss_ref.global_position.distance_to(world.player.global_position) > 80.0 \
+				or (boss_ref.target == null and boss_ref.global_position.distance_to(world.player.global_position) > 30.0)):
+			hide_boss()   # left it behind (walked out of an interior, or it gave up the chase)
 	elif boss_frame.visible and (boss_frame.modulate.a <= 0.01 or not boss_fading):
 		boss_frame.visible = false
 	# zone title

@@ -1168,6 +1168,9 @@ func _boss_think() -> void:
 		if world():
 			world().on_boss_engaged(self)
 		return
+	# v0.10.1: back in the fight after the bar was hidden (it gave up the chase earlier)
+	if world() and world().ui and world().ui.boss_ref == null and not world().ui.boss_frame.visible:
+		world().on_boss_engaged(self)
 	var frac := hp / max_hp
 	if (boss_phase == 1 and frac < 0.66) or (boss_phase == 2 and frac < 0.33):
 		boss_phase += 1
