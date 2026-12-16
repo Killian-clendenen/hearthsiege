@@ -1547,14 +1547,14 @@ func _refresh_chest() -> void:
 
 # --------------------------------------------------------------- shop
 func _build_shop() -> void:
-	var v := _window("shop", "Tobin's Wares", Vector2(600, 680), Vector2(60, 90))
+	var v := _window("shop", "Tobin's Wares", Vector2(600, 760), Vector2(60, 60))
 	v.add_child(_label("Click to buy. Click items in your pack to sell them.", 15, "body", Color(0.7, 0.62, 0.5)))
 	var grid := GridContainer.new()
 	grid.columns = 8
 	grid.add_theme_constant_override("h_separation", 5)
 	grid.add_theme_constant_override("v_separation", 5)
 	v.add_child(grid)
-	for i in 24:
+	for i in 32:   # v0.14: room for the backpack
 		var sl := UIW.ItemSlot.new(62)
 		sl.index = i
 		sl.tip_owner = self
