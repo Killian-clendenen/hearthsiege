@@ -1,4 +1,4 @@
-HEARTHSIEGE 0.12.0 -  a Dungeon Siege-style action RPG with home building
+HEARTHSIEGE 0.13.0 - A TALE OF VAEL - a Dungeon Siege-style action RPG
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (the game
 data is in Hearthsiege.pck next to it). Needs a Vulkan-capable GPU (any gaming PC
@@ -18,6 +18,23 @@ UNZIP ONCE, THEN THE GAME UPDATES ITSELF
   them. They are also backed up to its "backups" folder before every update,
   on the first start of a new version and before a restore (newest 10 kept).
   Main menu > Backups lists them and can restore one.
+
+NEW IN 0.13.0 - A TALE OF VAEL
+- The story now takes place in the Western Reach of the Kingdom of Vael, in
+  the year 1328. The new intro tells the founding of Vael, the Seck War, Eira
+  Vey, the Fracture and the failing seals.
+- Lady Ilse Vey (formerly Elder Maren) gives the main quest, Act I - The
+  Fraying Seals, in 7 steps: missing sheep, Seck-tainted beasts, a dead
+  courier, Seck thralls in Greyholm Catacombs, the binding shard, Malyth in
+  the Underhalls, and the ending at her hall. Act II is coming later. A
+  violet light shows where to go next.
+- Saltmere is now Stoneford, a Meister port. Castle Varn is now Fort Varn, a
+  ruined Legion outpost. The dark elves are now Seck thralls.
+- Two new companions you can recruit: Garran Tull (a retired Legion scout,
+  by the north gate) and Snikket (a goblin trader, by Tobin's stall).
+- 15 lore books to read. They collect in the Codex at the top of the
+  Journal (J).
+- Older saves get Act I too, with the steps you have already done ticked off.
 
 NEW IN 0.12.0
 - The self-updater, save backups and the Backups screen described above.
@@ -58,14 +75,14 @@ NEW IN 0.10.1 (fixes)
 NEW IN 0.10.0 (the coast and the Grey Sea)
 - The vale now ends in a beach and the sea to the east, and the Saltrun river
   runs down to it, with bridges where roads cross it.
-- Saltmere, a port town on the coast. Corwin the ferryman rows you between
-  Saltmere, Reedford Landing and Wreckers' Cove (Esc skips the ride).
+- Stoneford, a port town on the coast. Corwin the ferryman rows you between
+  Stoneford, Reedford Landing and Wreckers' Cove (Esc skips the ride).
 - Pirates hold Wreckers' Cove. The Drowned Ones walk the shore at night.
 - Captain Marrow (at the end of the pier) sails you to Skerrow Isle for 40
   gold. On the first crossing a giant squid attacks the ship: fight it from
   the deck, gather its spoils, then take the helm (F) to sail on.
 - On Skerrow Isle: Captain Blackwake's camp and hoard, a haunted wreck and
-  Saltmere's stolen strongbox. Board the Gull at the isle's jetty to go home.
+  Stoneford's stolen strongbox. Board the Gull at the isle's jetty to go home.
 - New quests from Ysolde, Nella and Marrow.
 
 NEW IN 0.9.0 (monster visuals)
@@ -129,12 +146,12 @@ NEW IN 0.6.0 (models)
 - Matte, muted materials on the remaining low-poly creatures.
 
 NEW IN 0.5.0 (the world)
-- Landmarks with their own interiors (entered through a fade): Castle Varn Keep,
+- Landmarks with their own interiors (entered through a fade): Fort Varn Keep,
   Greyholm Catacombs under the cemetery, Mossback Cave, an abandoned farmhouse
   and the Widow's Cottage. Each has monsters, chests and a secret room behind a
   cracked wall (search it). A hidden grove with a shrine waits to be found.
 - Quests: rescue Tamsin (Mossback Cave), the Widow's Locket and Tobin's Ledger
-  (lost items), the Bandit Lord (Castle Varn) and Hold the Line (village raids).
+  (lost items), the Bandit Lord (Fort Varn) and Hold the Line (village raids).
 - Raids: goblins, skeletons, orcs or lizardmen march on Hearthvale every few days.
 - Wandering encounters on the roads: merchant, healer, lost child, pilgrim -
   or bandits, cultists, an ogre warband, a giant and, rarely, a dragon.
@@ -185,7 +202,7 @@ NEW IN 0.2.0
   Alchemy tab of the crafting bench.
 
 GETTING STARTED
-- New Game -> pick a seed (or keep the random one) -> talk to Elder Maren (hooded woman with the "!" by the big house)
+- New Game -> pick a seed (or keep the random one) -> talk to Lady Ilse Vey (the dark-haired woman with the "!" by the big hall)
 - She gives you two quests: clear the goblin camp, and build a home on your plot
   (the gold-outlined field east of the village square). Beat the goblins and a
   third quest sends you into Hollowmere Crypt to face the Bone Warden.

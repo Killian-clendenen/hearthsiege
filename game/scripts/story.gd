@@ -68,6 +68,8 @@ func _road_near(p: Vector3) -> Vector3:
 
 func _clear_around(p: Vector3, r: float) -> void:
 	world.clear_resources(Rect2(p.x - r, p.z - r, r * 2, r * 2))
+	if world.veg:
+		world.veg.bare_spots.append([Vector2(p.x, p.z), minf(r, 3.5)])
 
 func _prop(dir: String, name_: String, p: Vector3, yaw := 0.0, sc := 1.0, parent: Node3D = null) -> Node3D:
 	var m := Assets.model(dir, name_)
@@ -143,6 +145,8 @@ func _build_books() -> void:
 			_clear_around(at, 2.5)
 		else:
 			at.y = world.terrain.height_at(at.x, at.z)
+			if world.veg:
+				world.veg.bare_spots.append([Vector2(at.x, at.z), 1.6])
 		var b := LoreBook.new()
 		b.name = "Lore_" + id
 		b.book_id = id
@@ -284,6 +288,8 @@ func _process(delta: float) -> void:
 		return
 	_t = 0.5
 	if not _restored or (Game.quest_state(Q) == "inactive" and _should_start()):
+		if not _restored:
+			_unblock_books()
 		_restored = true
 		restore()
 	if step_id() == "tainted":
@@ -292,6 +298,50 @@ func _process(delta: float) -> void:
 			_spawn_tainted()   # beasts lost to streaming come back while you're away
 	_refresh_beacon()
 	_banter_tick()
+
+## Moves any reading table that ended up inside a building, wall or rock to free ground nearby
+## (run once the physics world exists, on the first tick).
+func _blocked(at: Vector3, self_body: CollisionObject3D) -> bool:
+	for lot in world.build.lots:
+		if lot.contains_xz(at, 1.0):
+			return true   # inside (or against) a house
+	var space := world.get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(1.8, 1.4, 1.8)
+	q.shape = bs
+	q.transform = Transform3D(Basis(), at + Vector3.UP * 0.95)
+	q.collision_mask = 1
+	if self_body:
+		q.exclude = [self_body.get_rid()]
+	for h in space.intersect_shape(q, 8):
+		var c = h["collider"]
+		if c is Actor or c == world.terrain or (c is Node and world.terrain and world.terrain.is_ancestor_of(c)):
+			continue
+		return true
+	return false
+
+func _unblock_books() -> void:
+	for id in books:
+		var b: LoreBook = books[id]
+		if not is_instance_valid(b) or not _blocked(b.global_position, b):
+			continue
+		var done := false
+		var r := 2.0
+		while r <= 12.0 and not done:
+			for k in 12:
+				var a := k * TAU / 12.0
+				var q := b.global_position + Vector3(cos(a) * r, 0, sin(a) * r)
+				if Layout.water_depth(q.x, q.z) >= -0.4 or Layout.in_dungeon(q.x, q.z, 1.0):
+					continue
+				q.y = world.terrain.height_at(q.x, q.z)
+				if not _blocked(q, b):
+					b.global_position = q
+					if world.veg:
+						world.veg.bare_spots.append([Vector2(q.x, q.z), 2.0])
+					done = true
+					break
+			r += 1.5
 
 # ================================================================== companion banter
 const BANTER := {
@@ -549,15 +599,17 @@ class LoreBook extends StaticBody3D:
 		cs.position.y = 0.5
 		add_child(cs)
 	func dress() -> void:
-		var t := Assets.model("furniture", "table_small")
+		var t := Assets.model("furniture", "table_small")   # 1 m cube, top at y = 1
 		add_child(t)
-		var b := Assets.model("furniture", "book_set")
+		t.scale = Vector3(0.95, 0.85, 0.75)
+		var b := Assets.model("furniture", "book_set")      # 0.78 x 0.5 x 0.37, centred
 		add_child(b)
-		b.position = Vector3(0, 0.78, 0)
-		b.scale = Vector3.ONE * 0.8
-		var c := Assets.model("dungeon", "candle_lit")
+		b.position = Vector3(-0.08, 0.85 + 0.25 * 0.6, 0)
+		b.scale = Vector3.ONE * 0.6
+		var c := Assets.model("dungeon", "candle_lit")      # ~1 m tall
 		add_child(c)
-		c.position = Vector3(0.36, 0.78, 0.12)
+		c.position = Vector3(0.34, 0.85, 0.16)
+		c.scale = Vector3.ONE * 0.28
 		glow = OmniLight3D.new()
 		glow.light_color = Color(1.0, 0.75, 0.45)
 		glow.light_energy = 0.9

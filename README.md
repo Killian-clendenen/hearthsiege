@@ -1,11 +1,38 @@
-# Hearthsiege
+# Hearthsiege - A Tale of Vael
 
-*Defend the vale. Build a home.*
+*Defend the Reach. Build a home. Mind the seals.*
 
-**Version 0.12.0**
+**Version 0.13.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.13.0 (A Tale of Vael)
+The game now follows Killian's setting, the Kingdom of Vael (see [docs/LORE.md](docs/LORE.md)).
+Nothing was removed: places and people were renamed and given a place in the story.
+- **The Western Reach, 1328.** Hearthvale is a Vey holding on the border of the Kingdom of Vael.
+  The skippable intro now tells the founding of Vael, the Seck War and Eira Vey, the Fracture and
+  the failing seals. The title reads *Hearthsiege - A Tale of Vael*.
+- **Lady Ilse Vey** (formerly Elder Maren) heads the Vey family and gives the main quest.
+  Captain Hale is a Ninth Legion veteran, **Stoneford** (formerly Saltmere) is a Meister port with
+  Factor Ysolde, **Fort Varn** is a ruined Legion outpost, and the dark elves are **Seck thralls and
+  spell-weavers** under **Malyth the Seck-Touched**.
+- **Act I - The Fraying Seals**, a 7-step main quest. You'll find sheep gone missing, Seck-tainted
+  wolves and a bear with a violet glow, a dead Circle courier and his letter, Seck thralls in
+  Greyholm Catacombs, a binding shard that opens the Underhalls, and Malyth. It ends at Lady Vey's
+  hall with the hook for Act II (the shard must go to Greyhaven). The tracker shows the current
+  step, and a violet light marks where to go.
+- **Four companions:** Bryn (a farmer's son) and Elara Thorne (an expelled Circle apprentice) as
+  before, plus **Garran Tull** (a retired Legion scout with a crossbow, by the north gate) and
+  **Snikket** (a treaty-goblin trader with daggers, by Tobin's stall). Talk to them to recruit them.
+  Companions now chat now and then when nothing is attacking you.
+- **15 lore books, letters and inscriptions** around the Reach, at Fort Varn, Stoneford, the goblin
+  village, the cemetery, the crypt and the troll hills. Each one you read goes into the
+  **Codex** at the top of the Journal (J). Signposts at the gates point to Ironhold, Greyhaven and
+  the Hollow Peaks, Envoy Sera Ashdown of the Circle waits in the village, and sleeping at night
+  brings dreams of a cold voice under the mountain.
+- **Older saves** get Act I automatically. Steps you've already done (for example if you've
+  cleared Greyholm or killed Malyth) are ticked off.
 
 ## What's new in 0.12.0 (the game updates itself)
 - **Unzip once, then the game updates itself.** On the main menu Hearthsiege quietly asks GitHub
@@ -60,13 +87,13 @@ Lead a small party across a randomly generated vale: a walled goblin village, wo
 ## What's new in 0.10.0 (the coast and the Grey Sea)
 
 - **The coast:** the vale now ends in a beach and open sea in the east. The **Saltrun** river runs from the hills to the sea, with timber bridges where roads cross it. Nobody swims: deep water stops you at the edge.
-- **Saltmere:** a port town on the coast (a safe zone) with a pier, a harbormaster, a fishwife's stall, a tavern and Captain Marrow's sloop, the *Gull*.
-- **Rowboats:** Corwin the ferryman rows you between Saltmere, Reedford Landing on the river and Wreckers' Cove (10 gold). You watch the ride, and Esc skips it.
-- **Pirates:** cutlass pirates and crossbow gunners hold **Wreckers' Cove** (*Wreckers' Cove*, from Harbormaster Ysolde).
+- **Stoneford:** a port town on the coast (a safe zone) with a pier, a harbormaster, a fishwife's stall, a tavern and Captain Marrow's sloop, the *Gull*.
+- **Rowboats:** Corwin the ferryman rows you between Stoneford, Reedford Landing on the river and Wreckers' Cove (10 gold). You watch the ride, and Esc skips it.
+- **Pirates:** cutlass pirates and crossbow gunners hold **Wreckers' Cove** (*Wreckers' Cove*, from Factor Ysolde).
 - **The Drowned Ones:** pale, weed-green dead that walk the Saltshore at night only, including hulking Drowned Brutes (*The Drowned Tide*, from Nella).
 - **Ship passage:** Captain Marrow sails you to **Skerrow Isle** for 40 gold. You stand on deck as the Gull crosses the Grey Sea.
 - **The giant squid:** on the first crossing, **The Thing Below** rises beside the ship. It strikes across the deck, slams its arms down on the party and sends Drowned Ones over the rail. Kill it, gather its spoils from the deck and take the helm to sail on (*The Thing Below*).
-- **Skerrow Isle:** a wooded island with a jetty, Blackwake's pirate camp, a wreck haunted by the Drowned, chests, and **Captain Blackwake** with his hoard on the island's crown. He carries Saltmere's strongbox. Bring it back to Ysolde (*Blackwake's Hoard*, legendary reward). From the isle's jetty, the Gull takes you home.
+- **Skerrow Isle:** a wooded island with a jetty, Blackwake's pirate camp, a wreck haunted by the Drowned, chests, and **Captain Blackwake** with his hoard on the island's crown. He carries Stoneford's strongbox. Bring it back to Ysolde (*Blackwake's Hoard*, legendary reward). From the isle's jetty, the Gull takes you home.
 - **New loot:** pearls (a gem that sells well).
 
 ## What's new in 0.9.0 (monster visuals)
@@ -112,8 +139,8 @@ Lead a small party across a randomly generated vale: a walled goblin village, wo
 ## What's new in 0.7.0 (a proper start, creatures that fight)
 
 - **Story intro:** a new game (with *Play the story intro and tutorial* ticked) opens on slow camera flights over the vale, the goblin village and the crypt at dusk, with narration cards that set up who you are and why you came. Space or Esc skips it, a click moves to the next card.
-- **A calm arrival:** you walk in along the north road on a quiet morning and Captain Hale meets you at the gate and sends you to Elder Maren. Nothing can hurt you until you take control.
-- **A guided first day:** eleven short objectives that open one system at a time: talk to Maren, find the well (moving and the camera), equip your sword and shield, drive off a goblin whelp by the south gate (a safe first fight), pick up its loot, gather wood and stone, claim your plot and build a floor, doorway and door, cook at the new campfire in the square, recruit Bryn the smith, take a bounty from the quest board, and report back. Elara waits near the farm and can join any time. Skip it from the pause menu or by telling Maren you know your way around.
+- **A calm arrival:** you walk in along the north road on a quiet morning and Captain Hale meets you at the gate and sends you to Lady Ilse Vey. Nothing can hurt you until you take control.
+- **A guided first day:** eleven short objectives that open one system at a time: talk to Ilse, find the well (moving and the camera), equip your sword and shield, drive off a goblin whelp by the south gate (a safe first fight), pick up its loot, gather wood and stone, claim your plot and build a floor, doorway and door, cook at the new campfire in the square, recruit Bryn the smith, take a bounty from the quest board, and report back. Elara waits near the farm and can join any time. Skip it from the pause menu or by telling Ilse you know your way around.
 - **Objective tracker, waypoints and tips:** a panel above the quest list shows the current step and how far away it is, a golden beacon marks the spot in the world, an arrow at the screen edge points to it when it is off screen, and one-time tips explain each new system (low health, nightfall, levelling up...). Turn tips off in Settings or from the tip itself.
 - **A gentle first day:** while the tutorial runs (or on day 1 if you skip it) there are no wandering war bands or raids, Captain Hale won't sound the horn, and within 260 m of Hearthvale the big creatures leave you alone unless attacked; wolves and goblins notice you later.
 - **Every creature fights:** all 24 hostile types were audited with an automated probe (spawn each next to the hero and out of range, time the first hit). Archers and bandit archers now shoot, cultists, shamans and skeleton mages cast instead of punching at range; ogres, the giant, the bandit lord and Grub swing two-handed; the bear rears up and lunges; the dragon no longer freezes on a missing animation; raiders march into the square instead of milling at the gate; creatures no longer give up on prey standing near their den because the path detoured; creatures that can't get home settle where they are instead of walking in place. Deer and stags bolt in a straight line instead of dithering.
@@ -128,9 +155,9 @@ Lead a small party across a randomly generated vale: a walled goblin village, wo
 
 ## What's new in 0.5.0 (the world)
 
-- **Landmarks with interiors:** Castle Varn, Greyholm Cemetery, Mossback Cave, an Abandoned Farmstead and the Widow's Cottage stand out in the vale, each with a door into its own interior (Castle Varn Keep, Greyholm Catacombs, the cave, the farmhouse cellar, the cottage). Going in or out fades through black; interiors have their own monsters, chests and lighting, and are shown on the map.
+- **Landmarks with interiors:** Fort Varn, Greyholm Cemetery, Mossback Cave, an Abandoned Farmstead and the Widow's Cottage stand out in the vale, each with a door into its own interior (Fort Varn Keep, Greyholm Catacombs, the cave, the farmhouse cellar, the cottage). Going in or out fades through black; interiors have their own monsters, chests and lighting, and are shown on the map.
 - **Secrets:** every interior hides a cracked wall - search it (click or **F**) and it slides away to a hidden room with loot. A hidden grove with a shrine (pray once a day for a full heal and a blessing) appears on the map only once you find it.
-- **Quests:** *Lost in the Fen* (rescue Marta's daughter Tamsin from the lizardmen in Mossback Cave - she then lives in Hearthvale), *The Widow's Locket* (lost item, catacombs), *Tobin's Ledger* (lost item, farmstead cellar), *The Bandit Lord* (storm Castle Varn Keep) and the repeatable *Hold the Line*.
+- **Quests:** *Lost in the Fen* (rescue Marta's daughter Tamsin from the lizardmen in Mossback Cave - she then lives in Hearthvale), *The Widow's Locket* (lost item, catacombs), *Tobin's Ledger* (lost item, farmstead cellar), *The Bandit Lord* (storm Fort Varn Keep) and the repeatable *Hold the Line*.
 - **Village raids:** every few days (or when Captain Hale warns you) a war band of goblins, skeletons, orcs or lizardmen marches on Hearthvale's gate. Raiders ignore the safe zone; the guards fight with you.
 - **Wandering encounters:** on the roads you may meet a travelling merchant, a healer, a lost child (bring them home for a reward) or a pilgrim - or bandits, a cultist band and its leader, an ogre warband, a giant, and (rarely, from day 3 and level 5) a dragon.
 - **More people:** Marta, Old Hessa, Captain Hale, Farmer Oswin, Brother Aldo and Pip in Hearthvale, plus Tamsin once rescued.
@@ -219,7 +246,7 @@ Saves and settings live in `%APPDATA%\Godot\app_userdata\Hearthsiege\`.
 | Save / load | **F5** quick save, **F9** quick load (autosave every 3 min and when you sleep) |
 | Build mode | **B** toggle; left-click place; right-click or **X** remove (full refund); **R** rotate; **PgUp/PgDn** upper/ground floor; **1-8** pick piece. Garden Bed and Campfire go on open ground on your plot |
 
-Getting started: New Game → pick a seed (or keep the random one) → talk to Elder Maren (the "!" by the big house) for your quests. Build on the gold-outlined plot east of the village square. Wood comes from clicking trees, stone from big rocks, or buy both from Tobin the Trader. Hunter Wren tells you where the game is.
+Getting started: New Game → pick a seed (or keep the random one) → talk to Lady Ilse Vey (the "!" by the big house) for your quests. Build on the gold-outlined plot east of the village square. Wood comes from clicking trees, stone from big rocks, or buy both from Tobin the Trader. Hunter Wren tells you where the game is.
 
 ## Editing the game
 

@@ -236,7 +236,13 @@ func _chunk_rng(c: Vector2i, salt: int) -> RandomNumberGenerator:
 	r.seed = hash([Layout.seed_value, c.x, c.y, salt])
 	return r
 
+## v0.13: story props (the sheep remains, the courier, reading tables) keep the grass off them.
+var bare_spots: Array = []   # [Vector2 centre, radius]
+
 func _ground_ok(x: float, z: float, margin: float) -> bool:
+	for b in bare_spots:
+		if Vector2(x, z).distance_to(b[0]) < float(b[1]) + margin:
+			return false
 	if Layout.plot_rect().grow(margin).has_point(Vector2(x, z)):
 		return false
 	if Layout.dungeon_dist(x, z) < 3.0 + margin:
