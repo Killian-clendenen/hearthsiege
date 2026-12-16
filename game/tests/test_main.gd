@@ -882,6 +882,9 @@ func run(m) -> void:
 		var it4 = Game.inventory[i4]
 		if it4 != null and Game.BASES[it4["base"]].get("tool", "") == "mining":
 			Game.inventory[i4] = null
+	for b4 in Game.BELT_SIZE:   # v0.14: tools hang on the belt too
+		if Game.belt[b4] != null and Game.BASES[Game.belt[b4]["base"]].get("tool", "") == "mining":
+			Game.belt[b4] = null
 	p4.harvest = null
 	iron4.interact(p4)
 	ok(p4.harvest == null and "needs" in iron4.interact_name(), "iron vein refuses a bare-handed miner (%s)" % iron4.interact_name())
@@ -1475,6 +1478,8 @@ func run(m) -> void:
 	await _act1_test()
 	print("[v0.13.1 distinct enemies]")
 	await _families_test()
+	print("[v0.14 inventory]")
+	await _inventory_test()
 
 	print("== RESULT: %d passed, %d failed ==" % [passed, failed])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path))
@@ -2189,4 +2194,173 @@ func _families_test() -> void:
 	for o in wolves + [b, g, tr, ar, bo, tb]:
 		if is_instance_valid(o):
 			(o as Node).queue_free()
+	world.god_mode = false
+
+func _inventory_test() -> void:
+	var ui: GameUI = main.ui
+	var p := world.player
+	world.god_mode = true
+	ui.open_window("inventory")
+	await secs(0.1)
+	# a clean pack to work with
+	var saved_inv: Array = Game.inventory.duplicate()
+	var saved_belt: Array = Game.belt.duplicate()
+	var saved_eq: Dictionary = Game.equipment.duplicate()
+	for i in Game.INV_SIZE:
+		Game.inventory[i] = null
+	for i in Game.BELT_SIZE:
+		Game.belt[i] = null
+	Game.inventory_changed.emit()
+	ok(Game.INV_SIZE == 40 and Game.bag_tier == 0 and ui.inv_slots.size() == Game.MAX_INV and ui.inv_slots[39].visible and not ui.inv_slots[40].visible, "the starting pack has 40 slots (64 built, 24 hidden)")
+	# tools and lights go onto the belt by themselves and still count
+	Game.add_item(Game.make_item("iron_pick"))
+	Game.add_item(Game.make_item("lantern"))
+	Game.add_item(Game.make_item("bone_pick"))   # second mining tool: pack
+	ok(Game.belt[0] != null and Game.belt[0]["base"] == "iron_pick" and Game.belt[1] != null and Game.belt[1]["base"] == "lantern", "new tools and lights hook onto the tool belt")
+	ok(Game.count_item("bone_pick") == 1 and Game.belt.filter(func(x): return x != null and x["base"] == "bone_pick").is_empty(), "a second tool of the same kind goes in the pack")
+	ok(Game.tool_tier("mining") == 3 and Game.best_light() == "lantern", "belt tools and lights work from the belt")
+	# drag and drop: pack -> pack (move), stacking, swap
+	Game.inventory[0] = Game.make_item("potion_health", 0, 3)
+	Game.inventory[5] = Game.make_item("potion_health", 0, 2)
+	Game.inventory[6] = Game.make_item("sword", 1)
+	ui.drop_on(ui.inv_slots[5], {"hs_item": true, "src": "inv", "i": 0, "slot": ""})
+	ok(Game.inventory[0] == null and int(Game.inventory[5]["count"]) == 5, "drag a potion stack onto another to merge them")
+	ui.drop_on(ui.inv_slots[6], {"hs_item": true, "src": "inv", "i": 5, "slot": ""})
+	ok(Game.inventory[6]["base"] == "potion_health" and Game.inventory[5]["base"] == "sword", "drag onto an occupied slot swaps the items")
+	ok(not ui.can_drop_on(ui.belt_slots[2], {"hs_item": true, "src": "inv", "i": 5, "slot": ""}), "a sword can't go on the tool belt")
+	# drag onto the weapon slot equips, drag off unequips
+	ok(ui.can_drop_on(ui.eq_slots["weapon"], {"hs_item": true, "src": "inv", "i": 5, "slot": ""}) and not ui.can_drop_on(ui.eq_slots["helmet"], {"hs_item": true, "src": "inv", "i": 5, "slot": ""}), "the sword fits the weapon slot, not the helmet")
+	ui.drop_on(ui.eq_slots["weapon"], {"hs_item": true, "src": "inv", "i": 5, "slot": ""})
+	ok(Game.equipment["weapon"] != null and Game.equipment["weapon"]["base"] == "sword", "drag a sword onto the weapon slot to equip it")
+	ui.drop_on(ui.inv_slots[20], {"hs_item": true, "src": "eq", "i": 0, "slot": "weapon"})
+	ok(Game.equipment["weapon"] == null and Game.inventory[20] != null and Game.inventory[20]["base"] == "sword", "drag it back into the pack to unequip it")
+	# right-click use
+	ui._inv_right(20)
+	ok(Game.equipment["weapon"] != null and Game.equipment["weapon"]["base"] == "sword" and Game.inventory[20] == null, "right-click a sword equips it")
+	p.hp = p.max_hp * 0.5
+	p.spell_cd["potion"] = 0.0
+	ui._inv_right(6)
+	ok(Game.count_item("potion_health") == 4 and p.hp > p.max_hp * 0.5, "right-click a potion drinks it")
+	var bp_i := Game.free_slot(Game.inventory)
+	Game.inventory[bp_i] = Game.make_item("bone_pick")
+	ui._inv_right(bp_i)
+	ok(Game.belt[0]["base"] == "bone_pick" and Game.count_item("iron_pick") == 1, "right-click a tool swaps it onto the belt")
+	ui.quick_move("belt", 0)
+	ok(Game.belt[0] == null and Game.count_item("bone_pick") == 2 and Game.belt.filter(func(x): return x != null and x["base"] == "bone_pick").is_empty(), "shift-click a belt tool sends it back to the pack")
+	# hotbar: drag an item on, keys bind on hover, right-click clears, abilities drag back
+	var hb0: Array = Game.hotbar.duplicate()
+	Game.inventory[30] = Game.make_item("potion_mana", 0, 2)
+	Game.inventory[29] = Game.make_item("helm", 0)
+	ok(ui.can_drop_hot(6, {"hs_item": true, "src": "inv", "i": 30, "slot": ""}) and not ui.can_drop_hot(6, {"hs_item": true, "src": "inv", "i": 29, "slot": ""}), "the hotbar takes potions but not helmets")
+	Game.inventory[29] = null
+	Game.inventory[31] = Game.make_item("cooked_meat", 0, 3) if Game.BASES.has("cooked_meat") else Game.make_item("potion_greater", 0, 3)
+	var food_id: String = Game.inventory[31]["base"]
+	ui.drop_hot(6, {"hs_item": true, "src": "inv", "i": 31, "slot": ""})
+	ok(Game.hotbar[6] == food_id and ui.hot_slots[6].ability == food_id, "drag food onto hotbar slot 7")
+	ui.hovered_slot = ui.inv_slots[30]
+	ok(ui.try_hotkey_assign(7) and Game.hotbar[7] == "potion_mana", "hover a potion and press 8 to bind it")
+	ui.hovered_slot = null
+	ui.drop_hot(0, {"hs_hot": true, "id": Game.hotbar[7], "from": 7})
+	ok(Game.hotbar[0] == "potion_mana" and Game.hotbar[7] == "power_strike", "drag hotbar slots to swap them")
+	var meat0 := Game.count_item(food_id)
+	p.spell_cd["potion"] = 0.0
+	ui.ctrl.use_slot(Game.hotbar[6])
+	ok(Game.count_item(food_id) == meat0 - 1, "pressing the hotbar key uses the bound item")
+	ui.hot_slots[6].on_right.call()
+	ok(Game.hotbar[6] == "", "right-click a hotbar slot clears it")
+	ui.drop_hot(6, {"hs_hot": true, "id": "fireball", "from": -1})
+	ok(Game.hotbar[6] == "fireball" and Game.hotbar.count("fireball") == 1, "drag an ability tile onto the bar (it moves, no duplicates)")
+	Game.hotbar = hb0
+	ui._refresh_hotbar_icons()
+	# sort
+	Game.inventory[33] = Game.make_item("potion_health", 0, 1)
+	Game.inventory[2] = Game.make_item("helm", 1)
+	Game.inventory[38] = Game.make_item("hide", 0, 4)
+	Game.inventory[12] = Game.make_item("axe", 2)
+	Game.sort_items(Game.inventory)
+	var bases: Array = []
+	for i in Game.INV_SIZE:
+		if Game.inventory[i] != null:
+			bases.append(Game.inventory[i]["base"])
+	var compact := true
+	for i in bases.size():
+		compact = compact and Game.inventory[i] != null
+	ok(compact and bases[0] == "axe" and bases.find("helm") < bases.find("potion_health") and bases.find("potion_health") < bases.find("hide") and bases.count("potion_health") == 1 and Game.count_item("potion_health") == 5, "Sort: weapons, armour, tools, potions, materials; stacks merged (%s)" % [bases])
+	# chests: shift-click store/take, drag, take all, stack matching, sort
+	var chest: BuildPiece = null
+	for l in world.build.lots:
+		for bp in l.pieces.values():
+			if (bp as BuildPiece).def_id == "chest":
+				chest = bp
+	if chest == null:
+		var fake := BuildPiece.new()
+		fake.def_id = "chest"
+		fake.data = {"items": []}
+		fake.data["items"].resize(Game.CHEST_SIZE)
+		add_child(fake)
+		chest = fake
+	var saved_chest: Array = chest.data["items"].duplicate()
+	for i in chest.data["items"].size():
+		chest.data["items"][i] = null
+	ui.open_chest(chest)
+	await secs(0.1)
+	chest.data["items"][3] = Game.make_item("hide", 0, 2)
+	var hide_i := -1
+	var pot_i := -1
+	for i in Game.INV_SIZE:
+		if Game.inventory[i] != null and Game.inventory[i]["base"] == "hide":
+			hide_i = i
+		if Game.inventory[i] != null and Game.inventory[i]["base"] == "potion_health":
+			pot_i = i
+	ui.quick_move("inv", pot_i)
+	ok(Game.count_item("potion_health") == 0 and chest.data["items"].any(func(x): return x != null and x["base"] == "potion_health"), "shift-click a pack item stores it in the open chest")
+	ok(ui.chest_stack_matching() == 1 and Game.count_item("hide") == 0 and int(chest.data["items"][3]["count"]) == 6, "Stack matching puts hide onto the chest's hide")
+	var ci := -1
+	for i in chest.data["items"].size():
+		if chest.data["items"][i] != null and chest.data["items"][i]["base"] == "potion_health":
+			ci = i
+	ui.drop_on(ui.inv_slots[35], {"hs_item": true, "src": "chest", "i": ci, "slot": ""})
+	ok(Game.inventory[35] != null and Game.inventory[35]["base"] == "potion_health" and chest.data["items"][ci] == null, "drag from the chest into a pack slot")
+	ui.drop_on(ui.chest_slots[10], {"hs_item": true, "src": "inv", "i": 35, "slot": ""})
+	ok(chest.data["items"][10] != null and chest.data["items"][10]["base"] == "potion_health", "drag from the pack into a chest slot")
+	Game.sort_items(chest.data["items"])
+	ok(chest.data["items"][0]["base"] == "potion_health" and chest.data["items"][1]["base"] == "hide" and chest.data["items"][2] == null, "sort the chest")
+	ui.quick_move("chest", 0)
+	ok(Game.count_item("potion_health") == 5 and chest.data["items"][0] == null, "shift-click a chest item takes it")
+	for i in chest.data["items"].size():
+		chest.data["items"][i] = saved_chest[i] if i < saved_chest.size() else null
+	ui.close_window("chest")
+	# backpacks: craft, right-click, bigger pack, saved
+	ok(GameUI.salvage_recipe(Game.make_item("pack_leather")).size() > 0, "a backpack has a recipe at the workbench")
+	for i in Game.INV_SIZE:
+		if Game.inventory[i] == null:
+			Game.inventory[i] = Game.make_item("hide", 0, 1) if i % 2 == 0 else Game.make_item("sword", 0)
+	ok(Game.free_slot(Game.inventory) < 0, "fill the pack")
+	Game.inventory[1] = Game.make_item("pack_reinforced")
+	Game.inventory[3] = Game.make_item("pack_leather")
+	ui._inv_right(1)
+	ok(Game.bag_tier == 2 and Game.INV_SIZE == 56 and Game.inventory.size() >= 56 and Game.inventory[1] == null and ui.inv_slots[55].visible and not ui.inv_slots[56].visible, "right-click a Reinforced Backpack: 56 slots")
+	ui._inv_right(3)
+	ok(Game.bag_tier == 2 and Game.inventory[3] != null, "a smaller backpack is refused")
+	ok(Game.add_item(Game.make_item("sword", 0)), "the new slots take items")
+	ok(Game.save_game(), "save with the bigger pack")
+	var d := Game.read_save()
+	ok(int(d.get("bag_tier", -1)) == 2 and d["inventory"].size() == 56 and d["belt"].size() == Game.BELT_SIZE and d["hotbar"].size() == 8, "the save keeps the pack size, belt and hotbar")
+	Game.belt = []
+	Game.hotbar = ["", "", "", "", "", "", "", ""]
+	Game.load_belt_hotbar(JSON.parse_string(JSON.stringify(d)))
+	ok(Game.belt.size() == Game.BELT_SIZE and Game.belt[1] != null and Game.belt[1]["base"] == "lantern" and Game.hotbar == Game.DEFAULT_HOTBAR, "belt and hotbar load back")
+	var old_d := {"inventory": []}
+	Game.load_belt_hotbar(old_d)
+	ok(Game.belt.size() == Game.BELT_SIZE and Game.hotbar == Game.DEFAULT_HOTBAR, "older saves get an empty belt and the default hotbar")
+	# restore
+	Game.set_bag_tier(0)
+	Game.inventory = saved_inv
+	Game.inventory.resize(Game.INV_SIZE)
+	Game.belt = saved_belt
+	for k in saved_eq:
+		Game.equipment[k] = saved_eq[k]
+	Game.inventory_changed.emit()
+	Game.equipment_changed.emit()
+	ui.close_window("inventory")
 	world.god_mode = false

@@ -228,6 +228,17 @@ func _extra_item(id: String, root: Node3D) -> bool:
 				(mi as MeshInstance3D).material_override = _mat(Color(0.35, 0.75, 0.38))
 		return true
 	var bb: Dictionary = Game.BASES.get(id, {})
+	if bb.has("bag"):
+		var sk := Assets.model("hex", "sack")
+		sk.scale = Vector3.ONE * (1.7 + 0.15 * int(bb["bag"]))
+		sk.rotation.y = 0.5
+		root.add_child(sk)
+		for mi in sk.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).material_override = _mat(bb["tint"], 0.0, 0.0, 0.8)
+		var strap := BoxMesh.new()
+		strap.size = Vector3(0.12, 0.9, 0.06)
+		_prim(root, strap, Color(0.25, 0.16, 0.1), Vector3(0.2, 0.45, 0.45), Vector3(0, 0, 0.15))
+		return true
 	if bb.has("ore"):
 		_prim(root, _sph(0.55, 6), Color(0.42, 0.4, 0.38), Vector3.ZERO, Vector3(0.3, 0.5, 0), Vector3(1.2, 0.8, 1.0))
 		for k in 5:

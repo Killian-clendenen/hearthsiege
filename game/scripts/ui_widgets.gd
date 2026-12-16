@@ -69,17 +69,26 @@ class ItemSlot extends Control:
 	var on_right: Callable
 	var tip_owner = null
 	var index := 0
+	## v0.14 drag and drop: where this slot lives ("inv", "belt", "chest", "eq"; "" = no dragging)
+	var drag_src := ""
+	var eq_slot := ""
+	var on_shift: Callable
+	var _press_l := false
 	func _init(sz: float = 58.0) -> void:
 		custom_minimum_size = Vector2(sz, sz)
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		mouse_entered.connect(func():
 			hot = true
 			queue_redraw()
+			if tip_owner and tip_owner.has_method("slot_hover"):
+				tip_owner.slot_hover(self, true)
 			if tip_owner and item != null:
 				tip_owner.show_tip(Game.item_tooltip(item) + (("\n[color=#e8c060]Price: %d gold[/color]" % price) if price >= 0 else "")))
 		mouse_exited.connect(func():
 			hot = false
 			queue_redraw()
+			if tip_owner and tip_owner.has_method("slot_hover"):
+				tip_owner.slot_hover(self, false)
 			if tip_owner:
 				tip_owner.hide_tip())
 	func set_item(it, tex: Texture2D) -> void:
@@ -91,16 +100,60 @@ class ItemSlot extends Control:
 				tip_owner.show_tip(Game.item_tooltip(item))
 			else:
 				tip_owner.hide_tip()
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_DRAG_BEGIN:
+			_press_l = false
+	## Left click acts on release so a press-and-drag can pick the item up instead.
 	func _gui_input(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed:
-			if e.button_index == MOUSE_BUTTON_LEFT and on_left.is_valid():
-				on_left.call(index)
+		if not (e is InputEventMouseButton):
+			return
+		if e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				_press_l = true
+				if e.shift_pressed and on_shift.is_valid():
+					_press_l = false
+					on_shift.call(index)
+					Audio.play("ui_click_002", -10.0, 0.0)
+					accept_event()
+			elif _press_l:
+				_press_l = false
+				if on_left.is_valid():
+					on_left.call(index)
+					Audio.play("ui_click_002", -10.0, 0.0)
+					accept_event()
+		elif e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
+			if e.shift_pressed and on_shift.is_valid():
+				on_shift.call(index)
 				Audio.play("ui_click_002", -10.0, 0.0)
 				accept_event()
-			elif e.button_index == MOUSE_BUTTON_RIGHT and on_right.is_valid():
+			elif on_right.is_valid():
 				on_right.call(index)
 				Audio.play("ui_drop_002", -10.0, 0.0)
 				accept_event()
+	func _get_drag_data(_at: Vector2) -> Variant:
+		if item == null or drag_src == "" or tip_owner == null:
+			return null
+		_press_l = false
+		var pv := TextureRect.new()
+		pv.texture = icon
+		pv.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pv.size = size * 0.9
+		pv.position = -size * 0.45
+		pv.modulate = Color(1, 1, 1, 0.85)
+		var holder := Control.new()
+		holder.add_child(pv)
+		if icon == null:
+			var l := Label.new()
+			l.text = String(item["name"])
+			holder.add_child(l)
+		set_drag_preview(holder)
+		if tip_owner.has_method("hide_tip"):
+			tip_owner.hide_tip()
+		return {"hs_item": true, "src": drag_src, "i": index, "slot": eq_slot}
+	func _can_drop_data(_at: Vector2, d: Variant) -> bool:
+		return drag_src != "" and d is Dictionary and d.has("hs_item") and tip_owner != null and tip_owner.can_drop_on(self, d)
+	func _drop_data(_at: Vector2, d: Variant) -> void:
+		tip_owner.drop_on(self, d)
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		var bg := StyleBoxFlat.new()
@@ -151,6 +204,8 @@ class HotSlot extends Control:
 	var hot := false
 	var tip_owner = null
 	var tip := ""
+	var index := -1          ## hotbar position, or -1 for an ability tile you drag from
+	var on_right: Callable
 	func _init() -> void:
 		custom_minimum_size = Vector2(62, 62)
 		mouse_filter = Control.MOUSE_FILTER_STOP
@@ -166,6 +221,26 @@ class HotSlot extends Control:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and on_click.is_valid():
 			on_click.call()
 			accept_event()
+		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT and on_right.is_valid():
+			on_right.call()
+			accept_event()
+	## v0.14: drag hotbar entries around, or drag abilities and usable items onto the bar.
+	func _get_drag_data(_at: Vector2) -> Variant:
+		if ability == "":
+			return null
+		var pv := TextureRect.new()
+		pv.texture = icon
+		pv.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pv.size = Vector2(50, 50)
+		pv.position = Vector2(-25, -25)
+		var holder := Control.new()
+		holder.add_child(pv)
+		set_drag_preview(holder)
+		return {"hs_hot": true, "id": ability, "from": index}
+	func _can_drop_data(_at: Vector2, d: Variant) -> bool:
+		return index >= 0 and d is Dictionary and (d.has("hs_hot") or d.has("hs_item")) and tip_owner != null and tip_owner.can_drop_hot(index, d)
+	func _drop_data(_at: Vector2, d: Variant) -> void:
+		tip_owner.drop_hot(index, d)
 	func _process(_d: float) -> void:
 		queue_redraw()
 	func _draw() -> void:

@@ -14,7 +14,16 @@ signal graphics_changed
 const VERSION := "0.13.1"
 const SAVE_PATH := "user://hearthsiege_save.json"
 const SETTINGS_PATH := "user://settings.cfg"
-const INV_SIZE := 40
+## v0.14: the pack grows with backpack upgrades (40/48/56/64 slots); INV_SIZE is the current size.
+const BAG_SIZES := [40, 48, 56, 64]
+const BAG_NAMES := ["Traveller's Pack", "Leather Backpack", "Reinforced Backpack", "Silk-lined Rucksack"]
+const MAX_INV := 64
+const BELT_SIZE := 4
+const DEFAULT_HOTBAR := ["power_strike", "volley", "fireball", "heal", "potion_health", "potion_mana", "", ""]
+var INV_SIZE := 40
+var bag_tier := 0
+var belt: Array = [null, null, null, null]   ## tools and lights: they work from here and keep the pack free
+var hotbar: Array = DEFAULT_HOTBAR.duplicate()   ## ability ids or item base ids
 const CHEST_SIZE := 24
 
 var test_mode := false
@@ -184,6 +193,10 @@ const BASES := {
 	"circle_letter": {"name": "Sealed Letter of the Circle", "slot": "", "material": true, "quest_item": true, "value": 0},
 	"lost_ledger": {"name": "Tobin's Lost Ledger", "slot": "", "material": true, "quest_item": true, "value": 0},
 	"everglow": {"name": "Everglow Orb", "slot": "", "material": true, "value": 120, "light": {"range": 20.0, "energy": 2.4, "color": Color(0.62, 0.78, 1.0), "flicker": false, "magic": true}},
+	# ---- v0.14: backpack upgrades (right-click to use)
+	"pack_leather": {"name": "Leather Backpack", "slot": "", "bag": 1, "value": 40, "tint": Color(0.55, 0.36, 0.2)},
+	"pack_reinforced": {"name": "Reinforced Backpack", "slot": "", "bag": 2, "value": 90, "tint": Color(0.45, 0.42, 0.4)},
+	"pack_rucksack": {"name": "Silk-lined Rucksack", "slot": "", "bag": 3, "value": 160, "tint": Color(0.82, 0.8, 0.9)},
 }
 
 ## Which tier a tool base belongs to (bone tools are tier 1).
@@ -406,8 +419,12 @@ func reset_run(tutorial := false) -> void:
 	gold = 60
 	wood = 12
 	stone = 6
+	bag_tier = 0
+	INV_SIZE = BAG_SIZES[0]
 	inventory.clear()
 	inventory.resize(INV_SIZE)
+	belt = [null, null, null, null]
+	hotbar = DEFAULT_HOTBAR.duplicate()
 	for k in equipment.keys():
 		equipment[k] = null
 	for s in skills.keys():
@@ -542,6 +559,8 @@ func item_tooltip(it: Dictionary) -> String:
 			(", mines iron" if tt == 2 else (", mines silver and gems" if tt >= 3 else "")) if b["tool"] == "mining" else ""]
 	elif b.has("light"):
 		kind = "Light: click it in your pack (or press L) to carry it lit - %d m glow" % int(b["light"]["range"])
+	elif b.has("bag"):
+		kind = "Backpack upgrade: right-click to swap your pack for it (%d slots)" % BAG_SIZES[int(b["bag"])]
 	elif b.has("ammo"):
 		kind = "Ammunition (+30% crossbow damage)"
 	elif b.get("food", false) or b.has("buff"):
@@ -592,12 +611,19 @@ func add_item(it: Dictionary) -> bool:
 	if b.get("quest_item", false) and world and world.get("landmarks") != null:
 		world.get("landmarks").on_item_picked(it["base"])
 	if b.get("stackable", false):
-		for i in INV_SIZE:
-			var s = inventory[i]
-			if s != null and s["base"] == it["base"]:
-				s["count"] = int(s["count"]) + int(it.get("count", 1))
-				inventory_changed.emit()
-				return true
+		for arr in [belt, inventory]:
+			for i in (BELT_SIZE if is_same(arr, belt) else INV_SIZE):
+				var s = arr[i]
+				if s != null and s["base"] == it["base"]:
+					s["count"] = int(s["count"]) + int(it.get("count", 1))
+					inventory_changed.emit()
+					return true
+	# v0.14: a new kind of tool or light goes straight onto a free belt hook
+	var hook := belt_hook_for(it)
+	if hook >= 0 and belt[hook] == null:
+		belt[hook] = it
+		inventory_changed.emit()
+		return true
 	for i in INV_SIZE:
 		if inventory[i] == null:
 			inventory[i] = it
@@ -608,21 +634,186 @@ func add_item(it: Dictionary) -> bool:
 
 func count_item(base_id: String) -> int:
 	var n := 0
-	for s in inventory:
+	for s in inventory + belt:
 		if s != null and s["base"] == base_id:
 			n += int(s.get("count", 1))
 	return n
 
 func remove_one(base_id: String) -> bool:
-	for i in INV_SIZE:
-		var s = inventory[i]
-		if s != null and s["base"] == base_id:
-			s["count"] = int(s.get("count", 1)) - 1
-			if int(s["count"]) <= 0:
-				inventory[i] = null
-			inventory_changed.emit()
-			return true
+	for arr in [inventory, belt]:
+		for i in arr.size():
+			var s = arr[i]
+			if s != null and s["base"] == base_id:
+				s["count"] = int(s.get("count", 1)) - 1
+				if int(s["count"]) <= 0:
+					arr[i] = null
+				inventory_changed.emit()
+				return true
 	return false
+
+# ---------------------------------------------------------------- v0.14: belt, moving, sorting, backpacks
+## Tools and lights can hang on the belt.
+func belt_ok(it) -> bool:
+	if it == null:
+		return true
+	var b := base_of(it)
+	return b.has("tool") or b.has("light")
+
+## "mining", "woodcutting", "digging" or "light": two of the same kind don't both get auto-hooked.
+func belt_role(it) -> String:
+	var b := base_of(it)
+	return "light" if b.has("light") else str(b.get("tool", ""))
+
+## The belt hook a new item should go on: -1 if it isn't a belt item or the belt already has that kind.
+func belt_hook_for(it) -> int:
+	if not belt_ok(it) or it == null:
+		return -1
+	var role := belt_role(it)
+	var free := -1
+	for i in BELT_SIZE:
+		if belt[i] == null:
+			if free < 0:
+				free = i
+		elif belt_role(belt[i]) == role:
+			return -1
+	return free
+
+func _limit(arr: Array) -> int:
+	if is_same(arr, inventory):
+		return INV_SIZE
+	return arr.size()
+
+## Moves (or merges, or swaps) arr_a[ia] onto arr_b[ib]. Works for the pack, the belt and chests.
+func move_item(src: Array, si: int, dst: Array, di: int) -> bool:
+	if si < 0 or di < 0 or si >= _limit(src) or di >= _limit(dst):
+		return false
+	if is_same(src, dst) and si == di:
+		return false
+	var a = src[si]
+	var b = dst[di]
+	if a == null:
+		return false
+	if is_same(dst, belt) and not belt_ok(a):
+		notify.emit("Only tools and lights go on the belt.", Color(1, 0.6, 0.4))
+		return false
+	if b != null and is_same(src, belt) and not belt_ok(b):
+		notify.emit("Only tools and lights go on the belt.", Color(1, 0.6, 0.4))
+		return false
+	if b != null and b["base"] == a["base"] and base_of(a).get("stackable", false):
+		b["count"] = int(b.get("count", 1)) + int(a.get("count", 1))
+		src[si] = null
+	else:
+		dst[di] = a
+		src[si] = b
+	inventory_changed.emit()
+	return true
+
+## First free slot in an array (respects the pack size), or -1.
+func free_slot(arr: Array) -> int:
+	for i in _limit(arr):
+		if arr[i] == null:
+			return i
+	return -1
+
+## Puts an item into an array, stacking where it can. Returns true if it all fitted.
+func put_into(arr: Array, it: Dictionary) -> bool:
+	if base_of(it).get("stackable", false):
+		for i in _limit(arr):
+			if arr[i] != null and arr[i]["base"] == it["base"]:
+				arr[i]["count"] = int(arr[i]["count"]) + int(it.get("count", 1))
+				return true
+	var f := free_slot(arr)
+	if f < 0:
+		return false
+	arr[f] = it
+	return true
+
+const _SORT_SLOTS := ["weapon", "shield", "helmet", "armor", "amulet", "ring"]
+
+func _sort_group(it: Dictionary) -> int:
+	var b := base_of(it)
+	if b.get("quest_item", false):
+		return 12
+	if b["slot"] != "":
+		return _SORT_SLOTS.find(b["slot"])
+	if b.has("tool"):
+		return 6
+	if b.has("light"):
+		return 7
+	if b.has("bag"):
+		return 8
+	if b.get("consumable", false):
+		return 9
+	if b.has("ammo"):
+		return 10
+	return 11
+
+## Merges stacks and orders a container: gear by slot (best first), tools, lights, potions and food,
+## then materials. Empty slots end up at the back.
+func sort_items(arr: Array) -> void:
+	var n := _limit(arr)
+	var items: Array = []
+	for i in n:
+		var it = arr[i]
+		if it == null:
+			continue
+		var merged := false
+		if base_of(it).get("stackable", false):
+			for o in items:
+				if o["base"] == it["base"]:
+					o["count"] = int(o["count"]) + int(it.get("count", 1))
+					merged = true
+					break
+		if not merged:
+			items.append(it)
+	items.sort_custom(func(x, y):
+		var gx := _sort_group(x)
+		var gy := _sort_group(y)
+		if gx != gy:
+			return gx < gy
+		if int(x.get("rarity", 0)) != int(y.get("rarity", 0)):
+			return int(x.get("rarity", 0)) > int(y.get("rarity", 0))
+		return String(x["name"]) < String(y["name"]))
+	for i in n:
+		arr[i] = items[i] if i < items.size() else null
+	inventory_changed.emit()
+
+func set_bag_tier(t: int) -> void:
+	bag_tier = clampi(t, 0, BAG_SIZES.size() - 1)
+	INV_SIZE = BAG_SIZES[bag_tier]
+	if inventory.size() < INV_SIZE:
+		inventory.resize(INV_SIZE)
+
+## Right-click a backpack: the pack grows. Returns "" or why not.
+func use_backpack(arr: Array, idx: int) -> String:
+	var it = arr[idx]
+	if it == null or not base_of(it).has("bag"):
+		return "That isn't a backpack."
+	var t := int(base_of(it)["bag"])
+	if t <= bag_tier:
+		return "Your %s is already as big." % BAG_NAMES[bag_tier]
+	arr[idx] = null
+	set_bag_tier(t)
+	inventory_changed.emit()
+	notify.emit("You swap to the %s: %d pack slots." % [BAG_NAMES[t], INV_SIZE], Color(0.7, 1.0, 0.6))
+	return ""
+
+## Hotbar: put an ability or item base on slot i. If it was already on the bar the two slots swap.
+func hotbar_set(i: int, id: String) -> void:
+	if i < 0 or i >= hotbar.size():
+		return
+	var j := hotbar.find(id) if id != "" else -1
+	if j >= 0 and j != i:
+		hotbar[j] = hotbar[i]
+	hotbar[i] = id
+	inventory_changed.emit()
+
+## Can this item go on the hotbar (something you use rather than wear)?
+func hotbar_ok(it) -> bool:
+	if it == null:
+		return false
+	var b := base_of(it)
+	return b.get("consumable", false) or b.has("light") or b.has("bag")
 
 ## Equip the item in inventory slot `idx`. Returns true on success.
 func equip_from_inventory(idx: int) -> bool:
@@ -779,7 +970,7 @@ func has_tool(skill: String) -> bool:
 ## Best tool tier in the pack for a skill: 0 none, 1 bone, 2 bronze, 3 iron, 4 steel.
 func tool_tier(skill: String) -> int:
 	var t := 0
-	for s in inventory:
+	for s in inventory + belt:
 		if s != null and BASES[s["base"]].get("tool", "") == skill:
 			t = maxi(t, tool_tier_of(BASES[s["base"]]))
 	return t
@@ -1033,6 +1224,7 @@ func save_game() -> bool:
 		"seed": world_seed, "play_time": play_time, "buffs": buffs,
 		"gold": gold, "wood": wood, "stone": stone,
 		"inventory": inventory, "equipment": equipment, "skills": skills,
+		"bag_tier": bag_tier, "belt": belt, "hotbar": hotbar,
 		"quests": quests, "flags": flags, "time": time_of_day, "day": day,
 		"respawn": [respawn_point.x, respawn_point.y, respawn_point.z], "has_bed": has_bed_respawn,
 		"kills": kills,
@@ -1059,8 +1251,10 @@ func apply_save(d: Dictionary) -> Dictionary:
 	gold = int(d["gold"])
 	wood = int(d["wood"])
 	stone = int(d["stone"])
+	set_bag_tier(int(d.get("bag_tier", 0)))
 	inventory = _fix_items(d["inventory"])
 	inventory.resize(INV_SIZE)
+	load_belt_hotbar(d)
 	for k in equipment.keys():
 		var e = d["equipment"].get(k)
 		equipment[k] = _fix_item(e) if e != null else null
@@ -1253,3 +1447,15 @@ func sell_value(it: Dictionary) -> int:
 func buy_value(it: Dictionary) -> int:
 	var v := int(base_of(it).get("value", 5))
 	return int(v * [1.0, 1.8, 3.0, 6.0][int(it.get("rarity", 0))] * 1.2) * int(it.get("count", 1))
+
+## v0.14: belt and hotbar from a save or character file (older files have neither).
+func load_belt_hotbar(d: Dictionary) -> void:
+	belt = _fix_items(d.get("belt", [])) if d.get("belt") is Array else []
+	belt.resize(BELT_SIZE)
+	hotbar = DEFAULT_HOTBAR.duplicate()
+	var hb = d.get("hotbar")
+	if hb is Array and hb.size() == hotbar.size():
+		for i in hb.size():
+			var id := str(hb[i]) if hb[i] != null else ""
+			if id == "" or BASES.has(id) or Hero.ABILITIES.has(id):
+				hotbar[i] = id

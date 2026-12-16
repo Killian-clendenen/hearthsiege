@@ -241,7 +241,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				if b.active:
 					ui.build_hotkey(i)
 				else:
-					use_slot(HOTBAR[i])
+					if not (ui.try_hotkey_assign(i) if ui else false):
+						use_slot(Game.hotbar[i])
 				get_viewport().set_input_as_handled()
 				return
 		if e.is_action("interact"):
@@ -267,8 +268,11 @@ func use_slot(id: String) -> void:
 	var p := player()
 	if id == "" or p.dead:
 		return
-	if id.begins_with("potion"):
-		p.drink(id)
+	if Game.BASES.has(id):
+		if ui:
+			ui.use_base(id)
+		elif id.begins_with("potion"):
+			p.drink(id)
 		return
 	if id in ["fireball", "heal", "power_strike", "volley"]:
 		if id == "fireball" or id == "heal":

@@ -47,6 +47,9 @@ var inv_slots: Array = []
 var eq_slots := {}
 var inv_gold: Label
 var inv_stats: RichTextLabel
+var belt_slots: Array = []
+var ability_tiles: Array = []
+var inv_bag_title: Label
 var char_text: RichTextLabel
 var skill_rows := {}
 var quest_list: VBoxContainer
@@ -420,9 +423,13 @@ func _build_hud() -> void:
 		s.tip_owner = self
 		s.clip_contents = true
 		var idx := i
+		s.index = i
 		s.on_click = func():
 			if ctrl:
-				ctrl.use_slot(PlayerController.HOTBAR[idx])
+				ctrl.use_slot(Game.hotbar[idx])
+		s.on_right = func():
+			Game.hotbar_set(idx, "")
+			_refresh_hotbar_icons()
 		hb2.add_child(s)
 		hot_slots.append(s)
 	orb_hp = UIW.Orb.new(Color(0.78, 0.1, 0.08))
@@ -496,14 +503,15 @@ func _refresh_stance() -> void:
 
 func _refresh_hotbar_icons() -> void:
 	for i in 8:
-		var id: String = PlayerController.HOTBAR[i]
+		var id: String = Game.hotbar[i]
 		var s: UIW.HotSlot = hot_slots[i]
 		s.ability = id
-		if id.begins_with("potion"):
+		s.count = -1
+		if Game.BASES.has(id):
 			s.icon = icons.get_icon(id)
-			s.title = "Potion"
-			s.tip = "[b]%s[/b]\n%s" % [Game.BASES[id]["name"], "Restores %d health." % Game.BASES[id]["heal"] if id == "potion_health" else "Restores %d mana." % Game.BASES[id]["mana"]]
-		elif id != "":
+			s.title = String(Game.BASES[id]["name"]).split(" ")[0]
+			s.tip = Game.item_tooltip(Game.make_item(id)) + "\n[color=#a09080]Press %d or click to use · right-click to clear · drag to move[/color]" % (i + 1)
+		elif id != "" and Hero.ABILITIES.has(id):
 			s.icon = icons.get_icon("ab:" + id)
 			var a: Dictionary = Hero.ABILITIES[id]
 			s.title = a["name"]
@@ -595,12 +603,13 @@ func _process(delta: float) -> void:
 		var id := s.ability
 		if id == "":
 			continue
-		if id.begins_with("potion"):
+		if Game.BASES.has(id):
 			s.count = Game.count_item(id)
-			s.cd = float(pl.spell_cd.get("potion", 0.0))
+			s.cd = float(pl.spell_cd.get("potion", 0.0)) if Game.BASES[id].get("consumable", false) else 0.0
 			s.cd_max = 1.0
 			s.usable = s.count > 0
-		else:
+			s.selected = Game.carried_light() == id
+		elif Hero.ABILITIES.has(id):
 			s.cd = float(pl.spell_cd.get(id, 0.0))
 			s.cd_max = float(Hero.ABILITIES[id]["cd"])
 			var why := pl.can_use(id)
@@ -780,7 +789,7 @@ func _build_windows() -> void:
 
 # --------------------------------------------------------------- inventory
 func _build_inventory() -> void:
-	var v := _window("inventory", "Inventory", Vector2(860, 560), Vector2(1600 - 900, 120))
+	var v := _window("inventory", "Inventory", Vector2(960, 660), Vector2(1600 - 990, 80))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 18)
 	v.add_child(h)
@@ -792,46 +801,298 @@ func _build_inventory() -> void:
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 10)
-	g.add_theme_constant_override("v_separation", 6)
+	g.add_theme_constant_override("v_separation", 4)
 	doll.add_child(g)
 	for s in EQ_SLOTS:
 		var box := VBoxContainer.new()
-		var sl := UIW.ItemSlot.new(84)
+		box.add_theme_constant_override("separation", 0)
+		var sl := UIW.ItemSlot.new(76)
 		sl.placeholder = EQ_LABELS[s]
 		sl.tip_owner = self
+		sl.drag_src = "eq"
+		sl.eq_slot = s
 		var slot_name: String = s
 		sl.on_left = func(_i): Game.unequip(slot_name)
 		sl.on_right = func(_i): Game.unequip(slot_name)
+		sl.on_shift = func(_i): Game.unequip(slot_name)
 		box.add_child(sl)
-		var lab := _label(EQ_LABELS[s], 14, "body", Color(0.7, 0.62, 0.5))
+		var lab := _label(EQ_LABELS[s], 13, "body", Color(0.7, 0.62, 0.5))
 		lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(lab)
 		g.add_child(box)
 		eq_slots[s] = sl
+	# v0.14: tool belt
+	doll.add_child(_label("Tool belt", 18, "title", Color(0.9, 0.78, 0.55)))
+	var bh := HBoxContainer.new()
+	bh.add_theme_constant_override("separation", 5)
+	doll.add_child(bh)
+	for i in Game.BELT_SIZE:
+		var bs := UIW.ItemSlot.new(56)
+		bs.index = i
+		bs.placeholder = "tool"
+		bs.tip_owner = self
+		bs.drag_src = "belt"
+		bs.on_left = func(ix): use_item(Game.belt, ix)
+		bs.on_right = func(ix): use_item(Game.belt, ix)
+		bs.on_shift = func(ix): quick_move("belt", ix)
+		bh.add_child(bs)
+		belt_slots.append(bs)
 	inv_stats = _rich(true)
-	inv_stats.add_theme_font_size_override("normal_font_size", 16)
+	inv_stats.add_theme_font_size_override("normal_font_size", 15)
 	doll.add_child(inv_stats)
 	# bag
 	var bag := VBoxContainer.new()
 	h.add_child(bag)
-	bag.add_child(_label("Pack", 20, "title", Color(0.9, 0.78, 0.55)))
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	bag.add_child(top)
+	inv_bag_title = _label("Pack", 20, "title", Color(0.9, 0.78, 0.55))
+	inv_bag_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(inv_bag_title)
+	top.add_child(_button("Sort", func(): Game.sort_items(Game.inventory), 90))
 	var grid := GridContainer.new()
-	grid.columns = 8
-	grid.add_theme_constant_override("h_separation", 5)
-	grid.add_theme_constant_override("v_separation", 5)
+	grid.columns = 10
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
 	bag.add_child(grid)
-	for i in Game.INV_SIZE:
-		var sl2 := UIW.ItemSlot.new(64)
+	for i in Game.MAX_INV:
+		var sl2 := UIW.ItemSlot.new(56)
 		sl2.index = i
 		sl2.tip_owner = self
+		sl2.drag_src = "inv"
 		sl2.on_left = _inv_left
 		sl2.on_right = _inv_right
+		sl2.on_shift = func(ix): quick_move("inv", ix)
 		grid.add_child(sl2)
 		inv_slots.append(sl2)
 	inv_gold = _label("", 18, "bold", Color(1, 0.85, 0.45))
 	bag.add_child(inv_gold)
-	var hint := _label("Left-click: equip / use     Right-click: drop (sell at a shop, store at a chest)", 14, "body", Color(0.65, 0.58, 0.48))
+	var hint := _label("Drag items to move, stack or equip them; drag onto the hotbar to bind.  Right-click: use / equip / wear.\nShift-click: send to the open chest, shop or party member (or to the belt).  Hover + 1-8: bind to the hotbar.  Ctrl+right-click: drop.", 13, "body", Color(0.65, 0.58, 0.48))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size = Vector2(590, 0)
 	bag.add_child(hint)
+	# ability tiles to drag back onto the hotbar
+	var ah := HBoxContainer.new()
+	ah.add_theme_constant_override("separation", 6)
+	bag.add_child(ah)
+	ah.add_child(_label("Abilities:", 15, "bold", Color(0.85, 0.75, 0.55)))
+	for id in ["power_strike", "volley", "fireball", "heal"]:
+		var t := UIW.HotSlot.new()
+		t.custom_minimum_size = Vector2(46, 46)
+		t.ability = id
+		t.icon = icons.get_icon("ab:" + id)
+		t.title = Hero.ABILITIES[id]["name"]
+		t.tip = "[b]%s[/b]\nDrag onto the hotbar." % Hero.ABILITIES[id]["name"]
+		t.tip_owner = self
+		ah.add_child(t)
+		ability_tiles.append(t)
+	ah.add_child(_button("Reset hotbar", func():
+		Game.hotbar = Game.DEFAULT_HOTBAR.duplicate()
+		_refresh_hotbar_icons(), 130))
+
+## The array a drag source name refers to.
+func _arr_of(src: String) -> Variant:
+	match src:
+		"inv":
+			return Game.inventory
+		"belt":
+			return Game.belt
+		"chest":
+			return chest_piece.data["items"] if chest_piece and is_instance_valid(chest_piece) and windows["chest"].visible else null
+	return null
+
+var hovered_slot: UIW.ItemSlot = null
+func slot_hover(sl: UIW.ItemSlot, on: bool) -> void:
+	if on:
+		hovered_slot = sl
+	elif hovered_slot == sl:
+		hovered_slot = null
+
+## Number keys over a pack/belt item bind it to that hotbar slot. Returns true if it did.
+func try_hotkey_assign(i: int) -> bool:
+	if hovered_slot == null or not is_instance_valid(hovered_slot) or not hovered_slot.is_visible_in_tree():
+		return false
+	if not (hovered_slot.drag_src in ["inv", "belt", "chest"]) or hovered_slot.item == null:
+		return false
+	if not Game.hotbar_ok(hovered_slot.item):
+		notify("Only potions, food, lights and backpacks go on the hotbar.", Color(1, 0.6, 0.4))
+		return true
+	Game.hotbar_set(i, hovered_slot.item["base"])
+	_refresh_hotbar_icons()
+	notify("%s bound to %d." % [hovered_slot.item["name"], i + 1], Color(0.85, 0.95, 0.7))
+	return true
+
+func can_drop_hot(_i: int, d: Dictionary) -> bool:
+	if d.has("hs_hot"):
+		return true
+	var arr = _arr_of(d["src"])
+	return arr != null and Game.hotbar_ok(arr[d["i"]])
+
+func drop_hot(i: int, d: Dictionary) -> void:
+	if d.has("hs_hot"):
+		var from := int(d["from"])
+		if from >= 0:
+			var other: String = Game.hotbar[i]
+			Game.hotbar[i] = d["id"]
+			Game.hotbar[from] = other
+		else:
+			Game.hotbar_set(i, d["id"])
+	else:
+		Game.hotbar_set(i, _arr_of(d["src"])[d["i"]]["base"])
+	_refresh_hotbar_icons()
+	Audio.play("ui_click_002", -8.0, 0.0)
+
+func can_drop_on(target: UIW.ItemSlot, d: Dictionary) -> bool:
+	if target.drag_src == "eq":
+		var it = Game.equipment[d["slot"]] if d["src"] == "eq" else (_arr_of(d["src"])[d["i"]] if _arr_of(d["src"]) != null else null)
+		return it != null and Game.base_of(it)["slot"] == target.eq_slot
+	if target.drag_src == "belt":
+		var it2 = Game.equipment.get(d["slot"]) if d["src"] == "eq" else (_arr_of(d["src"])[d["i"]] if _arr_of(d["src"]) != null else null)
+		return it2 != null and Game.belt_ok(it2)
+	return _arr_of(target.drag_src) != null
+
+## Drag and drop between pack, belt, chest and equipment.
+func drop_on(target: UIW.ItemSlot, d: Dictionary) -> void:
+	var src: String = d["src"]
+	if target.drag_src == "eq":
+		if src == "inv":
+			Game.equip_from_inventory(int(d["i"]))
+		elif src != "eq":
+			_equip_from(_arr_of(src), int(d["i"]))
+	elif src == "eq":
+		var it = Game.equipment[d["slot"]]
+		var dst = _arr_of(target.drag_src)
+		if it == null or dst == null:
+			return
+		var there = dst[target.index]
+		if there == null:
+			dst[target.index] = it
+			Game.equipment[d["slot"]] = null
+		elif Game.base_of(there)["slot"] == d["slot"] and Game.can_equip(there):
+			dst[target.index] = it
+			Game.equipment[d["slot"]] = there
+		else:
+			Game.unequip(d["slot"])
+			return
+		Game.inventory_changed.emit()
+		Game.equipment_changed.emit()
+		Game.stats_changed.emit()
+	else:
+		Game.move_item(_arr_of(src), int(d["i"]), _arr_of(target.drag_src), target.index)
+	Audio.play("cloth1", -8.0)
+	if windows["chest"].visible:
+		_refresh_chest()
+
+## Equips something from the belt or a chest by passing it through the pack.
+func _equip_from(arr: Array, i: int) -> bool:
+	if arr == null or arr[i] == null:
+		return false
+	var f := Game.free_slot(Game.inventory)
+	if f < 0:
+		notify("Your pack is full!", Color(1, 0.4, 0.3))
+		return false
+	Game.inventory[f] = arr[i]
+	arr[i] = null
+	if not Game.equip_from_inventory(f):
+		arr[i] = Game.inventory[f]
+		Game.inventory[f] = null
+		Game.inventory_changed.emit()
+		return false
+	return true
+
+## Right-click "use": drink or eat, light or snuff a light, wear gear, open a backpack, hang a tool.
+func use_item(arr: Array, i: int) -> bool:
+	var it = arr[i]
+	if it == null:
+		return false
+	var b := Game.base_of(it)
+	if b.get("consumable", false):
+		return world != null and world.player.drink(it["base"])
+	if b.has("bag"):
+		var why := Game.use_backpack(arr, i)
+		if why != "":
+			notify(why, Color(1, 0.6, 0.4))
+			return false
+		Audio.play("cloth1", -4.0)
+		return true
+	if b.has("light"):
+		if world:
+			world.player.toggle_light(it["base"])
+		return true
+	if b.has("tool"):
+		if is_same(arr, Game.belt):
+			return quick_move("belt", i)
+		if is_same(arr, Game.inventory):
+			return to_belt(i)
+		return false
+	if b["slot"] != "":
+		if is_same(arr, Game.inventory):
+			if Game.equip_from_inventory(i):
+				Audio.play("drawKnife1" if b["slot"] == "weapon" else "cloth1", -4.0)
+				return true
+			return false
+		return _equip_from(arr, i)
+	notify("%s can't be used. Drag it, or Ctrl+right-click to drop it." % it["name"], Color(0.85, 0.8, 0.7))
+	return false
+
+## Use the first item of a kind from the pack or belt (hotbar keys).
+func use_base(id: String) -> bool:
+	for arr in [Game.belt, Game.inventory]:
+		for i in arr.size():
+			if arr[i] != null and arr[i]["base"] == id:
+				return use_item(arr, i)
+	if Game.BASES.has(id):
+		notify("No %s left." % Game.BASES[id]["name"], Color(1, 0.5, 0.4))
+	return false
+
+## Shift-click: send an item to wherever makes sense right now.
+func quick_move(src: String, i: int) -> bool:
+	var arr = _arr_of(src)
+	if arr == null or arr[i] == null:
+		return false
+	var it: Dictionary = arr[i]
+	var ok := false
+	if src == "chest":
+		ok = Game.chest_take(arr, i)
+	elif src == "belt":
+		ok = Game.put_into(Game.inventory, it)
+		if ok:
+			arr[i] = null
+		else:
+			notify("Your pack is full!", Color(1, 0.4, 0.3))
+	elif windows["chest"].visible and chest_piece:
+		ok = Game.chest_store(chest_piece.data["items"], i)
+	elif windows["shop"].visible:
+		_sell(i)
+		ok = true
+	elif windows.has("party") and windows["party"].visible:
+		_party_give(i)
+		ok = true
+	elif Game.belt_ok(it):
+		ok = to_belt(i)
+	elif Game.base_of(it)["slot"] != "":
+		ok = Game.equip_from_inventory(i)
+	Game.inventory_changed.emit()
+	if windows["chest"].visible:
+		_refresh_chest()
+	return ok
+
+## Hangs pack item i on the belt, swapping out a belt item of the same kind if there is one.
+func to_belt(i: int) -> bool:
+	var it = Game.inventory[i]
+	if it == null or not Game.belt_ok(it):
+		return false
+	var hook := -1
+	for k in Game.BELT_SIZE:   # same kind first (an upgrade swaps in)
+		if Game.belt[k] != null and Game.belt_role(Game.belt[k]) == Game.belt_role(it):
+			hook = k
+			break
+	if hook < 0:
+		hook = Game.free_slot(Game.belt)
+	if hook < 0:
+		notify("Your tool belt is full.", Color(1, 0.6, 0.4))
+		return false
+	return Game.move_item(Game.inventory, i, Game.belt, hook)
 
 func _inv_left(i: int) -> void:
 	var it = Game.inventory[i]
@@ -844,20 +1105,15 @@ func _inv_left(i: int) -> void:
 	if windows["shop"].visible:
 		_sell(i)
 		return
-	var b := Game.base_of(it)
-	if b.get("consumable", false):
-		if world:
-			world.player.drink(it["base"])
-	elif b.has("light"):
-		if world:
-			world.player.toggle_light(it["base"])
-	elif b["slot"] != "":
-		if Game.equip_from_inventory(i):
-			Audio.play("drawKnife1" if b["slot"] == "weapon" else "cloth1", -4.0)
+	use_item(Game.inventory, i)
 
+## v0.14: right-click uses; Ctrl+right-click drops it on the ground.
 func _inv_right(i: int) -> void:
 	var it = Game.inventory[i]
 	if it == null:
+		return
+	if Input.is_key_pressed(KEY_CTRL):
+		drop_from_pack(i)
 		return
 	if windows["chest"].visible and chest_piece:
 		Game.chest_store(chest_piece.data["items"], i)
@@ -865,6 +1121,12 @@ func _inv_right(i: int) -> void:
 		return
 	if windows["shop"].visible:
 		_sell(i)
+		return
+	use_item(Game.inventory, i)
+
+func drop_from_pack(i: int) -> void:
+	var it = Game.inventory[i]
+	if it == null:
 		return
 	Game.inventory[i] = null
 	Game.inventory_changed.emit()
@@ -875,10 +1137,22 @@ func _inv_right(i: int) -> void:
 func _refresh_inventory() -> void:
 	if inv_slots.is_empty():
 		return
-	for i in Game.INV_SIZE:
+	for i in Game.MAX_INV:
+		inv_slots[i].visible = i < Game.INV_SIZE
+		if i >= Game.INV_SIZE:
+			continue
 		var it = Game.inventory[i]
 		inv_slots[i].set_item(it, icons.item_icon(it) if it != null else null)
 		inv_slots[i].price = Game.sell_value(it) if (it != null and windows.has("shop") and windows["shop"].visible) else -1
+	for i in Game.BELT_SIZE:
+		var bi = Game.belt[i]
+		belt_slots[i].set_item(bi, icons.item_icon(bi) if bi != null else null)
+	var used := 0
+	for i in Game.INV_SIZE:
+		if Game.inventory[i] != null:
+			used += 1
+	inv_bag_title.text = "%s  (%d / %d)" % [Game.BAG_NAMES[Game.bag_tier], used, Game.INV_SIZE]
+	_refresh_hotbar_icons()
 	for s in EQ_SLOTS:
 		var it2 = Game.equipment[s]
 		eq_slots[s].set_item(it2, icons.item_icon(it2) if it2 != null else null)
@@ -983,12 +1257,12 @@ func _build_party() -> void:
 	h.add_child(right)
 	right.add_child(_label("Your pack  -  click to hand over", 20, "title", Color(0.9, 0.78, 0.55)))
 	var grid := GridContainer.new()
-	grid.columns = 6
+	grid.columns = 8
 	grid.add_theme_constant_override("h_separation", 4)
 	grid.add_theme_constant_override("v_separation", 4)
 	right.add_child(grid)
-	for i in Game.INV_SIZE:
-		var sl3 := UIW.ItemSlot.new(56)
+	for i in Game.MAX_INV:
+		var sl3 := UIW.ItemSlot.new(48)
 		sl3.index = i
 		sl3.tip_owner = self
 		sl3.on_left = func(ix): _party_give(ix)
@@ -1056,8 +1330,9 @@ func _refresh_party() -> void:
 	for i in Party.PACK:
 		var it2 = d["pack"][i]
 		pw_pack[i].set_item(it2, icons.item_icon(it2) if it2 != null else null)
-	for i in Game.INV_SIZE:
-		var it3 = Game.inventory[i]
+	for i in Game.MAX_INV:
+		pw_inv[i].visible = i < Game.INV_SIZE
+		var it3 = Game.inventory[i] if i < Game.INV_SIZE else null
 		pw_inv[i].set_item(it3, icons.item_icon(it3) if it3 != null else null)
 	for st in pw_stance:
 		pw_stance[st].modulate = Color(1.0, 0.85, 0.45) if d["stance"] == st else Color(0.75, 0.72, 0.68)
@@ -1183,7 +1458,7 @@ func close_lore() -> void:
 # --------------------------------------------------------------- chest
 func _build_chest() -> void:
 	var v := _window("chest", "Storage Chest", Vector2(560, 560), Vector2(60, 120))
-	v.add_child(_label("Click an item to move it into your pack. Click pack items (Inventory window) to store them.", 15, "body", Color(0.7, 0.62, 0.5)))
+	v.add_child(_label("Click or shift-click to take; shift-click pack items to store them. Drag to move or swap.", 15, "body", Color(0.7, 0.62, 0.5)))
 	var grid := GridContainer.new()
 	grid.columns = 8
 	grid.add_theme_constant_override("h_separation", 5)
@@ -1198,8 +1473,28 @@ func _build_chest() -> void:
 				Game.chest_take(chest_piece.data["items"], idx)
 				_refresh_chest()
 		sl.on_right = sl.on_left
+		sl.on_shift = sl.on_left
+		sl.drag_src = "chest"
 		grid.add_child(sl)
 		chest_slots.append(sl)
+	var h0 := HBoxContainer.new()
+	h0.add_theme_constant_override("separation", 6)
+	v.add_child(h0)
+	h0.add_child(_button("Sort", func():
+		if chest_piece:
+			Game.sort_items(chest_piece.data["items"])
+			_refresh_chest()))
+	h0.add_child(_button("Take all", func():
+		if chest_piece:
+			var items: Array = chest_piece.data["items"]
+			for i in items.size():
+				if items[i] != null:
+					Game.chest_take(items, i)
+			_refresh_chest()))
+	h0.add_child(_button("Stack matching", func():
+		if chest_piece:
+			chest_stack_matching()
+			_refresh_chest()))
 	var h := HBoxContainer.new()
 	v.add_child(h)
 	h.add_child(_button("Store all potions", func():
@@ -1218,6 +1513,23 @@ func _build_chest() -> void:
 			if it != null and not Game.base_of(it).get("consumable", false):
 				Game.chest_store(chest_piece.data["items"], i)
 		_refresh_chest()))
+
+## Stores every pack stack that the chest already holds some of (Valheim's "place stacks").
+func chest_stack_matching() -> int:
+	if chest_piece == null:
+		return 0
+	var items: Array = chest_piece.data["items"]
+	var have := {}
+	for it in items:
+		if it != null:
+			have[it["base"]] = true
+	var n := 0
+	for i in Game.INV_SIZE:
+		var it2 = Game.inventory[i]
+		if it2 != null and have.has(it2["base"]) and Game.base_of(it2).get("stackable", false):
+			if Game.chest_store(items, i):
+				n += 1
+	return n
 
 func open_chest(c: BuildPiece) -> void:
 	chest_piece = c
@@ -1281,6 +1593,8 @@ func _restock() -> void:
 	shop_stock.append(Game.make_item("hide", 0, 6))
 	shop_stock.append(Game.make_item("coal", 0, 12))
 	shop_stock.append(Game.make_item("bolts", 0, 40))
+	if Game.bag_tier < 1:
+		shop_stock.append(Game.make_item("pack_leather"))
 	if Game.flags.get("unlock_tobin_backroom", false):
 		# the back room, opened when you returned his ledger
 		for b in ["steel_ingot", "silver_ingot"]:
@@ -1378,6 +1692,10 @@ const RECIPES := [
 	["Torch ×3 (carry for light: L)", {"wood": 1, "coal": 1}, "torch", "Crafting", 3, 0],
 	["Torch ×2 (no coal)", {"wood": 2, "hide": 1}, "torch", "Crafting", 2, 0],
 	["Stoneskin Draught ×2", {"herb": 2, "bone": 1, "stone": 2}, "potion_stoneskin", "Alchemy", 2, 0],
+	# ---- v0.14: bigger packs (right-click the backpack to use it)
+	["Leather Backpack (48 pack slots)", {"hide": 6, "gold": 20}, "pack_leather", "Crafting", 1, 0],
+	["Reinforced Backpack (56 slots)", {"hide": 8, "iron_ingot": 4}, "pack_reinforced", "Crafting", 1, 0],
+	["Silk-lined Rucksack (64 slots)", {"spider_silk": 6, "hide": 6, "iron_ingot": 4}, "pack_rucksack", "Crafting", 1, 0],
 	["Elixir of Might", {"ruby": 1, "herb": 2, "moonpetal": 1}, "potion_might", "Alchemy", 1, 0],
 	["Quicksilver Tonic", {"silver_ore": 1, "berries": 2, "mushroom": 1}, "potion_swift", "Alchemy", 1, 0],
 	["Troll-blood Tonic ×2", {"raw_meat": 1, "moonpetal": 1, "herb": 1}, "potion_regen", "Alchemy", 2, 0],
@@ -1539,7 +1857,7 @@ func craft(r: Array) -> bool:
 	var base: String = r[2]
 	var it: Dictionary
 	var n: int = r[4] if r.size() > 4 else 1
-	if Game.BASES[base].get("stackable", false) or Game.BASES[base].get("tool", "") != "":
+	if Game.BASES[base].get("stackable", false) or Game.BASES[base].get("tool", "") != "" or Game.BASES[base].has("bag"):
 		it = Game.make_item(base, 0, n)
 	else:
 		it = Game.make_item(base, r[5] if r.size() > 5 else 1, 1, 2 + Game.hero_level() / 3)

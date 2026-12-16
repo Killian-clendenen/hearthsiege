@@ -787,7 +787,8 @@ func _show_chat(who: String, text: String) -> void:
 # ================================================================== the client's own hero
 func character_data() -> Dictionary:
 	return {"version": 1, "game_version": Game.VERSION, "name": my_name, "gold": Game.gold, "wood": Game.wood,
-		"stone": Game.stone, "inventory": Game.inventory, "equipment": Game.equipment, "skills": Game.skills}
+		"stone": Game.stone, "inventory": Game.inventory, "equipment": Game.equipment, "skills": Game.skills,
+		"bag_tier": Game.bag_tier, "belt": Game.belt, "hotbar": Game.hotbar}
 
 func save_character() -> bool:
 	var f := FileAccess.open(char_path, FileAccess.WRITE)
@@ -810,9 +811,11 @@ func load_character() -> bool:
 	Game.gold = int(d.get("gold", Game.gold))
 	Game.wood = int(d.get("wood", Game.wood))
 	Game.stone = int(d.get("stone", Game.stone))
+	Game.set_bag_tier(int(d.get("bag_tier", 0)))
 	if d.has("inventory"):
 		Game.inventory = Game._fix_items(d["inventory"])
 		Game.inventory.resize(Game.INV_SIZE)
+	Game.load_belt_hotbar(d)
 	if d.has("equipment"):
 		for k in Game.equipment.keys():
 			var e = d["equipment"].get(k)
