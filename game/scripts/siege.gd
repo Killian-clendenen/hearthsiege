@@ -14,11 +14,11 @@ const BENCHES := ["bench", "workbench"]
 const TIERS := [
 	{"name": "Camp", "cost": {}, "desc": "A workbench and a few logs."},
 	{"name": "Homestead", "cost": {"wood": 20, "stone": 10, "hide": 4},
-		"desc": "A tool rack and a grindstone. Benches craft from chests within 20 m. Unlocks palisade gates and watchtowers."},
+		"desc": "A tool rack and a grindstone. Recipes cost 10% less and crafted gear is better; benches craft from chests within 20 m. Unlocks palisade gates and watchtowers."},
 	{"name": "Holdfast", "cost": {"wood": 30, "stone": 30, "iron_ingot": 6},
-		"desc": "An anvil and vice. Unlocks stone ramparts and bear traps; watchtowers get a second guard."},
+		"desc": "An anvil and vice. Recipes cost 20% less and crafted gear is a grade better. Unlocks stone ramparts and bear traps; watchtowers get a second guard."},
 	{"name": "Keep", "cost": {"stone": 40, "iron_ingot": 10, "steel_ingot": 3, "gold": 150},
-		"desc": "A master's workshop. Unlocks iron-bound gates and stone towers."},
+		"desc": "A master's workshop. Recipes cost 30% less. Unlocks iron-bound gates and stone towers."},
 ]
 ## hp, home tier needed, what repairs cost per full repair, kind
 const DEF := {
@@ -50,6 +50,17 @@ static func home_tier() -> int:
 
 static func tier_name(t: int = -1) -> String:
 	return TIERS[(home_tier() if t < 0 else t) - 1]["name"]
+
+## Recipes get cheaper at better workshops: 100% / 90% / 80% / 70% of the materials (gold unchanged).
+const DISCOUNT := [1.0, 0.9, 0.8, 0.7]
+static func tier_cost(cost: Dictionary) -> Dictionary:
+	var f: float = DISCOUNT[home_tier() - 1]
+	if f >= 1.0:
+		return cost
+	var out := {}
+	for k in cost:
+		out[k] = int(cost[k]) if k == "gold" else maxi(1, int(ceil(int(cost[k]) * f)))
+	return out
 
 static func piece_tier(id: String) -> int:
 	return int(DEF[id]["tier"]) if DEF.has(id) else 1

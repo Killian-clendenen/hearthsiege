@@ -2435,6 +2435,17 @@ func _siege_test() -> void:
 	ok(Game.craft_storage.size() >= 1 and GameUI.cost_ok(rec[1]) and ui.craft(rec) and int(chest.data["items"][0]["count"]) == 2, "a Homestead bench crafts a backpack from hide in a nearby chest")
 	ui.close_window("crafting")
 	ok(Game.craft_storage.is_empty() and not GameUI.cost_ok({"hide": 6}), "away from the bench the chest doesn't count")
+	Game.flags["home_tier"] = 3
+	var sw_c: Dictionary = Siege.tier_cost({"iron_ingot": 10, "wood": 4, "gold": 20})
+	ok(sw_c["iron_ingot"] == 8 and sw_c["wood"] == 4 and sw_c["gold"] == 20, "a Holdfast workshop cuts recipe materials by 20% (%s)" % [sw_c])
+	var rs: Array = []
+	for r2 in ui.RECIPES:
+		if r2[2] == "round_shield":
+			rs = r2
+	Game.wood += 20
+	Game.stone += 10
+	ok(ui.craft(rs) and Game.inventory.any(func(x): return x != null and x["base"] == "round_shield" and int(x["rarity"]) == 2), "and makes gear a grade better (magic -> rare)")
+	Game.flags["home_tier"] = 2
 	# structure health, damage, repair, destruction
 	ok(Siege.hp(pal) == 400.0, "a palisade has 400 health")
 	sg.damage_piece(pal, 150.0)

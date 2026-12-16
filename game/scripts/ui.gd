@@ -1882,7 +1882,7 @@ func _refresh_crafting() -> void:
 		ic.custom_minimum_size = Vector2(44, 44)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		h.add_child(ic)
-		var cost: Dictionary = r[1]
+		var cost: Dictionary = Siege.tier_cost(r[1])
 		var ok := cost_ok(cost)
 		var l := _label("%s\n%s" % [r[0], cost_text(cost)], 15, "body", Color(0.93, 0.88, 0.78) if ok else Color(0.6, 0.5, 0.45))
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1895,7 +1895,7 @@ func _refresh_crafting() -> void:
 		craft_list.add_child(h)
 
 func craft(r: Array) -> bool:
-	var cost: Dictionary = r[1]
+	var cost: Dictionary = Siege.tier_cost(r[1])
 	if not cost_ok(cost):
 		return false
 	var base: String = r[2]
@@ -1904,7 +1904,10 @@ func craft(r: Array) -> bool:
 	if Game.BASES[base].get("stackable", false) or Game.BASES[base].get("tool", "") != "" or Game.BASES[base].has("bag"):
 		it = Game.make_item(base, 0, n)
 	else:
-		it = Game.make_item(base, r[5] if r.size() > 5 else 1, 1, 2 + Game.hero_level() / 3)
+		# v0.15: better workshops make better gear (+item level per tier, +1 rarity from a Holdfast)
+		var t := Siege.home_tier()
+		var rar: int = (r[5] if r.size() > 5 else 1) + (1 if t >= 3 else 0)
+		it = Game.make_item(base, mini(rar, 3), 1, 2 + Game.hero_level() / 3 + (t - 1) * 2)
 	if Game.add_item(it):
 		pay_cost(cost)
 		Game.flags["crafted"] = int(Game.flags.get("crafted", 0)) + 1
