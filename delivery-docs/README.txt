@@ -1,4 +1,4 @@
-HEARTHSIEGE 0.14.0 - A TALE OF VAEL - a Dungeon Siege-style action RPG
+HEARTHSIEGE 0.15.0 - A TALE OF VAEL - a Dungeon Siege-style action RPG
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (the game
 data is in Hearthsiege.pck next to it). Needs a Vulkan-capable GPU (any gaming PC
@@ -18,6 +18,19 @@ UNZIP ONCE, THEN THE GAME UPDATES ITSELF
   them. They are also backed up to its "backups" folder before every update,
   on the first start of a new version and before a restore (newest 10 kept).
   Main menu > Backups lists them and can restore one.
+
+NEW IN 0.15.0 - BUILDING AND SIEGE
+- Build > Defense: put a Field Workbench down anywhere in the wilds. You can
+  build outdoor pieces and defences within about 20 m of any workbench.
+- Home tiers (Camp, Homestead, Holdfast, Keep): upgrade at a workbench. Higher
+  tiers make recipes cheaper and crafted gear better, unlock stronger
+  defences, and from a Homestead benches craft from chests within 20 m.
+- Defences have health: palisades, gates, watchtowers and stone towers (with
+  crossbow guards), stone ramparts, spike traps and bear traps. Press F on a
+  damaged one to repair it, or use "Repair defences" at a workbench.
+- Once you have 3 or more defences, raiders come for your home every couple
+  of days. The bands get bigger with your home tier and bring gate-breaker
+  ogres and goblin sappers that tear down walls.
 
 NEW IN 0.14.0 - INVENTORY
 - Drag and drop between the pack, equipment, tool belt and chests (it stacks,

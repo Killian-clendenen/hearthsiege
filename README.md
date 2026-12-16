@@ -2,10 +2,32 @@
 
 *Defend the Reach. Build a home. Mind the seals.*
 
-**Version 0.14.0**
+**Version 0.15.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.15.0 (building and siege)
+- **Build anywhere near a workbench.** Put down a **Field Workbench** anywhere in the wilds (Build >
+  Defense). You can build outdoor pieces and defences anywhere within about 20 m of any workbench,
+  and craft at it. Houses still go on your plot or a homesite.
+- **Home tiers: Camp, Homestead, Holdfast, Keep.** Upgrade at any workbench (the crafting window
+  shows what the next tier costs and gives). Each tier:
+  - makes recipes cheaper (10/20/30% fewer materials) and crafted gear better (a higher item level,
+    and a grade more rarity from a Holdfast);
+  - from a Homestead, lets benches **craft straight from chests within 20 m**;
+  - unlocks stronger defences, and the bench shows a grindstone, an anvil and a banner as it grows.
+- **Defences with health.** Palisade (400 HP), Palisade Gate (500), Watchtower (700, a crossbow
+  guard; two from a Holdfast), Stone Rampart (1200), Iron-bound Gate (1600), Stone Tower (1800, two
+  guards), plus Spike Traps and Bear Traps that hurt and slow raiders and wear out as they do.
+  Gates open and close with F. A damaged piece shows a health bar. F repairs it for a share of
+  its wood or stone, and **Repair defences** at a workbench mends everything nearby.
+- **Raids on your home.** Once you've built 3 or more defences, a war band of bandits, goblins,
+  orcs or skeletons comes for your home every couple of days. Raids grow with your home tier:
+  4 raiders at a Camp, 7 with a **gate-breaker ogre** at a Homestead, 11 with torch-carrying
+  **goblin sappers** at a Holdfast, and 13 with a troll at a Keep. They hack through walls and
+  gates in their way. Hold them off for gold. Village raiders also attack your walls when they
+  run into them.
 
 ## What's new in 0.14.0 (inventory)
 - **Drag and drop** items between the pack, the equipment slots, the tool belt and storage chests.
