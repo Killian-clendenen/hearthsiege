@@ -6,8 +6,8 @@ extends Node
 ## State lives in Game.flags["tut"] = {"step", "w", "s", "c"} so it saves with the game.
 
 const STEPS := [
-	{"id": "talk", "title": "A Warm Welcome", "obj": "Speak with Elder Maren in the square",
-		"hint": ["Talking to people", "Walk up to Elder Maren and press F (or click her) to talk. People with a gold ! above their head have something for you."]},
+	{"id": "talk", "title": "A Warm Welcome", "obj": "Speak with Lady Ilse Vey in the square",
+		"hint": ["Talking to people", "Walk up to Lady Ilse Vey and press F (or click her) to talk. People with a gold ! above their head have something for you."]},
 	{"id": "move", "title": "Find Your Feet", "obj": "Walk to the village well",
 		"hint": ["Moving and the camera", "Move with WASD or click the ground. Q / E (or hold the middle mouse button) turn the camera, the mouse wheel zooms. Space jumps."]},
 	{"id": "equip", "title": "Arm Yourself", "obj": "Equip your sword and shield (press I)",
@@ -26,7 +26,7 @@ const STEPS := [
 		"hint": ["Companions", "Companions follow and fight beside you. Press P to see their gear, G to change formation and T to change how boldly they fight."]},
 	{"id": "board", "title": "Work for Hire", "obj": "Take a bounty from the quest board by the well",
 		"hint": ["Bounties", "The quest board pays gold and experience for hunting, gathering and clearing dens. J opens your quest log at any time."]},
-	{"id": "report", "title": "Ready", "obj": "Report back to Elder Maren",
+	{"id": "report", "title": "Ready", "obj": "Report back to Lady Ilse Vey",
 		"hint": []},
 ]
 
@@ -120,7 +120,7 @@ func skip() -> void:
 	if whelp and is_instance_valid(whelp) and not whelp.dead:
 		whelp.queue_free()
 	beacon.visible = false
-	Game.notify.emit("Tutorial skipped. Elder Maren's quests are in your log (J).", Color(0.9, 0.85, 0.7))
+	Game.notify.emit("Tutorial skipped. Lady Ilse Vey's quests are in your log (J).", Color(0.9, 0.85, 0.7))
 	Game.quest_changed.emit()
 
 func advance(from_id: String) -> void:
@@ -160,7 +160,7 @@ func _enter_step(s: int, restoring := false) -> void:
 				Game.start_quest("hearth")
 				world.build.update_quest()
 			if not restoring:
-				Game.notify.emit("Elder Maren: \"The empty plot east of the square is yours. Make it a home.\"", Color(0.95, 0.85, 0.65))
+				Game.notify.emit("Lady Ilse Vey: \"The empty plot east of the square is yours. Make it a home.\"", Color(0.95, 0.85, 0.65))
 		"cook":
 			_ensure_fire()
 			if not restoring:

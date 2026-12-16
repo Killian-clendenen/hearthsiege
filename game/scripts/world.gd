@@ -103,6 +103,11 @@ func build_world(quick: bool = false) -> void:
 	veg.build_static(rng)
 	_build_ore_veins()
 	PoiBuilder.build_forage(self, rng)
+	story = Story.new()
+	story.name = "Story"
+	story.world = self
+	add_child(story)
+	story.build()
 	_build_ambient_particles()
 	navs = NavStream.new()
 	navs.name = "NavStream"
@@ -133,6 +138,7 @@ var landmarks: Landmarks
 var harbor: Harbor
 var encounters: Encounters
 var tutorial: Tutorial
+var story: Story
 
 ## Seeded ore veins: copper, tin and coal close to Hearthvale; iron further out; silver beside the
 ## bear cave, troll camp and crypt; gem veins far out in the wilds.
@@ -669,7 +675,7 @@ func _build_village_prefab() -> void:
 	for s in lamp_spots:
 		_lamp_post(s.x, s.y)
 	# NPCs
-	npcs["elder"] = _npc("Elder Maren", "human:elder", Vector3(-20, 0, -7.2), PI, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"], 0.0)
+	npcs["elder"] = _npc("Lady Ilse Vey", "human:elder", Vector3(-20, 0, -7.2), PI, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"], 0.0)
 	npcs["tobin"] = _npc("Tobin the Trader", "human:trader", Vector3(12, 0, -6.2), PI, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"], 0.0)
 	npcs["guard"] = _npc("Guard Aldric", "human:guard", Vector3(4.5, 0, -30), PI * 0.9, ["1H_Sword_Offhand", "Badge_Shield", "Round_Shield", "Spike_Shield", "2H_Sword"], 0.0)
 	npcs["villager"] = _npc("Villager Pell", "human:villager", Vector3(-4, 0, 6), 0.4, ["1H_Axe_Offhand", "Barbarian_Round_Shield", "1H_Axe", "2H_Axe", "Barbarian_Hat"], 5.0)
@@ -990,6 +996,81 @@ func _spawn_party() -> void:
 		companions.append(c)
 	_scale_companions()
 	Game.stats_changed.connect(_scale_companions)
+	_spawn_recruits()
+
+## v0.13 (A Tale of Vael): two more companions wait in Hearthvale until you ask them along.
+## They join the party list (and the save) only once recruited ("joined_<name>" flag).
+const RECRUITS := {
+	"Garran": {"title": "Garran Tull", "off": Vector3(8.0, 0, -26.5), "yaw": PI * 1.05},
+	"Snikket": {"title": "Snikket", "off": Vector3(15.5, 0, -3.8), "yaw": PI * 0.8},
+}
+var recruits := {}   # name -> Actor, while still waiting in the village
+
+func _spawn_recruits() -> void:
+	for n in RECRUITS:
+		var a := Actor.new()
+		a.kind = "companion"
+		a.team = Actor.Team.PARTY
+		a.display_name = n
+		if n == "Garran":
+			a.setup_model("human:scout", 0.8, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"])
+			a.set_weapon_model(Assets.model_path("weapons", "crossbow_1handed"))
+			a.attack_kind = "ranged"; a.projectile = "bolt"; a.attack_range = 15.0; a.attack_interval = 1.7
+			a.max_hp = 120; a.hp = 120; a.armor = 5; a.dmg_min = 7; a.dmg_max = 12
+			a.set_meta("def_kind", "ranged"); a.set_meta("def_proj", "bolt"); a.set_meta("def_range", 15.0)
+			a.set_meta("def_weapon", Assets.model_path("weapons", "crossbow_1handed")); a.set_meta("def_offhand", "")
+			a.set_meta("base_armor", 5.0)
+			a.slot_index = 2
+		else:
+			a.setup_model("ual:goblin", 0.7)
+			a.set_weapon_model(Assets.model_path("weapons", "dagger"))
+			a.height = 1.6
+			a.radius = 0.45
+			a.max_hp = 95; a.hp = 95; a.armor = 4; a.dmg_min = 6; a.dmg_max = 10; a.attack_interval = 0.9; a.attack_range = 1.6
+			a.set_meta("def_kind", "melee"); a.set_meta("def_proj", ""); a.set_meta("def_range", 1.6)
+			a.set_meta("def_weapon", Assets.model_path("weapons", "dagger")); a.set_meta("def_offhand", "")
+			a.set_meta("base_armor", 4.0)
+			a.slot_index = 3
+		a.run_speed = 6.2; a.walk_speed = 3.2; a.hp_regen = 0.9
+		a.leader = player
+		a.behavior = party_behavior
+		add_child(a)
+		recruits[n] = a
+		var r: Dictionary = RECRUITS[n]
+		set_waiting(a, ground_point(Layout.VILLAGE + r["off"]), r["yaw"])
+
+## Puts recruited companions in the party (after loading a save / starting a new game).
+func sync_recruits() -> void:
+	for n in RECRUITS:
+		var a: Actor = recruits.get(n)
+		if a == null or not is_instance_valid(a):
+			continue
+		var joined: bool = Game.flags.get("joined_" + n, false)
+		if joined and not companions.has(a):
+			a.waiting = false
+			_clear_marker(a)
+			if a.is_in_group("interactable"):
+				a.remove_from_group("interactable")
+			companions.append(a)
+			a.place_at(ground_point(player.global_position + Vector3(randf_range(-2, 2), 0, 2.5)) + Vector3.UP * 0.1)
+		elif not joined and companions.has(a):
+			companions.erase(a)
+			var r: Dictionary = RECRUITS[n]
+			if a.dead:
+				a.revive(ground_point(Layout.VILLAGE + r["off"]))
+			set_waiting(a, ground_point(Layout.VILLAGE + r["off"]), r["yaw"])
+		Party.apply(a)
+	companions.sort_custom(func(x, y): return (x as Actor).slot_index < (y as Actor).slot_index)
+	_scale_companions()
+	party_changed.emit()
+
+## Co-op clients don't run companions: the waiting recruits go too.
+func drop_recruits() -> void:
+	for n in recruits:
+		var a: Actor = recruits[n]
+		if is_instance_valid(a) and not companions.has(a):
+			a.queue_free()
+	recruits.clear()
 
 func _scale_companions() -> void:
 	var lvl := 1 + Game.hero_level() / 3
@@ -1001,6 +1082,14 @@ func _scale_companions() -> void:
 			a.max_hp = 170 + lvl * 24
 			a.dmg_min = 7 + lvl * 1.6
 			a.dmg_max = 12 + lvl * 2.2
+		elif a.display_name == "Garran":
+			a.max_hp = 120 + lvl * 16
+			a.dmg_min = 7 + lvl * 1.5
+			a.dmg_max = 12 + lvl * 2.1
+		elif a.display_name == "Snikket":
+			a.max_hp = 95 + lvl * 15
+			a.dmg_min = 6 + lvl * 1.5
+			a.dmg_max = 10 + lvl * 2.0
 		else:
 			a.max_hp = 100 + lvl * 14
 			a.dmg_min = 6 + lvl * 1.5
@@ -1029,11 +1118,13 @@ func formation_slot(i: int) -> Vector3:
 	var f := Vector3(sin(player.face_yaw), 0, cos(player.face_yaw))
 	var r := Vector3(f.z, 0, -f.x)
 	var off := Vector3.ZERO
+	var side := -1.0 if i % 2 == 0 else 1.0
+	var row := float(i / 2)
 	match formation:
 		"wedge":
-			off = (-r * 2.3 if i == 0 else r * 2.3) - f * 2.4
+			off = r * side * (2.3 + row * 2.0) - f * (2.4 + row * 2.2)
 		"line":
-			off = (-r * 2.6 if i == 0 else r * 2.6) - f * 0.3
+			off = r * side * (2.6 + row * 2.6) - f * 0.3
 		"column":
 			off = -f * (2.6 + i * 2.6)
 	return player.global_position + off
@@ -1184,6 +1275,8 @@ func on_actor_died(a: Actor, killer: Actor) -> void:
 			drop_item(pos + Vector3(1.5, 0, 1.0), Game.roll_loot(5, 1.0))
 		if harbor:
 			harbor.on_actor_died(a)
+		if story:
+			story.on_actor_died(a)
 		# group bookkeeping and quests
 		var g := a.group_id
 		if g != "":
@@ -1204,12 +1297,12 @@ func on_actor_died(a: Actor, killer: Actor) -> void:
 			Game.flags["bandit_lord_dead"] = true
 			Game.set_progress("castle", "bandit_lord", 1)
 			boss_active = false
-			Game.notify.emit("Varn the Bandit Lord is dead! Castle Varn is free.", Color(1.0, 0.8, 0.3))
+			Game.notify.emit("Varn the Bandit Lord is dead! Fort Varn is free.", Color(1.0, 0.8, 0.3))
 		elif a.enemy_type == "dark_elf_archmage":
 			boss_active = false
 			Game.flags["archmage_dead"] = true
 			Game.set_progress("underhalls", "archmage", 1)
-			Game.notify.emit("Malyth the Shadow-Weaver is destroyed! The Underhalls fall quiet.", Color(0.85, 0.7, 1.0))
+			Game.notify.emit("Malyth the Seck-Touched is destroyed! The Underhalls fall quiet... for now.", Color(0.85, 0.7, 1.0))
 			shake(0.6)
 		elif a.enemy_type == "broodmother":
 			boss_active = false
@@ -1434,6 +1527,8 @@ func sleep_in_bed(bed: BuildPiece) -> void:
 			(c as Actor).hp = (c as Actor).max_hp
 		_update_daylight(0.0, true)
 		Game.set_progress("hearth", "sleep", 1)
+		if night and story:
+			story.dream()
 		Game.notify.emit("%s Your bed is now your respawn point." % ("You sleep until morning." if night else "You rest a while."), Color(0.9, 0.85, 0.6))
 		if not Game.test_mode:
 			Game.save_game()
@@ -1542,6 +1637,9 @@ func talk(npc: Actor) -> void:
 			ui.open_dialog(npc.display_name, "Nothing hostile gets past these walls. Out there it's another story: wolves in the deep woods, a bear cave %s, trolls %s - and %s, Moonfell Hollow. Don't go there after dark. The Hollowmere crypt lies %s. Bring potions." % [direction_to("bearcave"), direction_to("trolls"), direction_to("werewolves"), direction_to("crypt")], [["Thanks", func(): ui.close_dialog()]])
 		"villager":
 			ui.open_dialog(npc.display_name, "Fine day! If you're building, rocks give stone and any tree gives timber - and the more you chop and mine, the more you get. Twisted trees give hardwood; dark rocks sometimes hide gems. Steps outside a door help you up onto a floor, and Space jumps.", [["Good to know", func(): ui.close_dialog()]])
+		"envoy":
+			if story:
+				story.talk_envoy(npc)
 		"marta", "hessa", "hale", "oswin", "aldo", "pip", "tamsin", "captive":
 			_talk_v05(npc, who)
 		"":
@@ -1632,7 +1730,7 @@ func _talk_v05(npc: Actor, who: String) -> void:
 				"Edwin's locket is back where it belongs. Bless you, dear.", "I'll find your locket.")
 		"hale":
 			if Game.quest_state("castle") == "inactive":
-				_quest_line(npc, "castle", "Captain Hale, Hearthvale watch. A bandit lord calling himself Varn has holed up in the ruins of Castle Varn, %s, and bleeds every caravan on the roads. Clear the keep and end him." % direction_to("lm_castle"),
+				_quest_line(npc, "castle", "Captain Hale - Ninth Legion, once, before the Fracture broke it; now I keep Lady Vey's watch. A bandit lord has taken the old Legion fort at Varn and calls himself after it - he's holed up in the ruins of Fort Varn, %s, and bleeds every caravan on the roads. Clear the keep and end him." % direction_to("lm_castle"),
 					"", "", "Consider it done.")
 			else:
 				_hale_raid_option(npc, Game.quest_state("castle") == "done")
@@ -1645,7 +1743,7 @@ func _talk_v05(npc: Actor, who: String) -> void:
 
 func _hale_raid_option(npc: Actor, castle_done := false) -> void:
 	var rs := Game.quest_state("raid")
-	var txt := "Varn is dead and the roads breathe again. " if castle_done else "Varn sits on a stolen throne at the back of Castle Varn's keep - bring friends, he calls his men when wounded. "
+	var txt := "Varn is dead and the roads breathe again. " if castle_done else "Varn sits on a stolen throne at the back of Fort Varn's keep - bring friends, he calls his men when wounded. "
 	if encounters and not encounters.raid.is_empty():
 		ui.open_dialog(npc.display_name, txt + "The raiders are here - to the gates!", [["Go!", func(): ui.close_dialog()]])
 		return
@@ -1662,11 +1760,16 @@ func _talk_elder(npc: Actor) -> void:
 	if tutorial and Tutorial.active():
 		_talk_elder_tutorial(npc)
 		return
+	if story and Game.quest_state("goblins") != "inactive" and story.talk_ilse(npc, func(): _talk_elder_rest(npc)):
+		return
+	_talk_elder_rest(npc)
+
+func _talk_elder_rest(npc: Actor) -> void:
 	var g := Game.quest_state("goblins")
 	var h := Game.quest_state("hearth")
 	var w := Game.quest_state("warden")
 	if g == "inactive":
-		ui.open_dialog("Elder Maren", "Ah, the traveller who answered our letter. Welcome to Hearthvale. Two things trouble us: goblins have built a village %s, raiding anyone who passes... and an empty plot of land with no one to call it home. Take both, if you will. The plot east of the square is yours." % direction_to("goblins"),
+		ui.open_dialog("Lady Ilse Vey", "Ah, the sellsword who answered my letter. Welcome to Hearthvale - I'm Ilse Vey; this is my family's holding, for what that's worth. Three things trouble us. Farmer Oswin's sheep keep vanishing from the south pasture without a drop of blood. A free goblin clan that never signed the treaty has built a village %s and raids anyone who passes. And there's an empty plot of land with no one to call it home. Take all three, if you will. The plot east of the square is yours." % direction_to("goblins"),
 			[["I'll deal with the goblins and build a home.", func():
 				Game.start_quest("goblins")
 				Game.start_quest("hearth")
@@ -1674,27 +1777,27 @@ func _talk_elder(npc: Actor) -> void:
 				_clear_marker(npc)
 				ui.close_dialog()], ["Not yet.", func(): ui.close_dialog()]])
 	elif g == "active":
-		ui.open_dialog("Elder Maren", "The goblin village lies %s - follow the road. Their chieftain, Grub, is a brute - keep Bryn in front and let Elara's fire do the rest." % direction_to("goblins"), [["On my way.", func(): ui.close_dialog()]])
+		ui.open_dialog("Lady Ilse Vey", "The goblin village lies %s - follow the road. Their chieftain, Grub, is a brute - keep Bryn in front and let Elara's fire do the rest." % direction_to("goblins"), [["On my way.", func(): ui.close_dialog()]])
 	elif w == "active":
-		ui.open_dialog("Elder Maren", "You did it! The road is safe again... but Grub's raiders were fleeing something. The old crypt of Hollowmere, %s, has woken. Its warden must be laid to rest. The stairs lead down - and back up again." % direction_to("crypt"), [["I'll go down into the crypt.", func():
+		ui.open_dialog("Lady Ilse Vey", "You did it! The road is safe again... but Grub's raiders were fleeing something. The old crypt of Hollowmere, %s, has woken. Its warden must be laid to rest. The stairs lead down - and back up again." % direction_to("crypt"), [["I'll go down into the crypt.", func():
 			_clear_marker(npc)
 			ui.close_dialog()]])
 	elif w == "done":
-		ui.open_dialog("Elder Maren", "Hearthvale owes you everything. Stay as long as you like - that house of yours is the finest on the hill." if h == "done" else "Hearthvale owes you everything. Now, about that house of yours...", [["Farewell.", func(): ui.close_dialog()]])
+		ui.open_dialog("Lady Ilse Vey", "Hearthvale owes you everything. Stay as long as you like - that house of yours is the finest on the hill." if h == "done" else "Hearthvale owes you everything. Now, about that house of yours...", [["Farewell.", func(): ui.close_dialog()]])
 	else:
-		ui.open_dialog("Elder Maren", "How is the house coming along?", [["Farewell.", func(): ui.close_dialog()]])
+		ui.open_dialog("Lady Ilse Vey", "How is the house coming along?", [["Farewell.", func(): ui.close_dialog()]])
 
-## v0.7: Elder Maren walks a new arrival through their first day.
+## v0.7: Lady Ilse Vey walks a new arrival through their first day.
 func _talk_elder_tutorial(npc: Actor) -> void:
 	match Tutorial.step_id():
 		"talk":
-			ui.open_dialog("Elder Maren", "So you're the one who answered our letters. Welcome to Hearthvale - I'm Maren, and I keep this village together, more or less. You've had a long road. Before I pile our troubles on you, get your bearings: walk to the well in the middle of the square, and see that your blade is out of your pack and in your hand. The road isn't as quiet as it was.",
+			ui.open_dialog("Lady Ilse Vey", "So you're the one who answered our letters. Welcome to Hearthvale. I'm Ilse Vey - my family holds this corner of the Western Reach for the crown, for whatever the crown is worth out here. Don't call me 'my lady'; I'm a farmer with a seal ring. You've had a long road. Before I pile our troubles on you, get your bearings: walk to the well in the middle of the square, and see that your blade is out of your pack and in your hand. The road isn't as quiet as it was.",
 				[["I'll take a look around.", func():
 					_clear_marker(npc)
 					ui.close_dialog()
 					tutorial.advance("talk")]])
 		"report":
-			ui.open_dialog("Elder Maren", "Look at you - a roof, a full belly, Bryn at your side and coin from the board. You'll do. Now our real trouble: goblins have built a village %s and raid anyone who passes. Their chieftain, Grub, is a brute. Deal with them - and finish that house of yours. Hearthvale is your home now, if you'll have it." % direction_to("goblins"),
+			ui.open_dialog("Lady Ilse Vey", "Look at you - a roof, a full belly, Bryn at your side and coin from the board. You'll do. Now our real trouble: goblins have built a village %s and raid anyone who passes. Their chieftain, Grub, is a brute. Deal with them - and finish that house of yours. Hearthvale is your home now, if you'll have it." % direction_to("goblins"),
 				[["I'll deal with the goblins.", func():
 					Game.start_quest("goblins")
 					Game.start_quest("hearth")
@@ -1704,7 +1807,7 @@ func _talk_elder_tutorial(npc: Actor) -> void:
 					tutorial.advance("report")]])
 		_:
 			var o := tutorial.objective()
-			ui.open_dialog("Elder Maren", "One thing at a time, friend. %s - the golden light will show you the way." % (o[2].split("\n")[0] if o.size() > 2 else "Look around"),
+			ui.open_dialog("Lady Ilse Vey", "One thing at a time, friend. %s - the golden light will show you the way." % (o[2].split("\n")[0] if o.size() > 2 else "Look around"),
 				[["Right.", func(): ui.close_dialog()], ["I know my way around - skip the lessons.", func():
 					ui.close_dialog()
 					tutorial.skip()]])
@@ -1722,6 +1825,9 @@ func set_waiting(a: Actor, at: Vector3, yaw: float) -> void:
 	_quest_marker(a)
 
 func recruit(a: Actor, silent := false) -> void:
+	if RECRUITS.has(a.display_name):
+		Game.flags["joined_" + a.display_name] = true
+		sync_recruits()
 	a.waiting = false
 	Game.flags["wait_" + a.display_name] = false
 	_clear_marker(a)
@@ -1740,11 +1846,17 @@ func talk_recruit(a: Actor) -> void:
 		return
 	var txt := ""
 	var yes := ""
-	if a.display_name == "Bryn":
-		txt = "Bryn. I swing the hammer here - and an axe, when the goblins come calling. Maren says you're staying. Then you'll want someone to stand in front of you. I'm good at standing in front of things."
+	if a.display_name == "Garran":
+		txt = "Garran Tull. Scout, Ninth Legion, thirty-one years, until the Fracture made the Legion a dirty word and a cheap one. I've walked every goat track between Fort Varn and the Hollow Peaks. My knees are done with soldiering. My eyes aren't. If you're going where I think you're going, you'll want someone who knows where the roads used to be."
+		yes = "Your eyes are welcome, Garran."
+	elif a.display_name == "Snikket":
+		txt = "Snikket! Trader, treaty-goblin, honest-ish. My clan signed the Pact of Thornwall like good little neighbours, and look - Grub's lot raid the roads and everyone blames ME. Bad for business. You kill raiders, I sell what they drop, everybody happy. Also I stab. Small knife, very fast. You want?"
+		yes = "Welcome aboard, Snikket."
+	elif a.display_name == "Bryn":
+		txt = "Bryn. My da keeps the Vey flocks up on the east pasture; I grew up chasing his sheep and swinging his hammer. An axe too, when the goblins come calling. Ilse says you're staying. Then you'll want someone to stand in front of you. I'm good at standing in front of things."
 		yes = "Welcome aboard, Bryn."
 	else:
-		txt = "Elara. I studied fire at the college in Westmarch until they decided I studied it a little too well. A village with goblins on one side and a waking crypt on the other... I could be useful. If you'll have a mage."
+		txt = "Elara. I was an apprentice of the Circle of the Ashen Staff until I asked my masters why the seals under Greyhaven need mending every year, if the Seck are only a story. They burned my notes and showed me the door. A village with goblins on one side and a waking crypt on the other... I could be useful. If you'll have a mage."
 		yes = "I'd be glad of the company."
 	ui.open_dialog(a.display_name, txt, [[yes, func():
 		ui.close_dialog()
@@ -1865,7 +1977,7 @@ func zone_at(p: Vector3) -> String:
 	return "biome_%d" % Layout.biome_at(p.x, p.z)
 
 func zone_display(z: String) -> String:
-	var names := {"port": "Saltmere", "cove": "Wreckers' Cove", "coast": "The Saltshore", "island": "Skerrow Isle", "sea": "The Grey Sea",
+	var names := {"port": "Stoneford", "cove": "Wreckers' Cove", "coast": "The Saltshore", "island": "Skerrow Isle", "sea": "The Grey Sea",
 		"village": "Hearthvale", "camp": "Goblin Village", "dungeon": "Hollowmere Crypt", "bearcave": "Bear Cave",
 		"trolls": "Troll Camp", "werewolves": "Moonfell Hollow"}
 	if z == "dungeon" and landmarks and landmarks.inside != "":
@@ -2043,7 +2155,7 @@ func _slow_tick() -> void:
 ## Saving inside a landmark interior puts you back at its door on load (interiors are built on entry).
 func _save_pos() -> Array:
 	var sp := player.global_position
-	# v0.10: saved mid-voyage (or riding the ferry): wake on Saltmere's pier
+	# v0.10: saved mid-voyage (or riding the ferry): wake on Stoneford's pier
 	if harbor and (harbor.riding or (harbor.skerrow and harbor.skerrow.voyaging)):
 		sp = harbor.docks["saltmere"]["stand"]
 	if landmarks and Layout.in_interior(sp):
@@ -2110,6 +2222,7 @@ func apply_save_state(d: Dictionary) -> void:
 	veg.reset_stream()
 	veg.stream(player.global_position, 999, true)
 	tutorial.restore()
+	sync_recruits()
 	if Game.quest_state("goblins") != "inactive":
 		_clear_marker(npcs["elder"])
 	_update_daylight(0.0, true)

@@ -102,20 +102,20 @@ func start() -> void:
 	var a_v := atan2(road.z - v.z, road.x - v.x)
 	shots = [
 		{"c": v, "r": 78.0, "h": 46.0, "a0": a_v + 0.9, "a1": a_v + 0.45, "lh": 0.0, "time": 7.5,
-			"title": "The Vale of Hearthvale",
-			"text": "For a hundred years the farms and orchards of the vale knew only quiet seasons: harvest fairs, wedding bells, and the smoke of a hundred hearths."},
+			"title": "The Kingdom of Vael",
+			"text": "In the year 948 the Ninth Legion walked west out of a dying empire and made a kingdom of empty river valleys. They built Ironhold and Greyhaven, and swore never to claim a throne for themselves."},
 		{"c": gp, "r": 34.0, "h": 15.0, "a0": 0.4, "a1": 1.0, "lh": 1.5, "time": 9.0,
-			"title": "Goblins on the Road",
-			"text": "Then the goblins came down from the hills. They built a village of their own on the old road, and now they raid anyone who passes."},
+			"title": "The Seck War, 1112",
+			"text": "The Seck - spell-weavers gone rotten - broke out from under the Hollow Peaks. Legionnaires, farmers and Circle mages sealed them back beneath Greyhaven. A farm girl, Eira Vey, was made Lady of the Western Reach."},
 		{"c": cp, "r": 22.0, "h": 8.0, "a0": 2.2, "a1": 2.8, "lh": 1.0, "time": 19.6,
-			"title": "Hollowmere",
-			"text": "Worse, the dead are stirring in the old crypt of Hollowmere. Lights move among the graves at night, and the watchmen will not go near."},
+			"title": "The Fracture",
+			"text": "Generations later King Aldric died without an heir. The Legion broke trying to stay out of the war, the Meisters took Stoneford, and Vael never quite healed. Now, in 1328, the Circle whispers that the seals are fraying."},
 		{"c": road, "r": 9.0, "h": 3.2, "a0": a_v + 1.4, "a1": a_v + 0.9, "lh": 1.4, "time": 7.0, "hero": true,
-			"title": "A Letter Answered",
-			"text": "The elders sent letters south, begging for a blade. Only one answered."},
+			"title": "The Western Reach",
+			"text": "Out on the border, sheep go missing. Travellers vanish on the old eastern road. Some folk dream of a cold voice under the mountain. The lords call it superstition."},
 		{"c": road, "r": 13.0, "h": 5.5, "a0": a_v + 0.5, "a1": a_v + 0.05, "lh": 1.6, "time": 7.2, "hero": true,
 			"title": "",
-			"text": "You are a sellsword, tired of other men's wars, looking for somewhere worth defending. Hearthvale is waiting."},
+			"text": "Ilse Vey, who holds Hearthvale for the crown, wrote south for a blade. You are a sellsword, tired of other people's wars. Only you answered."},
 	]
 	rig.manual = true
 	world.god_mode = true

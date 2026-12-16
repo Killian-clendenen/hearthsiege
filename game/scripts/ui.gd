@@ -116,10 +116,8 @@ func attach_world(w: World, c: PlayerController) -> void:
 	map_tex = UIW.bake_map(w)
 	minimap.map_tex = map_tex
 	bigmap.map_tex = map_tex
-	for i in party_frames.size():
-		party_frames[i]["actor"] = w.player if i == 0 else w.companions[i - 1]
-		party_frames[i]["name"].text = "You" if i == 0 else w.companions[i - 1].display_name
-		party_frames[i]["panel"].visible = true
+	_refresh_party_frames()
+	w.party_changed.connect(_refresh_party_frames)
 	w.party_changed.connect(_refresh_stance)
 	_refresh_stance()
 	_refresh_all()
@@ -275,7 +273,7 @@ func toggle_window(id: String) -> void:
 
 func is_blocking() -> bool:
 	return (title_root and title_root.visible) or (pause_root and pause_root.visible) or (death_root and death_root.visible) \
-		or (settings_root and settings_root.visible) or (newgame_root and newgame_root.visible) or (coop_root and coop_root.visible) or (update_root and update_root.visible) or (backups_root and backups_root.visible) or dialog_panel.visible or (board_panel and board_panel.visible) or (map_root and map_root.visible) or (help_root and help_root.visible)
+		or (settings_root and settings_root.visible) or (newgame_root and newgame_root.visible) or (coop_root and coop_root.visible) or (lore_root and lore_root.visible) or (update_root and update_root.visible) or (backups_root and backups_root.visible) or dialog_panel.visible or (board_panel and board_panel.visible) or (map_root and map_root.visible) or (help_root and help_root.visible)
 
 func mouse_over_ui() -> bool:
 	var c := root.get_viewport().gui_get_hovered_control()
@@ -298,6 +296,24 @@ func _build_tooltip() -> void:
 	tip_panel.add_child(tip_label)
 	root.add_child(tip_panel)
 
+## v0.13: up to four companions; frames follow whoever is in the party.
+func _refresh_party_frames() -> void:
+	var w = world
+	if w == null or not is_instance_valid(w) or w.player == null:
+		return
+	for i in party_frames.size():
+		var a = w.player if i == 0 else (w.companions[i - 1] if i - 1 < w.companions.size() else null)
+		party_frames[i]["actor"] = a
+		party_frames[i]["name"].text = "You" if i == 0 else (a.display_name if a else "")
+		party_frames[i]["panel"].visible = a != null and is_instance_valid(a)
+	for i in pw_tabs.size():
+		var b: Button = pw_tabs[i]
+		b.visible = i < w.companions.size()
+		if b.visible:
+			b.text = (w.companions[i] as Actor).display_name
+	if party_sel >= w.companions.size():
+		party_sel = 0
+
 func show_tip(bb: String) -> void:
 	tip_label.text = bb
 	tip_panel.visible = true
@@ -319,7 +335,7 @@ func _build_hud() -> void:
 	pv.position = Vector2(16, 16)
 	pv.add_theme_constant_override("separation", 6)
 	hud.add_child(pv)
-	for i in 3:
+	for i in 5:
 		var p := PanelContainer.new()
 		var sb := Game.panel_style(0.82)
 		sb.set_content_margin_all(8)
@@ -675,12 +691,19 @@ func _refresh_resources() -> void:
 func _quest_bb(q: String, detail: bool) -> String:
 	var d: Dictionary = Game.QUEST_DEFS[q]
 	var s := ""
+	var seq: bool = d.get("sequential", false)
 	for o in d["objectives"]:
 		var have := Game.quest_progress(q, o[0])
 		var need := int(o[2])
 		var done := have >= need
+		if seq and done and not detail and Game.quest_state(q) == "active":
+			continue   # v0.13: the tracker shows only the current step of the main quest
 		var col := "#8fd18a" if done else "#e8dcc4"
 		s += "\n[color=%s]%s %s%s[/color]" % [col, "✓" if done else "•", o[1], (" (%d/%d)" % [min(have, need), need]) if need > 1 else ""]
+		if seq and not done:
+			if detail:
+				s += "\n[color=#8a8070][i]...[/i][/color]"
+			break
 	return s
 
 func _refresh_quests() -> void:
@@ -691,11 +714,17 @@ func _refresh_quests() -> void:
 		if Game.quest_state(q) == "active":
 			s += "[right][b][color=#f0c870]%s[/color][/b]%s[/right]\n" % [Game.QUEST_DEFS[q]["title"], _quest_bb(q, false).replace("\n", "\n")]
 	if s == "" and Game.quest_state("goblins") == "inactive" and not Tutorial.active():
-		s = "[right][b][color=#f0c870]Hearthvale[/color][/b]\n• Speak with Elder Maren (!)[/right]"
+		s = "[right][b][color=#f0c870]Hearthvale[/color][/b]\n• Speak with Lady Ilse Vey (!)[/right]"
 	quest_tracker.text = s
 	if quest_list:
 		for c in quest_list.get_children():
 			c.queue_free()
+		var cb := _button("📜 Codex - %d of %d found" % [Lore.found().size(), Lore.BOOKS.size()], func():
+			quest_sel = "__codex"
+			_refresh_quest_detail())
+		cb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		cb.modulate = Color(0.85, 0.8, 1.0)
+		quest_list.add_child(cb)
 		for q in Game.QUEST_DEFS:
 			var st := Game.quest_state(q)
 			if st == "inactive":
@@ -715,8 +744,11 @@ func _refresh_quests() -> void:
 func _refresh_quest_detail() -> void:
 	if quest_detail == null:
 		return
+	if quest_sel == "__codex":
+		quest_detail.text = codex_text()
+		return
 	if quest_sel == "" or Game.quest_state(quest_sel) == "inactive":
-		quest_detail.text = "[i]No quests yet. Speak with Elder Maren in Hearthvale.[/i]"
+		quest_detail.text = "[i]No quests yet. Speak with Lady Ilse Vey in Hearthvale.[/i]"
 		return
 	var d: Dictionary = Game.QUEST_DEFS[quest_sel]
 	var rw: Dictionary = d["reward"]
@@ -876,9 +908,9 @@ func _build_party() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	v.add_child(tabs)
-	for i in 2:
+	for i in 4:
 		var ii := i
-		var b := _button(["Bryn", "Elara"][i], func():
+		var b := _button(["Bryn", "Elara", "Garran", "Snikket"][i], func():
 			party_sel = ii
 			_refresh_party(), 150)
 		tabs.add_child(b)
@@ -1090,7 +1122,7 @@ func _dmg_range() -> Array:
 
 # --------------------------------------------------------------- quest log
 func _build_quest_log() -> void:
-	var v := _window("quests", "Quest Log", Vector2(820, 520))
+	var v := _window("quests", "Journal", Vector2(860, 560))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 16)
 	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1103,6 +1135,50 @@ func _build_quest_log() -> void:
 	quest_detail.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	quest_detail.mouse_filter = Control.MOUSE_FILTER_STOP
 	h.add_child(quest_detail)
+
+## v0.13: the codex - every lore book, letter and scroll you have read.
+func codex_text() -> String:
+	var s := "[font_size=26][color=#d8c8ff]Codex of the Western Reach[/color][/font_size]\n[color=#a89880]Vael, in the year 1328. Books, letters and scrolls you have read (%d of %d). Look for small reading tables with a candle.[/color]\n" % [Lore.found().size(), Lore.BOOKS.size()]
+	for id in Lore.ORDER:
+		if Lore.is_found(id):
+			s += "\n[b][color=#f0c870]%s[/color][/b]\n%s\n" % [Lore.BOOKS[id]["title"], Lore.BOOKS[id]["text"]]
+		else:
+			s += "\n[color=#6a6258]- an entry you have not found yet -[/color]\n"
+	return s
+
+var lore_root: Control
+var lore_title: Label
+var lore_text: RichTextLabel
+func open_lore(title: String, text: String) -> void:
+	if lore_root == null:
+		lore_root = _dim_root()
+		var v := _center_box(lore_root, 760)
+		lore_title = _title("", 30)
+		v.add_child(lore_title)
+		v.add_child(_divider())
+		lore_text = _rich(false)
+		lore_text.custom_minimum_size = Vector2(700, 400)
+		lore_text.mouse_filter = Control.MOUSE_FILTER_STOP
+		lore_text.add_theme_font_size_override("normal_font_size", 19)
+		lore_text.add_theme_font_size_override("italics_font_size", 19)
+		v.add_child(lore_text)
+		var foot := HBoxContainer.new()
+		foot.alignment = BoxContainer.ALIGNMENT_END
+		v.add_child(foot)
+		foot.add_child(_button("Close (Esc)", func(): close_lore(), 160))
+	close_dialog()
+	lore_title.text = title
+	lore_text.text = text
+	lore_text.scroll_to_line(0)
+	lore_root.visible = true
+	lore_root.move_to_front()
+	if windows.has("quests") and windows["quests"].visible:
+		_refresh_quests()
+
+func close_lore() -> void:
+	if lore_root:
+		lore_root.visible = false
+		Audio.play("bookClose", -6.0)
 
 # --------------------------------------------------------------- chest
 func _build_chest() -> void:
@@ -2058,7 +2134,7 @@ func _build_title() -> void:
 	logo.add_theme_constant_override("shadow_offset_y", 6)
 	logo.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
 	title_root.add_child(logo)
-	var sub := _outlined(_label("Defend the vale.  Build a home.", 30, "title", Color(0.95, 0.9, 0.8)), 8)
+	var sub := _outlined(_label("A Tale of Vael", 34, "title", Color(0.95, 0.9, 0.8)), 8)
 	sub.position = Vector2(118, 290)
 	title_root.add_child(sub)
 	title_buttons = VBoxContainer.new()
@@ -2524,7 +2600,7 @@ func toggle_build(on: bool) -> void:
 		_refresh_build_palette()
 		Audio.play("ui_open_002", -4.0, 0.0)
 		if Game.quest_state("hearth") == "inactive":
-			notify("Tip: Elder Maren has a quest about this plot.", Color(0.9, 0.85, 0.6))
+			notify("Tip: Lady Ilse Vey has a quest about this plot.", Color(0.9, 0.85, 0.6))
 	else:
 		b.exit()
 		build_panel.visible = false
@@ -2539,7 +2615,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	if title_root.visible:
 		return
 	if e.is_action("pause"):
-		if help_root.visible:
+		if lore_root and lore_root.visible:
+			close_lore()
+		elif help_root.visible:
 			help_root.visible = false
 		elif settings_root.visible:
 			settings_root.visible = false

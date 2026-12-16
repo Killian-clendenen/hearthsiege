@@ -926,7 +926,7 @@ func take_damage(amount: float, src: Actor, dkind: String = "melee") -> void:
 		ar = Game.armor()
 	var reduced := amount * (1.0 - float(ar) / (float(ar) + 45.0))
 	reduced = max(1.0, round(reduced)) if amount > 0 else 0.0
-	if kind == "npc":
+	if kind == "npc" or (kind == "companion" and waiting):
 		reduced = minf(reduced, maxf(hp - 1.0, 0.0))   # villagers (guards in a raid) are never killed
 	var credited: float = min(reduced, max(hp, 0.0))
 	hp -= reduced

@@ -394,7 +394,7 @@ func on_helm() -> void:
 		_board()
 		_sail_to(moor_pos, false)
 
-## Back to Saltmere from the isle's jetty: a short sail out, then the long crossing in a fade.
+## Back to Stoneford from the isle's jetty: a short sail out, then the long crossing in a fade.
 func sail_home() -> void:
 	if not can_sail():
 		return
@@ -424,7 +424,7 @@ func sail_home() -> void:
 		voyaging = false
 		_phase = ""
 		world.teleport_party(harbor.marrow_stand())
-		Game.notify.emit("Saltmere", Color(0.85, 0.95, 1.0)))
+		Game.notify.emit("Stoneford", Color(0.85, 0.95, 1.0)))
 
 func _process(_delta: float) -> void:
 	# the party fell and woke at home mid-voyage: call it off
@@ -598,7 +598,7 @@ class ShipBoard extends StaticBody3D:
 		elif not on and is_in_group("interactable"):
 			remove_from_group("interactable")
 	func interact_name() -> String:
-		return "Sail back to Saltmere" if mode == "home" else "Take the helm: sail on to Skerrow"
+		return "Sail back to Stoneford" if mode == "home" else "Take the helm: sail on to Skerrow"
 	func interact_reach() -> float:
 		return 3.0
 	func interact(_by: Actor) -> void:

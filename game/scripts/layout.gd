@@ -47,7 +47,7 @@ static var crypt_top := 5.0
 static var crypt_floor := 1.0
 static var crypt_basis := Basis.IDENTITY
 static var DUNGEON_RECTS: Array = []
-# ---- v0.10: the east coast, the port of Saltmere, Wreckers' Cove and the Saltrun river
+# ---- v0.10: the east coast, the port of Stoneford, Wreckers' Cove and the Saltrun river
 const COAST_X := 338.0          # mean x of the shoreline (the sea lies east of it)
 static var PORT := Vector3(300, 0, 0)
 static var COVE := Vector3(310, 0, 160)
@@ -136,7 +136,7 @@ static func biome_at(x: float, z: float) -> int:
 static func biome_name(x: float, z: float) -> String:
 	return BIOME_NAMES[biome_at(x, z)]
 
-const PORT_SAFE_R := 46.0       # v0.10: Saltmere is a safe town too
+const PORT_SAFE_R := 46.0       # v0.10: Stoneford is a safe town too
 
 static func in_safe(p: Vector3, margin: float = 0.0) -> bool:
 	if Vector2(p.x, p.z).distance_to(v2(PORT)) < PORT_SAFE_R + margin:
@@ -387,7 +387,7 @@ static func _place_pois(rng: RandomNumberGenerator) -> void:
 ## v0.5 landmarks: a castle, a cemetery over catacombs, a cave, two abandoned houses and a hidden
 ## grove. They use their own random stream so the older places keep their spots.
 const LANDMARKS := [
-	["castle", "Castle Varn", 230.0, 330.0, 34.0, 1.0],
+	["castle", "Fort Varn", 230.0, 330.0, 34.0, 1.0],
 	["cemetery", "Greyholm Cemetery", 120.0, 250.0, 24.0, 0.85],
 	["cave", "Mossback Cave", 150.0, 300.0, 22.0, 0.75],
 	["farmstead", "Abandoned Farmstead", 95.0, 210.0, 14.0, 0.6],
@@ -395,8 +395,8 @@ const LANDMARKS := [
 	["grove", "", 170.0, 320.0, 12.0, 0.0],
 ]
 
-## v0.10: Saltmere on the east coast, Wreckers' Cove further along the shore and the Saltrun, a
-## river that springs at Reedford Landing and runs past Saltmere into the sea.
+## v0.10: Stoneford on the east coast, Wreckers' Cove further along the shore and the Saltrun, a
+## river that springs at Reedford Landing and runs past Stoneford into the sea.
 static func _place_coast(rng: RandomNumberGenerator) -> void:
 	var cr := RandomNumberGenerator.new()
 	cr.seed = seed_value * 23 + 5
@@ -410,7 +410,7 @@ static func _place_coast(rng: RandomNumberGenerator) -> void:
 		break
 	if PORT == Vector3.INF:
 		PORT = Vector3(coast_x(0.0) - 40.0, 0, 0.0)
-	_add_poi("port", "port", "Saltmere", PORT, 32.0)
+	_add_poi("port", "port", "Stoneford", PORT, 32.0)
 	# the cove: along the shore, on whichever side has more room
 	var side := -1.0 if PORT.z > 0.0 else 1.0
 	COVE = Vector3.INF
@@ -472,7 +472,7 @@ static func _place_coast(rng: RandomNumberGenerator) -> void:
 		_add_poi("river%d" % k, "river", "", Vector3(best[k].x, 0, best[k].y), 12.0)
 	_add_poi("reedford", "reedford", "Reedford Landing", REEDFORD + Vector3((best[0] - best[3]).normalized().x * 10.0, 0, (best[0] - best[3]).normalized().y * 10.0), 12.0)
 
-## v0.10: roads to Saltmere, the cove and Reedford Landing (after every other road, so they branch).
+## v0.10: roads to Stoneford, the cove and Reedford Landing (after every other road, so they branch).
 static func _coast_roads(rng: RandomNumberGenerator) -> void:
 	for id in ["port", "cove", "reedford"]:
 		var target := v2(poi(id)["pos"])
@@ -713,7 +713,7 @@ static func _build_grids(rng: RandomNumberGenerator) -> void:
 			var n := _n1.get_noise_2d(x * 2.0, z * 2.0)
 			heights[i] = lerpf(heights[i], target + n * 0.3, smooth(rad + 14.0, rad * 0.7, d)))
 		p["pos"] = Vector3(c.x, target, c.y)
-	# v0.10: Saltmere sits on a flat terrace above the beach; its quay drops to the water
+	# v0.10: Stoneford sits on a flat terrace above the beach; its quay drops to the water
 	var pc := v2(PORT)
 	_stamp(pc, 56.0, func(i, x, z, d):
 		var sd2: float = x - coast_x(z)

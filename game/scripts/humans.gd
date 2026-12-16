@@ -16,11 +16,13 @@ const PRESETS := {
 	"elara": {"body": "Female_Ranger", "head": "Female", "hair": "Hair_Long", "brows": "Eyebrows_Female", "tint": Color(0.62, 0.66, 0.95), "hair_tint": Color(0.42, 0.16, 0.09)},
 	"guard": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Buzzed", "brows": "Eyebrows_Regular", "tint": Color(0.75, 0.78, 0.85), "hair_tint": Color(0.2, 0.16, 0.12)},
 	"captain": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Buzzed", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tint": Color(0.7, 0.55, 0.5), "hair_tint": Color(0.55, 0.52, 0.5)},
-	"elder": {"body": "Female_Peasant", "head": "Female", "hair": "Hair_Buns", "brows": "Eyebrows_Female", "tex": "T_Peasant_2_BaseColor", "hair_tint": Color(0.85, 0.85, 0.85)},
+	"elder": {"body": "Female_Ranger", "head": "Female", "hair": "Hair_Long", "brows": "Eyebrows_Female", "tex": "T_Ranger_3_BaseColor", "tint": Color(0.55, 0.62, 0.5), "hair_tint": Color(0.36, 0.2, 0.1)},
 	"hessa": {"body": "Female_Peasant", "head": "Female", "hair": "Hair_Buns", "brows": "Eyebrows_Female", "tint": Color(0.7, 0.68, 0.72), "hair_tint": Color(0.9, 0.9, 0.92)},
 	"marta": {"body": "Female_Peasant", "head": "Female", "hair": "Hair_Buns", "brows": "Eyebrows_Female", "hair_tint": Color(0.45, 0.2, 0.1)},
 	"tamsin": {"body": "Female_Peasant", "head": "Female", "hair": "Hair_Long", "brows": "Eyebrows_Female", "tex": "T_Peasant_2_BaseColor", "hair_tint": Color(0.7, 0.55, 0.32)},
 	"healer": {"body": "Female_Peasant", "head": "Female", "hair": "Hair_Long", "brows": "Eyebrows_Female", "tint": Color(1.1, 1.1, 1.15), "hair_tint": Color(0.75, 0.62, 0.4)},
+	"scout": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Buzzed", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tex": "T_Ranger_3_BaseColor", "tint": Color(0.55, 0.6, 0.45), "hair_tint": Color(0.62, 0.6, 0.56)},
+	"envoy": {"body": "Female_Ranger", "head": "Female", "hair": "Hair_Buns", "brows": "Eyebrows_Female", "hood": true, "tint": Color(0.58, 0.58, 0.62), "hair_tint": Color(0.12, 0.1, 0.1)},
 	"hunter": {"body": "Female_Ranger", "head": "Female", "hair": "Hair_Buns", "brows": "Eyebrows_Female", "tex": "T_Ranger_3_BaseColor", "hair_tint": Color(0.72, 0.58, 0.36)},
 	"trader": {"body": "Male_Peasant", "head": "Male", "hair": "Hair_SimpleParted", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tex": "T_Peasant_2_BaseColor", "hair_tint": Color(0.25, 0.18, 0.12)},
 	"farmer": {"body": "Male_Peasant", "head": "Male", "hair": "Hair_Buzzed", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "hair_tint": Color(0.48, 0.3, 0.16)},
@@ -35,7 +37,7 @@ const PRESETS := {
 	"bandit_lord": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Long", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tint": Color(0.45, 0.3, 0.3), "scale": 1.12, "hair_tint": Color(0.1, 0.08, 0.07)},
 	"cultist": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Buzzed", "brows": "Eyebrows_Regular", "hood": true, "tint": Color(0.36, 0.26, 0.34), "skin": Color(0.85, 0.82, 0.85)},
 	"cult_leader": {"body": "Female_Ranger", "head": "Female", "hair": "Hair_Long", "brows": "Eyebrows_Female", "hood": true, "tint": Color(0.3, 0.16, 0.2), "skin": Color(0.9, 0.85, 0.88), "hair_tint": Color(0.08, 0.06, 0.06)},
-	# ---- v0.10: Saltmere folk
+	# ---- v0.10: Stoneford folk
 	"harbormaster": {"body": "Female_Ranger", "head": "Female", "hair": "Hair_Buns", "brows": "Eyebrows_Female", "tint": Color(0.45, 0.55, 0.72), "hair_tint": Color(0.2, 0.14, 0.1)},
 	"ferryman": {"body": "Male_Peasant", "head": "Male", "hair": "Hair_Long", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tint": Color(0.6, 0.66, 0.74), "hair_tint": Color(0.82, 0.82, 0.8)},
 	"fishwife": {"body": "Female_Peasant", "head": "Female", "hair": "Hair_Long", "brows": "Eyebrows_Female", "tex": "T_Peasant_2_BaseColor", "tint": Color(0.75, 0.82, 0.86), "hair_tint": Color(0.55, 0.3, 0.15)},

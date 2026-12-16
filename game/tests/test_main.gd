@@ -1366,15 +1366,15 @@ func run(m) -> void:
 	ok(sm9 is StandardMaterial3D and (sm9 as StandardMaterial3D).normal_enabled and (sm9 as StandardMaterial3D).albedo_texture != null, "giant spiders wear textured, bumpy chitin instead of flat grey")
 	s9.queue_free()
 	await get_tree().physics_frame
-	# ---- v0.10: the coast, Saltmere, the ferry, pirates, the Drowned, the voyage and Skerrow Isle
+	# ---- v0.10: the coast, Stoneford, the ferry, pirates, the Drowned, the voyage and Skerrow Isle
 	print("[v0.10 coast and sea]")
 	var skills10: Dictionary = Game.skills.duplicate(true)   # the kills below must not power up the hero for later sections
 	var h10 := world.harbor
 	var P10 := Layout.PORT
-	ok(Layout.water_depth(Layout.coast_x(P10.z) + 40.0, P10.z) > 1.5, "the sea lies east of the vale (%.1f m deep off Saltmere)" % Layout.water_depth(Layout.coast_x(P10.z) + 40.0, P10.z))
-	ok(Layout.in_safe(P10, 0.0), "Saltmere is a safe town")
+	ok(Layout.water_depth(Layout.coast_x(P10.z) + 40.0, P10.z) > 1.5, "the sea lies east of the vale (%.1f m deep off Stoneford)" % Layout.water_depth(Layout.coast_x(P10.z) + 40.0, P10.z))
+	ok(Layout.in_safe(P10, 0.0), "Stoneford is a safe town")
 	ok(Layout.RIVER_PTS.size() >= 6 and h10.bridges > 0, "the Saltrun river runs to the sea, bridged where roads cross (%d bridges)" % h10.bridges)
-	ok(h10.docks.has("saltmere") and h10.docks.has("reedford") and h10.docks.has("cove"), "the ferry has landings at Saltmere, Reedford and the cove")
+	ok(h10.docks.has("saltmere") and h10.docks.has("reedford") and h10.docks.has("cove"), "the ferry has landings at Stoneford, Reedford and the cove")
 	h10.ride("saltmere", "cove", true)
 	await get_tree().physics_frame
 	ok(world.player.global_position.distance_to(h10.docks["cove"]["stand"]) < 4.0, "a rowboat ride lands the party at Wreckers' Cove")
@@ -1427,7 +1427,7 @@ func run(m) -> void:
 			if n10 is LootDrop and (n10 as Node3D).global_position.distance_to(sk10.ship.global_position) < 10.0 and (n10 as Node3D).global_position.y > Layout.WATER_Y:
 				loot10 += 1
 		ok(loot10 > 0, "the squid's spoils land on the deck (%d drops)" % loot10)
-		ok(world._save_pos()[0] > 0.0, "saving mid-voyage wakes you in Saltmere")
+		ok(world._save_pos()[0] > 0.0, "saving mid-voyage wakes you in Stoneford")
 		sk10.on_helm()
 		ok(await wait_until(func(): return not sk10.voyaging, 45.0), "the Gull sails on to Skerrow Isle")
 		await secs(1.0)
@@ -1441,14 +1441,14 @@ func run(m) -> void:
 	for n11 in world.get_children():
 		if n11 is LootDrop and String((n11 as LootDrop).item.get("base", "")) == "saltmere_strongbox":
 			box10 = n11
-	ok(box10 != null and Game.quest_progress("skerrow", "blackwake") == 1, "Blackwake drops Saltmere's strongbox")
+	ok(box10 != null and Game.quest_progress("skerrow", "blackwake") == 1, "Blackwake drops Stoneford's strongbox")
 	if box10:
 		Game.add_item(box10.item)
 		box10.queue_free()
 	ok(Game.quest_progress("skerrow", "strongbox") == 1, "picking up the strongbox counts")
 	ok(Game.turn_in("skerrow") and Game.quest_state("skerrow") == "done", "Ysolde takes the strongbox and the quest completes")
 	sk10.sail_home()
-	ok(await wait_until(func(): return not sk10.voyaging, 20.0) and not Sea.in_island_area(world.player.global_position), "the Gull brings the party home to Saltmere")
+	ok(await wait_until(func(): return not sk10.voyaging, 20.0) and not Sea.in_island_area(world.player.global_position), "the Gull brings the party home to Stoneford")
 	world.god_mode = false
 	Game.skills = skills10
 	Game.stats_changed.emit()
@@ -1471,6 +1471,8 @@ func run(m) -> void:
 	await _onboarding()
 	print("[v0.7.1 guards]")
 	await _guards_test()
+	print("[v0.13 A Tale of Vael]")
+	await _act1_test()
 
 	print("== RESULT: %d passed, %d failed ==" % [passed, failed])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path))
@@ -1727,7 +1729,7 @@ func _onboarding() -> void:
 	intro._next()
 	intro._next()
 	await secs(0.2)
-	ok(intro.idx == 2 and intro.card.text.contains("crypt"), "intro cards advance (card 3: the crypt)")
+	ok(intro.idx == 2 and intro.title.text == "The Fracture" and intro.card.text.contains("seals are fraying"), "intro cards advance (card 3: the Fracture)")
 	var fin := {"v": false}
 	intro.finished.connect(func(): fin["v"] = true)
 	intro.skip()
@@ -1751,8 +1753,8 @@ func _onboarding() -> void:
 	_press_dialog(0)
 	var began: bool = await wait_until(func(): return Tutorial.step() == 0, 5.0)
 	ok(began and not world.god_mode, "closing the greeting starts the tutorial")
-	ok(tut.beacon.visible and tut.beacon.global_position.distance_to(world.npcs["elder"].global_position) < 1.0, "a waypoint beacon marks Elder Maren")
-	var shown: bool = await wait_until(func(): return ui.obj_panel.visible and ui.obj_text.text.contains("Maren"), 2.0)
+	ok(tut.beacon.visible and tut.beacon.global_position.distance_to(world.npcs["elder"].global_position) < 1.0, "a waypoint beacon marks Lady Ilse Vey")
+	var shown: bool = await wait_until(func(): return ui.obj_panel.visible and ui.obj_text.text.contains("Ilse"), 2.0)
 	ok(shown, "the objective tracker shows the first step")
 	# 1 talk
 	world.talk(world.npcs["elder"])
@@ -1992,3 +1994,104 @@ func _guards_test() -> void:
 	if not back:
 		print("    guard: pos=%s home=%s target=%s has_move=%s mv=%s ai=%s hp=%.0f" % [g.global_position, g.home, g.target, g.has_move, g.move_target, g.ai_enabled, g.hp])
 	ok(back, "with the raiders gone the guard walks back to his post")
+
+
+# ------------------------------------------------------------------ v0.13 A Tale of Vael
+func _act1_test() -> void:
+	await main.start_new(4242)
+	world = main.world
+	var ui: GameUI = main.ui
+	var st: Story = world.story
+	ok(st != null and Game.quest_state("act1") == "inactive", "Act I waits until the hero has met Lady Vey")
+	ok(world.npcs["elder"].display_name == "Lady Ilse Vey", "Ilse Vey, head of the Vey family, is Hearthvale's quest giver")
+	ok(world.npcs.has("envoy") and world.npcs["envoy"].display_name == "Envoy Sera Ashdown", "a Circle envoy waits in Hearthvale")
+	var nb := get_tree().get_nodes_in_group("lore_books").size()
+	ok(nb >= 13, "lore books placed around the Reach (%d)" % nb)
+	ok(Layout.poi("port")["name"] == "Stoneford" and Layout.poi("lm_castle")["name"] == "Fort Varn", "Saltmere is Stoneford, Castle Varn is the Legion's Fort Varn")
+	Game.start_quest("goblins")
+	ok(await wait_until(func(): return Game.quest_state("act1") == "active", 3.0), "Act I: The Fraying Seals starts with Lady Vey's first errand")
+	ok(st.step_id() == "sheep" and st.beacon.visible, "step 1: the missing sheep, with a light over the pasture")
+	ui._refresh_quests()
+	ok(ui.quest_tracker.text.contains("Oswin") and not ui.quest_tracker.text.contains("Underhalls"), "the tracker shows only the current step")
+	world.god_mode = true
+	await go(st.spots["pasture"] + Vector3(3, 0, 0))
+	st.remains.interact(world.player)
+	ui.close_dialog()
+	ok(st.step_id() == "tainted" and st.tainted.size() == 4, "step 2: four Seck-tainted beasts come out of the trees")
+	ok(st.tainted.all(func(t): return (t as Actor).enemy_type.begins_with("tainted_") and (t as Actor).has_node("SeckAura") and (t as Actor).has_node("SeckLight") and (t as Actor).display_name.begins_with("Seck-tainted")), "tainted beasts glow with a violet aura")
+	var tw: Actor = st.tainted[0]
+	var plain := world.make_enemy("wolf", tw.global_position + Vector3(30, 0, 0), "cmp")
+	ok(tw.max_hp > plain.max_hp and tw.dmg_max > plain.dmg_max, "a tainted wolf is tougher than a grey wolf (%d vs %d hp)" % [tw.max_hp, plain.max_hp])
+	plain.queue_free()
+	for t in st.tainted.duplicate():
+		(t as Actor).take_damage(99999.0, world.player)
+	ok(st.step_id() == "messenger", "step 3: the courier who never arrived")
+	ok(st.beacon.visible and st.beacon.global_position.distance_to(st.spots["messenger"]) < 1.0, "the light moves to the old eastern road")
+	st.courier.interact(world.player)
+	ok(ui.lore_root.visible and Game.count_item("circle_letter") == 1 and Lore.is_found("letter"), "the courier's satchel holds the Circle's letter (read, and in the codex)")
+	ui.close_lore()
+	ok(st.step_id() == "thralls", "step 4: Greyholm Catacombs")
+	world.landmarks.enter("catacombs", false)
+	await secs(1.0)
+	world.spawners.tick()
+	await secs(0.5)
+	var thralls := get_tree().get_nodes_in_group("enemies").filter(func(e): return (e as Actor).enemy_type == "dark_elf" and (e as Actor).group_id.begins_with("int_catacombs"))
+	ok(thralls.size() >= 2 and thralls[0].display_name == "Seck Thrall", "Seck thralls stand among Greyholm's dead")
+	var guard := 0
+	while st.step_id() == "thralls" and guard < 40:
+		guard += 1
+		var es := get_tree().get_nodes_in_group("enemies").filter(func(e): return (e as Actor).group_id.begins_with("int_catacombs") and not (e as Actor).dead)
+		if es.is_empty():
+			break
+		(es[0] as Actor).take_damage(99999.0, world.player)
+		await get_tree().physics_frame
+	ok(st.step_id() == "shard" and st.shard_drop != null and is_instance_valid(st.shard_drop), "the last of the dead drops a humming shard")
+	st.shard_drop.interact(world.player)
+	ok(st.step_id() == "malyth" and Game.count_item("binding_shard") == 1 and Game.flags.get("unlock_deep_catacombs", false), "step 5: the Shard of the Binding opens the gate to the Underhalls")
+	world.landmarks.enter("underhalls", false)
+	await secs(1.0)
+	world.spawners.tick()
+	await secs(0.5)
+	var mal := get_tree().get_nodes_in_group("enemies").filter(func(e): return (e as Actor).enemy_type == "dark_elf_archmage")
+	ok(mal.size() == 1 and mal[0].display_name == "Malyth the Seck-Touched", "Malyth the Seck-Touched waits in the Underhalls")
+	if mal.size() > 0:
+		(mal[0] as Actor).take_damage(999999.0, world.player)
+	ok(st.step_id() == "report", "step 6 done: Malyth falls; back to Lady Vey")
+	world.landmarks.leave(false)
+	await secs(0.5)
+	world.talk(world.npcs["elder"])
+	for i in 3:
+		await secs(0.1)
+		if ui.dialog_panel.visible:
+			_press_dialog(0)
+	await secs(0.2)
+	ok(Game.quest_state("act1") == "done" and Game.flags.get("act1_done", false), "step 7: the shard reaches Lady Vey - Act I complete")
+	ok(Game.count_item("binding_shard") == 1, "the shard stays with the hero (for Greyhaven, Act II)")
+	# lore books, the codex and dreams
+	var n0 := Lore.found().size()
+	(st.books["charter"] as Node).interact(world.player)
+	ok(ui.lore_root.visible and ui.lore_title.text == "The Charter of the Ninth" and Lore.found().size() == n0 + 1, "reading a lore book opens it and adds a codex entry")
+	ui.close_lore()
+	ui.quest_sel = "__codex"
+	ui._refresh_quest_detail()
+	ok(ui.quest_detail.text.contains("Charter of the Ninth") and ui.quest_detail.text.contains("not found yet"), "the journal's codex lists what you've read")
+	ok(st.dream() != "", "the cold voice speaks in dreams")
+	# v0.13 companions: a retired Legion scout and a treaty-goblin trader wait to be asked along
+	var cw: Actor = world.recruits["Garran"]
+	ok(cw.waiting and not world.companions.has(cw), "Garran Tull, retired Legion scout, waits by the north gate")
+	world.recruit(cw)
+	ok(world.companions.has(cw) and world.companions.size() == 3 and Game.flags.get("joined_Garran", false), "Garran joins the party")
+	ok(ui.party_frames[3]["panel"].visible and ui.party_frames[3]["actor"] == cw, "a party frame for the third companion")
+	world.recruit(world.recruits["Snikket"])
+	ok(world.companions.size() == 4 and ui.party_frames[4]["panel"].visible, "Snikket the goblin trader joins - four companions")
+	await secs(1.0)
+	ok(world.formation_slot(3).distance_to(world.formation_slot(1)) > 1.5, "four distinct formation slots")
+	var bl := st.banter_line()
+	ok(bl.size() == 2 and st.BANTER[bl[0]].has(bl[1]), "companions have banter: %s" % [bl])
+	# an older save that already beat Malyth catches up to the last step
+	Game.quests["act1"] = {"state": "inactive", "progress": {}}
+	Game.flags["archmage_dead"] = true
+	Game.flags.erase("act1_done")
+	st._restored = false
+	ok(await wait_until(func(): return st.step_id() == "report", 3.0), "older saves get Act I with finished steps ticked off (Malyth already dead -> report to Lady Vey)")
+	world.god_mode = false

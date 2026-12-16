@@ -1,6 +1,6 @@
 class_name Harbor
 extends Node3D
-## v0.10: the waterways. Saltmere (the port on the east coast) with its pier, the moored ship and
+## v0.10: the waterways. Stoneford (the port on the east coast) with its pier, the moored ship and
 ## the ferry rowboat; timber bridges where roads cross the Saltrun; jetties at Reedford Landing and
 ## Wreckers' Cove; rowboat rides between them; the townsfolk and their quests.
 
@@ -165,7 +165,7 @@ func _bridge(pts: PackedVector2Array, ia: int, ib: int) -> void:
 	deck(m, b, 3.6, true, true)
 	bridges += 1
 
-# ================================================================== Saltmere
+# ================================================================== Stoneford
 func _build_port() -> void:
 	var P := Layout.PORT
 	pz = P.z
@@ -211,10 +211,10 @@ func _build_port() -> void:
 	rb.rotation.y = PI * 0.5   # the hull runs along the model's z
 	_bobber(rb, 0.05)
 	boats["saltmere"] = rb
-	docks["saltmere"] = {"name": "Saltmere", "stand": Vector3(x0 + 17.0, DECK_Y + 0.1, pz - 0.6), "boat": rb.global_position,
+	docks["saltmere"] = {"name": "Stoneford", "stand": Vector3(x0 + 17.0, DECK_Y + 0.1, pz - 0.6), "boat": rb.global_position,
 		"hub": [rb.global_position, Vector3(x0 + 30.0, 0, pz + 9.0), Vector3(shore + 22.0, 0, pz + 10.0)]}
 	var board := _boat_board(Vector3(x0 + 20.0, DECK_Y, pz + 4.6), "saltmere")
-	board.name = "SaltmereFerry"
+	board.name = "StonefordFerry"
 	# the town: houses from the building kit on the terrace, facing a little square
 	world.ox = P.x
 	world.oz = P.z
@@ -226,7 +226,7 @@ func _build_port() -> void:
 		["fireplace", Vector3(6.0, 0, 0.9), 0.0], ["barrel", Vector3(10.8, 0, 1.2), 0.0], ["barrel", Vector3(10.8, 0, 2.4), 0.0]])
 	b.build_house("net_house", world._lot_corner(-26, 12, 2, 2), 2, 2, "thatch", false, [["bed", Vector3(2.2, 0, 2.2), PI * 0.5]])
 	b.build_house("boat_shed", world._lot_corner(4, 14, 2, 1), 2, 1, "roof", true, [])
-	world._sign(-16.0, -4.0, "Saltmere", PI * 0.5)
+	world._sign(-16.0, -4.0, "Stoneford", PI * 0.5)
 	world.prop("hex", "building_well_blue", -8, 0, 0.0, 3.2)
 	# fish market
 	world.prop("furniture", "table_medium_long", 8, 2, PI * 0.5, 0.85)
@@ -249,7 +249,7 @@ func _build_port() -> void:
 	# the townsfolk
 	var npcs := world.npcs
 	var hide_r := ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"]
-	npcs["ysolde"] = world._npc("Harbormaster Ysolde", "human:harbormaster", Vector3(qx + 3.0, 0, 1.6), PI * 0.5, hide_r, 0.0)
+	npcs["ysolde"] = world._npc("Factor Ysolde", "human:harbormaster", Vector3(qx + 3.0, 0, 1.6), PI * 0.5, hide_r, 0.0)
 	npcs["nella"] = world._npc("Nella the Fishwife", "human:fishwife", Vector3(9.6, 0, 2.0), -PI * 0.5, hide_r, 0.0)
 	npcs["sailor"] = world._npc("Sailor Dace", "human:sailor", Vector3(-4, 0, 10), 0.6, hide_r, 6.0)
 	world.ox = 0.0
@@ -327,7 +327,7 @@ func _build_jetties() -> void:
 	_jetty("cove", "Wreckers' Cove", cw, Vector2(-1, 0), PackedVector2Array([cw] + hub), true)
 
 ## A jetty running out from the bank to `water`; a rowboat moors at its end. `route` leads from
-## the mooring to Saltmere's waters (along the river, or the coast).
+## the mooring to Stoneford's waters (along the river, or the coast).
 func _jetty(id: String, nm: String, water: Vector2, inland: Vector2, route: PackedVector2Array, broken := false) -> void:
 	var land := water
 	for k in 60:
@@ -352,7 +352,7 @@ func _jetty(id: String, nm: String, water: Vector2, inland: Vector2, route: Pack
 	var hub := []
 	for q in route:
 		hub.append(Vector3(q.x, 0, q.y))
-	# both routes end in Saltmere's waters
+	# both routes end in Stoneford's waters
 	hub.append(docks["saltmere"]["hub"][2])
 	hub[0] = moor
 	docks[id] = {"name": nm, "stand": b + Vector3(inland.x, 0, inland.y) * 1.2 + Vector3.UP * 0.1, "boat": moor, "hub": hub}
@@ -533,15 +533,15 @@ func talk(npc: Actor, who: String) -> void:
 	match who:
 		"ysolde":
 			if Game.can_turn_in("skerrow"):
-				world._turn_in_dialog(npc, "skerrow", "Saltmere's treasury, home again. You'll never buy your own drink in this town. Take your share - you've earned a captain's cut.")
+				world._turn_in_dialog(npc, "skerrow", "Stoneford's treasury, home again. The Meisters remember their friends - and they remember a profit. You'll never buy your own drink in this town. Take your share - you've earned a captain's cut.")
 				return
 			if Game.quest_state("cove") != "done":
-				world._quest_line(npc, "cove", "You're new. Good - we need new. Pirates dug in at Wreckers' Cove, %s along the shore. They hang false lanterns on the rocks and loot what washes up. Clear them out. Corwin will row you there." % world.direction_to("cove"),
+				world._quest_line(npc, "cove", "Factor Ysolde, for the Meisters of Stoneford. Crown law stops at our gate, the Circle's at our counting-house door, and we like it that way. You're new. Good - we need new. Pirates dug in at Wreckers' Cove, %s along the shore. They hang false lanterns on the rocks and loot what washes up. Clear them out. Corwin will row you there." % world.direction_to("cove"),
 					"Wreckers' Cove is %s. Corwin's rowboat is at the landing stage on the pier." % world.direction_to("cove"),
 					"The cove's quiet. But those were Blackwake's men...", "I'll clear the cove.")
 				return
 			world._quest_line(npc, "skerrow", "The cove crew answered to Captain Blackwake. He sits on Skerrow Isle out on the Grey Sea - with our strongbox, the town's whole treasury, taken off the tithe boat. Captain Marrow will sail you out on the Gull. Bring that box home.",
-				"Skerrow Isle is a day's sail east. Marrow's ship is moored at the pier head.", "Saltmere is in your debt.", "I'll bring it back.")
+				"Skerrow Isle is a day's sail east. Marrow's ship is moored at the pier head.", "Stoneford is in your debt.", "I'll bring it back.")
 		"nella":
 			if Game.quest_state("drowned") == "active" or Game.quest_state("drowned") == "inactive":
 				world._quest_line(npc, "drowned", "Fresh fish! ...or there would be, if the drowned didn't come up out of the surf at night. Pale things, weed in their hair. They drag nets under - and fishers. Lay six of them to rest and I'll pay in pearls.",

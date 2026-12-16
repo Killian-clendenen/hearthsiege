@@ -1,5 +1,5 @@
 extends Node
-## v0.10.0 screenshots: the coast and the Saltrun, Saltmere and its pier, a rowboat ride, the
+## v0.10.0 screenshots: the coast and the Saltrun, Stoneford and its pier, a rowboat ride, the
 ## cove pirates, the Drowned Ones, the voyage and the giant squid, and Skerrow Isle.
 ## Run: godot res://main.tscn -- --run=res://probe/shots_v13.gd --shotdir=/abs/path [--only=a,b]
 

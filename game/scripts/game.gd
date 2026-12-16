@@ -11,7 +11,7 @@ signal notify(text: String, color: Color)
 signal skill_level_up(skill: String, level: int)
 signal graphics_changed
 
-const VERSION := "0.12.0"
+const VERSION := "0.13.0"
 const SAVE_PATH := "user://hearthsiege_save.json"
 const SETTINGS_PATH := "user://settings.cfg"
 const INV_SIZE := 40
@@ -176,8 +176,12 @@ const BASES := {
 	"spider_silk": {"name": "Spider Silk", "slot": "", "stackable": true, "material": true, "value": 14},
 	"silk_mantle": {"name": "Spidersilk Mantle", "slot": "armor", "armor": 11, "value": 120, "visual": "cape", "tint": Color(0.92, 0.92, 0.98), "mods": {"mana": 30, "speed_pct": 8}},
 	"heirloom_locket": {"name": "Hessa's Heirloom Locket", "slot": "", "material": true, "quest_item": true, "value": 0},
-	"saltmere_strongbox": {"name": "Saltmere Strongbox", "slot": "", "material": true, "quest_item": true, "value": 0},
+	"saltmere_strongbox": {"name": "Stoneford Strongbox", "slot": "", "material": true, "quest_item": true, "value": 0},
 	"pearl": {"name": "Pearl", "slot": "", "stackable": true, "material": true, "value": 40, "gem": Color(0.95, 0.93, 0.86)},
+	# ---- v0.13: the Fraying Seals
+	"seck_ichor": {"name": "Seck Ichor", "slot": "", "stackable": true, "material": true, "value": 22, "gem": Color(0.55, 0.2, 0.85)},
+	"binding_shard": {"name": "Shard of the Binding", "slot": "", "material": true, "quest_item": true, "value": 0, "gem": Color(0.75, 0.85, 1.0)},
+	"circle_letter": {"name": "Sealed Letter of the Circle", "slot": "", "material": true, "quest_item": true, "value": 0},
 	"lost_ledger": {"name": "Tobin's Lost Ledger", "slot": "", "material": true, "quest_item": true, "value": 0},
 	"everglow": {"name": "Everglow Orb", "slot": "", "material": true, "value": 120, "light": {"range": 20.0, "energy": 2.4, "color": Color(0.62, 0.78, 1.0), "flicker": false, "magic": true}},
 }
@@ -216,15 +220,23 @@ const MOD_LABELS := {
 
 ## Quest definitions. Progress counters live in quests[id]["progress"].
 const QUEST_DEFS := {
-	"goblins": {"title": "Goblin Trouble", "giver": "Elder Maren",
-		"desc": "Goblins have made camp in the woods west of the north road and keep raiding travellers. Clear their camp and bring down their chieftain, Grub.",
+	# ---- v0.13: the main questline, Act I
+	"act1": {"title": "Act I: The Fraying Seals", "giver": "Lady Ilse Vey", "main": true, "sequential": true,
+		"desc": "Small things are going wrong in the Western Reach: sheep vanish from the Vey pastures, a Circle courier never arrived, and the old folk say the dead of Greyholm do not lie easy. Lady Ilse Vey would like it to be wolves and bad luck. It is not.",
+		"objectives": [["sheep", "Find what took Farmer Oswin's sheep (follow the light)", 1], ["tainted", "Put down the Seck-tainted beasts", 4],
+			["messenger", "Find the Circle courier on the old eastern road", 1], ["thralls", "Destroy the Seck-raised dead in Greyholm Catacombs", 6],
+			["shard", "Take up the shard the dead were guarding", 1], ["malyth", "Confront the weaver in the Underhalls below Greyholm", 1],
+			["report", "Bring the shard to Lady Ilse Vey", 1]],
+		"reward": {"gold": 500, "xp": 520, "item": "legendary", "mats": {"seck_ichor": 3, "sapphire": 2}}},
+	"goblins": {"title": "Goblin Trouble", "giver": "Lady Ilse Vey",
+		"desc": "Not every goblin is trouble - the treaty clans of the hill towns have traded with the Vey for generations. Grub's band is a free clan that never signed, and it has made camp in the woods west of the north road, raiding travellers. Clear their camp and bring down their chieftain, Grub.",
 		"objectives": [["camp_goblins", "Slay the camp goblins", 6], ["chieftain", "Defeat Chieftain Grub", 1]],
 		"reward": {"gold": 150, "item": "rare", "xp": 120}},
-	"hearth": {"title": "A Hearth of Your Own", "giver": "Elder Maren",
+	"hearth": {"title": "A Hearth of Your Own", "giver": "Lady Ilse Vey",
 		"desc": "The village has granted you the empty plot east of the square. Gather wood and stone (or buy them from Tobin) and build a home: walls, a door, a roof, a bed and a fireplace. Then sleep in your new bed.",
 		"objectives": [["walls", "Build walls", 4], ["door", "Hang a door", 1], ["roof", "Raise a roof", 2], ["bed", "Place a bed", 1], ["fireplace", "Build a fireplace", 1], ["sleep", "Sleep in your bed", 1]],
 		"reward": {"gold": 100, "wood": 20, "stone": 10, "xp": 60}},
-	"warden": {"title": "The Warden Below", "giver": "Elder Maren",
+	"warden": {"title": "The Warden Below", "giver": "Lady Ilse Vey",
 		"desc": "Grub's raiders were fleeing something. Beneath the northern crags lies the old crypt of Hollowmere, and its dead have begun to stir. Descend and destroy the Bone Warden.",
 		"objectives": [["warden", "Destroy the Bone Warden", 1]],
 		"reward": {"gold": 300, "item": "legendary", "xp": 250}},
@@ -243,8 +255,8 @@ const QUEST_DEFS := {
 		"turnin": "lost_ledger", "turnin_say": "Is that my ledger under your arm? Hand it over, friend - carefully!",
 		"reward": {"gold": 120, "xp": 100, "mats": {"steel_ingot": 2, "emerald": 1, "hardwood": 3}, "unlock": "tobin_backroom"}},
 	"underhalls": {"title": "Darkness Under Greyholm", "giver": "Old Hessa",
-		"desc": "Edwin always said there were stairs under Greyholm that went deeper than any grave. Behind the hidden room in the catacombs, an old gate opens onto them now - and something down there casts spells in the dark. Dark elves, Hessa says, led by a mage.",
-		"objectives": [["archmage", "Defeat the dark elf archmage in the Underhalls", 1]],
+		"desc": "Edwin always said there were stairs under Greyholm that went deeper than any grave. Behind the hidden room in the catacombs, an old gate opens onto them now - and something down there weaves spells in the dark. Seck thralls, the Circle would say: grey-skinned folk who have listened too long to the voice under the mountain, led by a weaver named Malyth.",
+		"objectives": [["archmage", "Defeat Malyth the Seck-Touched in the Underhalls", 1]],
 		"reward": {"gold": 420, "xp": 380, "item": "legendary", "mats": {"sapphire": 2, "ruby": 1, "silver_ingot": 3}}},
 	"broodmother": {"title": "The Broodmother", "giver": "Hunter Wren",
 		"desc": "Giant spiders have been dragging deer underground. Wren has heard the old tale: the spiders' road runs from the dark under Greyholm, behind a stone carved with a spider. Find the lair and kill the broodmother.",
@@ -255,13 +267,13 @@ const QUEST_DEFS := {
 		"desc": "Since the storms, the drowned walk out of the sea on the Saltshore at night and drag nets - and fishers - back under. Put six of them back to rest.",
 		"objectives": [["drowned", "Lay Drowned Ones to rest (they walk the shore at night)", 6]],
 		"reward": {"gold": 180, "xp": 200, "item": "rare", "mats": {"pearl": 3}}},
-	"cove": {"title": "Wreckers' Cove", "giver": "Harbormaster Ysolde",
-		"desc": "Pirates have dug in at Wreckers' Cove along the shore. They light false lanterns to run boats onto the rocks. Clear them out - the ferryman can row you there.",
+	"cove": {"title": "Wreckers' Cove", "giver": "Factor Ysolde",
+		"desc": "Pirates have dug in at Wreckers' Cove along the shore. They light false lanterns to run boats onto the rocks - bad for trade, and the Meisters of Stoneford do not tolerate what is bad for trade. Their factor, Ysolde, pays well. The ferryman can row you there.",
 		"objectives": [["cove_pirates", "Defeat the pirates at Wreckers' Cove", 5]],
 		"reward": {"gold": 220, "xp": 240, "item": "rare"}},
-	"skerrow": {"title": "Blackwake's Hoard", "giver": "Harbormaster Ysolde",
-		"desc": "The cove pirates answer to Captain Blackwake on Skerrow Isle, out on the Grey Sea. He holds Saltmere's strongbox - the town's whole treasury. Take Captain Marrow's ship to the isle, defeat Blackwake and bring the strongbox home.",
-		"objectives": [["blackwake", "Defeat Captain Blackwake on Skerrow Isle", 1], ["strongbox", "Recover Saltmere's strongbox from Blackwake", 1], ["return", "Bring the strongbox to Harbormaster Ysolde", 1]],
+	"skerrow": {"title": "Blackwake's Hoard", "giver": "Factor Ysolde",
+		"desc": "The cove pirates answer to Captain Blackwake on Skerrow Isle, out on the Grey Sea. He holds Stoneford's strongbox - the town's whole treasury. Take Captain Marrow's ship to the isle, defeat Blackwake and bring the strongbox home.",
+		"objectives": [["blackwake", "Defeat Captain Blackwake on Skerrow Isle", 1], ["strongbox", "Recover Stoneford's strongbox from Blackwake", 1], ["return", "Bring the strongbox to Factor Ysolde", 1]],
 		"turnin": "saltmere_strongbox", "turnin_say": "Is that... the strongbox? Still locked, gods be praised. Set it down here.",
 		"reward": {"gold": 600, "xp": 520, "item": "legendary", "mats": {"pearl": 6, "silver_ingot": 4, "sapphire": 2}}},
 	"squid": {"title": "The Thing Below", "giver": "Captain Marrow",
@@ -269,8 +281,8 @@ const QUEST_DEFS := {
 		"objectives": [["squid", "Slay the giant squid", 1]],
 		"reward": {"gold": 300, "xp": 320, "mats": {"pearl": 4}}},
 	"castle": {"title": "The Bandit Lord", "giver": "Captain Hale",
-		"desc": "A bandit lord has taken the ruins of Castle Varn and taxes every road with steel. Storm the keep and bring him down.",
-		"objectives": [["bandit_lord", "Defeat the Bandit Lord in Castle Varn Keep", 1]], "reward": {"gold": 350, "item": "legendary", "xp": 300}},
+		"desc": "Fort Varn was a Ninth Legion outpost until the Fracture emptied it. Now a bandit lord sits in its ruins and taxes every road with steel. Captain Hale, who served there as a boy, wants it back. Storm the keep and bring him down.",
+		"objectives": [["bandit_lord", "Defeat the Bandit Lord in Fort Varn Keep", 1]], "reward": {"gold": 350, "item": "legendary", "xp": 300}},
 	"raid": {"title": "Hold the Line", "giver": "Captain Hale", "repeat": true,
 		"desc": "Scouts report a war band marching on Hearthvale. Stand with the guards at the gate and drive the raiders off.",
 		"objectives": [["raid", "Repel the raid on Hearthvale", 1]], "reward": {"gold": 150, "xp": 150}},

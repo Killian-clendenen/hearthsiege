@@ -50,6 +50,9 @@ static func is_wild(type: String) -> bool:
 	return type in WILD_TYPES
 
 static func configure(a: Actor, type: String) -> void:
+	if type.begins_with("tainted_"):
+		_configure_tainted(a, type)
+		return
 	a.enemy_type = type
 	a.kind = "enemy"
 	a.team = Actor.Team.ENEMY
@@ -287,7 +290,7 @@ static func configure(a: Actor, type: String) -> void:
 			a.attack_range = 3.6; a.attack_interval = 2.4; a.level = 7; a.xp_value = 450; a.aggro_range = 16.0; a.leash = 50.0
 			a.gold_drop = Vector2i(80, 160); a.loot_level = 5; a.loot_boost = 0.7; a.is_boss = true; a.stagger_resist = 1.0
 		"dark_elf":
-			a.display_name = "Dark Elf Blade"
+			a.display_name = "Seck Thrall"
 			a.setup_model("human:dark_elf", 0.8)
 			a.set_weapon_model(Assets.model_path("weapons", "sword_1handed"))
 			a.max_hp = 130; a.armor = 6; a.dmg_min = 12; a.dmg_max = 18; a.walk_speed = 2.4; a.run_speed = 6.0
@@ -295,7 +298,7 @@ static func configure(a: Actor, type: String) -> void:
 			a.gold_drop = Vector2i(12, 30); a.loot_level = 4; a.loot_boost = 0.15
 		"dark_elf_mage", "dark_elf_archmage":
 			var boss_ := type == "dark_elf_archmage"
-			a.display_name = "Malyth the Shadow-Weaver" if boss_ else "Dark Elf Sorceress"
+			a.display_name = "Malyth the Seck-Touched" if boss_ else "Seck Spell-Weaver"
 			a.setup_model("human:" + type, 0.8)
 			a.set_weapon_model(Assets.model_path("weapons", "staff"))
 			a.max_hp = 90; a.armor = 3; a.dmg_min = 16; a.dmg_max = 24; a.walk_speed = 2.2; a.run_speed = 5.0
@@ -534,7 +537,70 @@ static func _tint(a: Actor, mul: Color) -> void:
 ## Rolls this creature's material drops. Returns [[base, count], ...]
 static func roll_drops(type: String) -> Array:
 	var out := []
+	if type.begins_with("tainted_"):
+		type = type.substr(8)
+		if randf() < 0.7:
+			out.append(["seck_ichor", 1])
 	for d in DROPS.get(type, []):
 		if randf() < float(d[3]):
 			out.append([d[0], randi_range(int(d[1]), int(d[2]))])
 	return out
+
+
+# ================================================================== v0.13 Seck-tainted animals
+const TAINT := Color(0.62, 0.25, 1.0)
+## A wolf or bear the Seck have got into: tougher, angrier, with a violet rim-glow, a purple aura
+## and a faint light. Type "tainted_wolf" / "tainted_bear".
+static func _configure_tainted(a: Actor, type: String) -> void:
+	var base := type.substr(8)
+	configure(a, base)
+	a.enemy_type = type
+	a.kind = "enemy"
+	a.team = Actor.Team.ENEMY
+	a.display_name = "Seck-tainted " + a.display_name.replace("Grey ", "").replace("Brown ", "")
+	a.max_hp = round(a.max_hp * 1.6)
+	a.hp = a.max_hp
+	a.dmg_min *= 1.3
+	a.dmg_max *= 1.3
+	a.level += 1
+	a.xp_value *= 1.8
+	a.aggro_range = maxf(a.aggro_range, 18.0)
+	a.ignore_safe = false
+	a.set_meta("tainted", true)
+	if a.model:
+		Assets.tint(a.model, Color(0.62, 0.5, 0.72))
+	var rim := ShaderMaterial.new()
+	rim.shader = load("res://shaders/seck_rim.gdshader")
+	if a.flash_mat:
+		a.flash_mat.next_pass = rim
+	elif a.model:
+		for mi in a.model.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).material_overlay = rim
+	var aura := MeshInstance3D.new()
+	aura.name = "SeckAura"
+	var tm := TorusMesh.new()
+	tm.inner_radius = a.radius * 1.3
+	tm.outer_radius = a.radius * 1.3 + 0.22
+	tm.rings = 32
+	tm.ring_segments = 8
+	aura.mesh = tm
+	var am := StandardMaterial3D.new()
+	am.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	am.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	am.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	am.albedo_color = Color(TAINT.r, TAINT.g, TAINT.b, 0.55)
+	am.cull_mode = BaseMaterial3D.CULL_DISABLED
+	aura.material_override = am
+	aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	aura.position.y = 0.08
+	a.add_child(aura)
+	var l := OmniLight3D.new()
+	l.name = "SeckLight"
+	l.light_color = TAINT
+	l.light_energy = 1.4
+	l.omni_range = 4.5
+	l.position.y = a.height * 0.6
+	a.add_child(l)
+	var tw := aura.create_tween().set_loops()
+	tw.tween_property(aura, "scale", Vector3.ONE * 1.25, 0.9).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(aura, "scale", Vector3.ONE, 0.9).set_trans(Tween.TRANS_SINE)

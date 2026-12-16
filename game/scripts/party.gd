@@ -21,7 +21,7 @@ static func data(name: String) -> Dictionary:
 			gear[s] = null
 		var pack := []
 		pack.resize(PACK)
-		p[name] = {"gear": gear, "pack": pack, "stance": "aggressive", "style": "ranged" if name == "Elara" else "melee"}
+		p[name] = {"gear": gear, "pack": pack, "stance": "aggressive", "style": "ranged" if name in ["Elara", "Garran"] else "melee"}
 	return p[name]
 
 ## Which companion slot an item goes in ("" if companions can't use it).

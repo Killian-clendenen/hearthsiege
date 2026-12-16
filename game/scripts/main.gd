@@ -208,7 +208,7 @@ func start_new(seed_: int = -1, story := false) -> void:
 		await play_story()
 		return
 	_enter_play()
-	ui.notify("Welcome to Hearthvale. Speak with Elder Maren (the hooded woman by the big house).", Color(1, 0.9, 0.6))
+	ui.notify("Welcome to Hearthvale. Speak with Lady Ilse Vey (the dark-haired woman by the big hall).", Color(1, 0.9, 0.6))
 	ui.notify("Press Esc → Controls for help. B builds on your plot east of the square. Space jumps.", Color(0.85, 0.85, 0.8))
 	ui.notify("World seed: %d (M opens the map)." % Game.world_seed, Color(0.75, 0.8, 0.9))
 
@@ -264,7 +264,7 @@ func arrival() -> void:
 		hale.face_towards(p.global_position, true)
 		hale.play("talk", 0.2, 1.0, true)
 		p.face_towards(hale.global_position, true)
-	ui.open_dialog("Captain Hale", "Easy, traveller - ah. You'll be the sellsword from the letters. Captain Hale, Hearthvale watch. You picked a fine morning for it: the road's been quiet since dawn, and the goblins keep to their hills while the sun's up.\n\nElder Maren will want to see you straight away. She's in the square, by the big house. Follow the golden light - and welcome to Hearthvale.",
+	ui.open_dialog("Captain Hale", "Easy, traveller - ah. You'll be the sellsword from the letters. Captain Hale, Hearthvale watch. You picked a fine morning for it: the road's been quiet since dawn, and the goblins keep to their hills while the sun's up.\n\nLady Ilse Vey will want to see you straight away. She's in the square, by the big house. Follow the golden light - and welcome to Hearthvale.",
 		[["Thank you, Captain.", func(): ui.close_dialog()]])
 	while ui.dialog_panel.visible:
 		await get_tree().process_frame
@@ -379,6 +379,7 @@ func client_enter(seed_: int, tod: float, day_: int, house: Dictionary, at: Vect
 	for e in get_tree().get_nodes_in_group("wild"):
 		if not (e as Actor).net_mirror:
 			e.queue_free()
+	world.drop_recruits()
 	for c in world.companions:
 		(c as Actor).queue_free()
 	world.companions.clear()

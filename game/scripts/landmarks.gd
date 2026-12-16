@@ -16,12 +16,13 @@ const PLANS := {
 	"catacombs": {"title": "Greyholm Catacombs", "style": "crypt",
 		"rooms": [[0, 0, 2, 3], [0, 3, 1, 5], [-2, 5, 4, 9], [4, 6, 6, 7], [6, 4, 9, 9], [-4, 7, -2, 8], [-7, 5, -4, 10], [6, 10, 9, 12]],
 		"secret": {"cell": [7, 9], "from": [0, -1]},
-		"spawns": [["skeleton", [1, 7], 3, true], ["skeleton_archer", [7, 6], 2, false], ["skeleton_mage", [-5.5, 7.5], 1, false], ["skeleton_warrior", [7.5, 7.5], 1, true], ["skeleton", [-5.5, 6], 2, true]],
+		"spawns": [["skeleton", [1, 7], 3, true], ["skeleton_archer", [7, 6], 2, false], ["skeleton_mage", [-5.5, 7.5], 1, false], ["skeleton_warrior", [7.5, 7.5], 1, true], ["skeleton", [-5.5, 6], 2, true],
+			["dark_elf", [2.5, 5.8], 2, false]],   # v0.13: Seck thralls stand watch over the dead
 		"chests": [[[-6.5, 9.4], "sarcophagus", 4], [[-4.5, 9.4], "sarcophagus", 3], [[2.5, 8.4], "urn", 3], [[8.4, 4.6], "bone_pile", 3], [[8.4, 11.4], "treasure", 5]],
 		"item": ["heirloom_locket", [7.5, 11.0]],
 		# v0.8.1: behind the hidden room, a barred stair down into the Underhalls (opened by Hessa's quest)
 		"stairs": [["underhalls", [6.5, 11.3], "unlock_deep_catacombs", "A stairway into the dark, barred by a rusted gate. Its lock is shaped like a locket - Old Hessa might know something."]]},
-	"keep": {"title": "Castle Varn Keep", "style": "castle",
+	"keep": {"title": "Fort Varn Keep", "style": "castle",
 		"rooms": [[0, 0, 3, 2], [1, 2, 2, 4], [-2, 4, 5, 10], [-6, 5, -3, 8], [-3, 6, -2, 7], [0, 10, 3, 14], [4, 11, 7, 14]],
 		"secret": {"cell": [3, 12], "from": [-1, 0]},
 		"spawns": [["bandit", [1.5, 6], 3, false], ["bandit_archer", [3.5, 8.5], 2, false], ["bandit", [-4.5, 6.5], 3, false], ["bandit_lord", [1.5, 12.5], 1, false], ["bandit", [0.5, 11.5], 1, false]],
@@ -783,6 +784,9 @@ func on_item_picked(base: String) -> void:
 		"lost_ledger":
 			Game.flags["got_lost_ledger"] = true
 			Game.set_progress("ledger", "ledger", 1)
+		"binding_shard", "circle_letter":
+			if world.story:
+				world.story.on_item(base)
 		"saltmere_strongbox":
 			Game.flags["got_saltmere_strongbox"] = true
 			Game.set_progress("skerrow", "strongbox", 1)
