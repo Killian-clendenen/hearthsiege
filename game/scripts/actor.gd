@@ -655,6 +655,8 @@ var charge_t := 0.0
 var charge_mul := 1.0
 
 func tactic(pos: Vector3, dur: float) -> void:
+	if Layout.generated and not raider and not ignore_safe and Layout.in_safe(pos, 6.0):
+		return
 	tactic_pos = pos
 	tactic_t = dur
 
@@ -1145,6 +1147,8 @@ func _ai_enemy(delta: float) -> void:
 		_boss_think()
 	# the village is a safe zone: hostiles never hunt inside it and turn back at its edge
 	if Layout.generated and not is_boss and not raider and not ignore_safe and (Layout.in_safe(global_position, 4.0) or (target != null and is_instance_valid(target) and Layout.in_safe(target.global_position, -6.0))):
+		tactic_t = 0.0   # v0.14: a circling/charging beast must not finish its move into the village
+		charge_t = 0.0
 		if ai_state != "return":
 			ai_state = "return"
 			threat.clear()

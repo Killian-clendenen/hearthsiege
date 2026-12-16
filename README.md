@@ -2,10 +2,28 @@
 
 *Defend the Reach. Build a home. Mind the seals.*
 
-**Version 0.13.1**
+**Version 0.14.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.14.0 (inventory)
+- **Drag and drop** items between the pack, the equipment slots, the tool belt and storage chests.
+  Dropping an item on the same kind stacks it, on another item swaps them, and on a gear slot
+  equips it.
+- **Tool belt.** Four belt hooks hold pickaxes, hatchets, shovels and lights. New tools hook
+  on by themselves and work from the belt, which keeps the pack free.
+- **Hotbar you set up.** Drag potions, food, lights or abilities onto slots 1-8, or hover an
+  item and press a number. Right-click a slot to clear it, drag slots to swap them, and use
+  **Reset hotbar** to go back to the defaults. Your layout is saved.
+- **Right-click uses** (drink, eat, equip, light a lantern, hang a tool, open a backpack).
+  **Ctrl+right-click** drops an item.
+- **Shift-click transfer** sends an item to the open chest, shop or party member, or between the
+  pack and the belt.
+- **Sort** buttons for the pack and chests: gear by slot, then tools, potions, then materials,
+  with stacks merged. Chests also get **Take all** and **Stack matching**.
+- **Upgradable backpacks.** Craft them at the workbench: Leather Backpack (48 slots), Reinforced
+  Backpack (56) and Silk-lined Rucksack (64). Tobin also sells the leather one.
 
 ## What's new in 0.13.1 (distinct enemies)
 - **Every enemy family sounds and fights differently.** Beasts snarl, circle and lunge; goblins

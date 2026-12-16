@@ -502,6 +502,8 @@ func _refresh_stance() -> void:
 		stance_label.text = "Formation: %s [G]   Stance: %s [T]" % [world.formation.capitalize(), world.party_behavior.capitalize()]
 
 func _refresh_hotbar_icons() -> void:
+	for t in ability_tiles:   # icons render after the window is built
+		(t as UIW.HotSlot).icon = icons.get_icon("ab:" + (t as UIW.HotSlot).ability)
 	for i in 8:
 		var id: String = Game.hotbar[i]
 		var s: UIW.HotSlot = hot_slots[i]
