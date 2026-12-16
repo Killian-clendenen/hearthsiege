@@ -552,6 +552,8 @@ func _physics_process(delta: float) -> void:
 	if hp_regen > 0 and hp < max_hp:
 		hp = min(max_hp, hp + hp_regen * delta)
 	burn_t = max(burn_t - delta, 0.0)
+	tactic_t = maxf(tactic_t - delta, 0.0)
+	charge_t = maxf(charge_t - delta, 0.0)
 	auto_jump_cd = max(auto_jump_cd - delta, 0.0)
 	if regen_unless_fire > 0.0 and hp < max_hp and burn_t <= 0.0:
 		hp = min(max_hp, hp + regen_unless_fire * delta)
@@ -596,6 +598,14 @@ func _combat_tick() -> void:
 	if target != null:
 		if not is_instance_valid(target) or target.dead:
 			target = null
+			tactic_t = 0.0
+			return
+		if tactic_t > 0.0 and anim_lock <= 0.0:
+			move_target = tactic_pos
+			has_move = true
+			follow_dist = 0.6
+			if nav and world() and world().nav_ready and nav.target_position.distance_to(move_target) > 1.0:
+				nav.target_position = move_target
 			return
 		var rng := attack_range + target.radius
 		var d := dist_to(target)
@@ -637,6 +647,22 @@ func _combat_tick() -> void:
 
 var slow_t := 0.0   # v0.8.1: stuck in spider webs
 
+# v0.13.1: per-family tactics (see Families): a short move that overrides the chase
+# (circling, flanking, hopping back, fleeing) and a straight-line charge.
+var tactic_t := 0.0
+var tactic_pos := Vector3.ZERO
+var charge_t := 0.0
+var charge_mul := 1.0
+
+func tactic(pos: Vector3, dur: float) -> void:
+	tactic_pos = pos
+	tactic_t = dur
+
+func charge(dur: float, mul: float) -> void:
+	charge_t = dur
+	charge_mul = mul
+	tactic_t = 0.0
+
 func _move_tick(delta: float) -> void:
 	var want := Vector3.ZERO
 	var speed := run_speed
@@ -645,6 +671,8 @@ func _move_tick(delta: float) -> void:
 	if slow_t > 0.0:
 		slow_t -= delta
 		speed *= 0.45
+	if charge_t > 0.0:
+		speed *= charge_mul
 	if anim_lock > 0.0:
 		want = Vector3.ZERO
 	elif wasd_dir.length() > 0.1:
@@ -838,6 +866,8 @@ func start_attack(t: Actor) -> void:
 	if kind == "player":
 		interval = Game.attack_interval()
 	attack_cd = interval
+	if kind == "enemy":
+		Families.on_attack(self)
 	var a := attack_anim()
 	var length := play(a, 0.1, 1.0, true)
 	var spd := 1.0
@@ -951,6 +981,8 @@ func take_damage(amount: float, src: Actor, dkind: String = "melee") -> void:
 	if hp <= 0:
 		die(src)
 		return
+	if kind == "enemy":
+		Families.on_hurt(self)
 	_on_hurt(src, reduced)
 	if reduced > max_hp * stagger_resist and anim_lock <= 0.05 and hit_timer < 0.0 and not is_boss:
 		play("hit" if randf() < 0.5 else "hit2", 0.08, 1.3, true)
@@ -1177,6 +1209,9 @@ func _ai_enemy(delta: float) -> void:
 		target = null
 		order_move(home)
 		return
+	# v0.13.1: family tactics (circle, flank, skirmish, charge, lunge, taunt)
+	if target != null and not is_boss:
+		Families.think(self)
 	# ranged enemies keep their distance
 	if attack_kind != "melee" and target and dist_to(target) < 5.0 and attack_cd > 0.4 and anim_lock <= 0.0:
 		var away := (global_position - target.global_position)
@@ -1184,13 +1219,7 @@ func _ai_enemy(delta: float) -> void:
 		order_move(global_position + away.normalized() * 4.0, true)
 
 func _on_aggro() -> void:
-	match enemy_type:
-		"wolf":
-			Audio.play_at("wolf_snarl", global_position, -2.0)
-		"goblin", "chieftain":
-			Audio.play_at("goblin", global_position, -3.0)
-		"skeleton", "skeleton_archer", "skeleton_mage":
-			Audio.play_at("skeleton", global_position, -6.0)
+	Families.on_aggro(self)   # v0.13.1: each family reacts in its own way
 
 func _boss_think() -> void:
 	if target == null:

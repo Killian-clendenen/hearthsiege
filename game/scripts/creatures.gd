@@ -9,6 +9,7 @@ const SQUID_SCALE := 3.6    # Grab3D "Kraken" (CC0): 2.7 m tall, 3 m across the 
 ## Crafting materials dropped on death: [base, min, max, chance]
 const DROPS := {
 	"wolf": [["raw_meat", 1, 1, 0.85], ["hide", 1, 1, 0.7], ["bone", 1, 1, 0.45]],
+	"boar": [["raw_meat", 1, 2, 1.0], ["hide", 1, 1, 0.8], ["bone", 1, 1, 0.4]],
 	"bear": [["raw_meat", 2, 3, 1.0], ["hide", 2, 3, 1.0], ["bone", 1, 2, 0.9]],
 	"troll": [["bone", 2, 3, 1.0], ["hide", 1, 2, 0.7], ["gem", 1, 1, 0.25]],
 	"werewolf": [["hide", 1, 2, 1.0], ["bone", 1, 2, 0.8], ["moonpetal", 1, 2, 0.6]],
@@ -108,6 +109,17 @@ static func configure(a: Actor, type: String) -> void:
 			a.max_hp = 210; a.armor = 4; a.dmg_min = 12; a.dmg_max = 19; a.walk_speed = 2.0; a.run_speed = 6.4
 			a.attack_range = 2.0; a.attack_interval = 1.7; a.level = 3; a.xp_value = 70; a.aggro_range = 12.0
 			a.gold_drop = Vector2i(0, 0); a.loot_level = 2; a.stagger_resist = 0.25
+		"boar":
+			# v0.13.1: Quaternius "Pig" (CC0, via poly.pizza) reshaped into a wild boar: bristly
+			# dark coat, a ridge of mane and tusks; its hop clip doubles as the trot and the gore
+			a.display_name = "Wild Boar"
+			a.setup_model("res://assets/creatures/boar.glb", 0.165)
+			_boar_dress(a)
+			a.height = 1.0
+			a.radius = 0.7
+			a.max_hp = 95; a.armor = 3; a.dmg_min = 8; a.dmg_max = 13; a.walk_speed = 2.2; a.run_speed = 7.0
+			a.attack_range = 1.6; a.attack_interval = 1.5; a.level = 2; a.xp_value = 32; a.aggro_range = 11.0
+			a.gold_drop = Vector2i(0, 0); a.loot_level = 1; a.stagger_resist = 0.3
 		"troll":
 			a.display_name = "Hill Troll"
 			# v0.9: Grab3D "Bridge Troll" (CC0) on the UAL rig, about 3.5 m tall
@@ -518,6 +530,45 @@ static func _flex_setup(a: Actor, params: Dictionary) -> void:
 	m.set_shader_parameter("t_offset", randf() * 10.0)
 	a.flex = m
 	a._resolve_anims()
+
+## v0.13.1: turns the farm pig into a wild boar (colour, mane, tusks, clip mapping).
+static func _boar_dress(a: Actor) -> void:
+	_tint(a, Color(0.42, 0.3, 0.24))
+	var head: Node3D = a.model.find_child("Head", true, false)
+	var torso: Node3D = a.model.find_child("Torso", true, false)
+	var tusk_m := StandardMaterial3D.new()
+	tusk_m.albedo_color = Color(0.93, 0.9, 0.8)
+	tusk_m.roughness = 0.5
+	var mane_m := StandardMaterial3D.new()
+	mane_m.albedo_color = Color(0.13, 0.1, 0.08)
+	mane_m.roughness = 1.0
+	if head:
+		for sx in [-1.0, 1.0]:
+			var t := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.0
+			cm.bottom_radius = 0.0016
+			cm.height = 0.009
+			t.mesh = cm
+			t.material_override = tusk_m
+			head.add_child(t)
+			# bone space: +y runs along the snout
+			t.position = Vector3(sx * 0.0045, 0.013, -0.004)
+			t.rotation = Vector3(-0.9, 0.0, sx * 0.5)
+	if torso:
+		var mane := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.004, 0.03, 0.007)
+		mane.mesh = bm
+		mane.material_override = mane_m
+		torso.add_child(mane)
+		mane.position = Vector3(0, 0.0, 0.018)
+	if a.anim:
+		var hop := a._find_anim(["Jump"])
+		if hop != "":
+			a.anim.get_animation(hop).loop_mode = Animation.LOOP_LINEAR
+			for k in ["walk", "run", "attack1", "attack2", "attack3", "hit", "hit2"]:
+				a.anims[k] = hop
 
 ## Multiplies every surface colour of the actor's model (used for trolls and werewolves).
 static func _tint(a: Actor, mul: Color) -> void:

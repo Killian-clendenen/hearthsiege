@@ -9,7 +9,7 @@ extends Node
 
 const Q := "act1"
 const STEPS := ["sheep", "tainted", "messenger", "thralls", "shard", "malyth", "report"]
-const TAINT_PACK := ["tainted_wolf", "tainted_wolf", "tainted_wolf", "tainted_bear"]
+const TAINT_PACK := ["tainted_wolf", "tainted_boar", "tainted_wolf", "tainted_boar"]
 
 var world: World
 var spots := {}            # "pasture", "messenger", "shard" -> Vector3
@@ -113,11 +113,30 @@ func _build_courier() -> void:
 	var body := Assets.inst("human:pilgrim")
 	body.scale = Vector3.ONE * Humans.scale_of("pilgrim")
 	courier.add_child(body)
-	body.rotation = Vector3(-PI * 0.5, 0.6, 0)
-	body.position = Vector3(0, 0.22, 0)
+	body.rotation = Vector3(0, 0.6, 0)
+	# v0.13.1: lie him down with the last frame of a death clip (not a rigid, rotated T-pose)
+	var posed := false
 	var aps := body.find_children("*", "AnimationPlayer", true, false)
 	if aps.size() > 0:
-		(aps[0] as AnimationPlayer).stop()
+		var ap := aps[0] as AnimationPlayer
+		var pick := ""
+		for want in ["Death01", "Death_A", "Death", "Lie_Pose", "Lie_Idle"]:
+			for n in ap.get_animation_list():
+				if String(n) == want or String(n).ends_with("|" + want):
+					pick = n
+					break
+			if pick != "":
+				break
+		if pick != "":
+			ap.get_animation(pick).loop_mode = Animation.LOOP_NONE
+			ap.play(pick)
+			ap.seek(ap.get_animation(pick).length, true)
+			ap.pause()
+			posed = true
+			courier.set_meta("pose", pick)
+	if not posed:
+		body.rotation = Vector3(-PI * 0.5, 0.6, 0)
+		body.position = Vector3(0, 0.22, 0)
 	Assets.tint(body, Color(0.62, 0.62, 0.66))
 	_prop("weapons", "staff", p + Vector3(1.1, 0.08, 0.6), 0.9, 0.9).rotation.z = PI * 0.5
 	_prop("hex", "sack", p + Vector3(-0.9, 0, 0.8), 0.3, 1.8)

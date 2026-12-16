@@ -47,6 +47,14 @@ func setup() -> void:
 	for k in dmap:
 		for p in P.pois_of(k):
 			add(p["id"], dmap[k][0], p["pos"], 28.0, dmap[k][1], dmap[k][2], {"spread": 4.0})
+	# v0.13.1: wild boars root in the woods near every other deer meadow
+	var bi := 0
+	for p in P.pois_of("deer"):
+		bi += 1
+		if bi % 2 == 0:
+			var bpos: Vector3 = p["pos"] + Vector3(22, 0, -14)
+			if not Layout.in_safe(bpos, 30.0) and Layout.water_depth(bpos.x, bpos.z) < -0.4:
+				add(p["id"] + "_boar", ["boar"], bpos, 26.0, 2, 300.0, {"spread": 4.0})
 	for p in P.pois_of("deer"):
 		add(p["id"], ["deer", "deer", "stag"], p["pos"], 40.0, 3 + (hash(p["id"]) % 3), 180.0, {"spread": 8.0})
 	for p in P.pois_of("birds"):

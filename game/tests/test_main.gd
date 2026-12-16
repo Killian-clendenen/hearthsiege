@@ -1473,6 +1473,8 @@ func run(m) -> void:
 	await _guards_test()
 	print("[v0.13 A Tale of Vael]")
 	await _act1_test()
+	print("[v0.13.1 distinct enemies]")
+	await _families_test()
 
 	print("== RESULT: %d passed, %d failed ==" % [passed, failed])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path))
@@ -2094,4 +2096,97 @@ func _act1_test() -> void:
 	Game.flags.erase("act1_done")
 	st._restored = false
 	ok(await wait_until(func(): return st.step_id() == "report", 3.0), "older saves get Act I with finished steps ticked off (Malyth already dead -> report to Lady Vey)")
+	world.god_mode = false
+
+
+# ------------------------------------------------------------------ v0.13.1 distinct enemies
+func _families_test() -> void:
+	var p := world.player
+	world.god_mode = true
+	await go(wild_spot())
+	var base := p.global_position
+	ok(Families.family("tainted_wolf") == "beast" and Families.family("pirate_gunner") == "human" and Families.family("troll") == "brute" and Families.family("dark_elf") == "seck", "creature families: beasts, humans, brutes, the Seck...")
+	var wolves := []
+	for i in 6:
+		var w := world.make_enemy("wolf", base + Vector3(30 + i * 2, 0, 20), "fam_w%d" % i, false)
+		w.ai_enabled = false
+		wolves.append(w)
+	var scales := wolves.map(func(w): return snappedf(float(w.get_meta("size_var", 1.0)), 0.001))
+	var uniq := {}
+	for sc in scales:
+		uniq[sc] = true
+	ok(uniq.size() >= 4 and scales.all(func(sc): return sc >= 0.92 and sc <= 1.09), "every wolf is a slightly different size %s" % [scales])
+	ok(wolves.all(func(w): return w.has_meta("tint_var")), "...and a slightly different colour")
+	# per-family voices and aggro reactions
+	var b := world.make_enemy("bandit", base + Vector3(8, 0, 0), "fam_b", false)
+	b.ai_enabled = false
+	b.target = p
+	Families._last_bark_ms = -100000
+	Families.on_aggro(b)
+	ok(Audio.last_at == "drawKnife1" and b.has_node("Bark") and Families.BARKS["human_aggro"].has(String(b.get_meta("last_bark", ""))), "a bandit draws steel and shouts (\"%s\")" % b.get_meta("last_bark", ""))
+	var g := world.make_enemy("goblin", base + Vector3(-8, 0, 0), "fam_g", false)
+	g.ai_enabled = false
+	g.target = p
+	Families._last_bark_ms = -100000
+	Families.on_aggro(g)
+	ok(Audio.last_at == "goblin" and Families.BARKS["goblin_aggro"].has(String(g.get_meta("last_bark", ""))), "a goblin cackles: \"%s\"" % g.get_meta("last_bark", ""))
+	var tr := world.make_enemy("troll", base + Vector3(0, 0, 11), "fam_t", false)
+	tr.ai_enabled = false
+	tr.target = p
+	Families.on_aggro(tr)
+	ok(Audio.last_at == "creature_roar_02", "a troll roars (low-pitched) when it spots you")
+	# tactics
+	var w0: Actor = wolves[0]
+	w0.global_position = world.ground_point(base + Vector3(4, 0, 0))
+	w0.target = p
+	w0.attack_cd = 1.0
+	w0.spell_cd.erase("tactic")
+	Families.think(w0)
+	ok(w0.tactic_t > 0.0 and w0.tactic_pos.distance_to(p.global_position) > 2.5, "wolves circle while their bite recharges")
+	tr.global_position = world.ground_point(base + Vector3(0, 0, 10))
+	tr.anim_lock = 0.0
+	tr.spell_cd.erase("tactic")
+	Families.think(tr)
+	ok(tr.charge_t > 0.0 and tr.charge_mul > 1.5, "trolls charge from a distance")
+	g.hp = g.max_hp * 0.2
+	Families._last_bark_ms = -100000
+	g.anim_lock = 0.0
+	Families.think(g)
+	ok(g.has_meta("fled") and g.tactic_t > 0.0 and Families.BARKS["goblin_flee"].has(String(g.get_meta("last_bark", ""))), "a badly hurt goblin bolts (\"%s\")" % g.get_meta("last_bark", ""))
+	var php := p.hp
+	p.hp = p.max_hp * 0.3
+	b.spell_cd.erase("tactic")
+	b.anim_lock = 0.0
+	b.set_meta("bark_ms", -100000)
+	Families._last_bark_ms = -100000
+	Families.think(b)
+	ok(Families.BARKS["human_taunt"].has(String(b.get_meta("last_bark", ""))), "bandits taunt a wounded hero: \"%s\"" % b.get_meta("last_bark", ""))
+	p.hp = php
+	var ar := world.make_enemy("bandit_archer", base + Vector3(12, 0, 4), "fam_ba", false)
+	ar.ai_enabled = false
+	ar.target = p
+	Families._last_bark_ms = -100000
+	Families.think(ar)
+	ok(Families.BARKS["human_ranged"].has(String(ar.get_meta("last_bark", ""))), "archers call out tactics: \"%s\"" % ar.get_meta("last_bark", ""))
+	# named elites
+	var e := world.make_enemy("bandit", base + Vector3(14, 0, -6), "fam_e", false)
+	e.ai_enabled = false
+	var hp0 := e.max_hp
+	ok(Families.make_elite(e) and e.display_name.ends_with(", Bandit") and e.max_hp > hp0 * 2.0 and e.has_node("EliteHalo"), "named elites: %s (%d hp)" % [e.display_name, e.max_hp])
+	ok(not Families.make_elite(e), "an elite can't be promoted twice")
+	var items0 := get_tree().get_nodes_in_group("loot").size()
+	e.take_damage(999999.0, p)
+	await secs(0.2)
+	ok(get_tree().get_nodes_in_group("loot").size() > items0, "an elite drops extra loot")
+	# boars (and corrupted boars)
+	var bo := world.make_enemy("boar", base + Vector3(-12, 0, 8), "fam_boar", false)
+	bo.ai_enabled = false
+	ok(bo.display_name == "Wild Boar" and bo.model != null and String(bo.anims.get("run", "")) != "", "wild boars (CC0 model) have a gait")
+	var tb := world.make_enemy("tainted_boar", base + Vector3(-15, 0, 8), "fam_tboar", false)
+	tb.ai_enabled = false
+	ok(tb.display_name == "Seck-tainted Wild Boar" and tb.has_node("SeckAura"), "Seck-tainted boars for Act I")
+	ok(world.story.courier.has_meta("pose"), "the dead courier lies in a death pose (%s)" % world.story.courier.get_meta("pose", "none"))
+	for o in wolves + [b, g, tr, ar, bo, tb]:
+		if is_instance_valid(o):
+			(o as Node).queue_free()
 	world.god_mode = false

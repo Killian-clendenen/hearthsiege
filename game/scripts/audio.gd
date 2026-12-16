@@ -95,8 +95,11 @@ func play(name: String, vol_db: float = 0.0, pitch_var: float = 0.06) -> void:
 			p.play()
 			return
 
-func play_at(name: String, pos: Vector3, vol_db: float = 0.0, pitch_var: float = 0.08) -> void:
+var last_at := ""   # v0.13.1: the last positional sound (tests check family voices)
+
+func play_at(name: String, pos: Vector3, vol_db: float = 0.0, pitch_var: float = 0.08, pitch: float = 1.0) -> void:
 	var s := _pick(name)
+	last_at = name
 	if s == null:
 		return
 	var best: AudioStreamPlayer3D = null
@@ -109,7 +112,7 @@ func play_at(name: String, pos: Vector3, vol_db: float = 0.0, pitch_var: float =
 	best.stream = s
 	best.global_position = pos
 	best.volume_db = vol_db
-	best.pitch_scale = randf_range(1.0 - pitch_var, 1.0 + pitch_var)
+	best.pitch_scale = pitch * randf_range(1.0 - pitch_var, 1.0 + pitch_var)
 	best.play()
 
 ## Crossfade to a music track ("" = silence).

@@ -928,6 +928,9 @@ func _build_ambient_particles() -> void:
 	add_child(dust_motes)
 
 # ================================================================== actors
+func pos_of_loot(a: Actor) -> Vector3:
+	return a.get_meta("loot_at") if a.has_meta("loot_at") else a.global_position
+
 func make_enemy(type: String, pos: Vector3, group: String, dormant: bool = false, yaw: float = 0.0, terr := Vector3.INF, terr_r := 30.0) -> Actor:
 	var a := Actor.new()
 	a.group_id = group
@@ -941,6 +944,9 @@ func make_enemy(type: String, pos: Vector3, group: String, dormant: bool = false
 	# (v0.1 set it afterwards, so every creature's home was the village square)
 	a.position = ground_point(pos) + Vector3.UP * 0.05
 	add_child(a)
+	if group != "net":
+		Families.vary(a)            # v0.13.1: no two wolves quite alike
+		Families.maybe_elite(a, group)
 	if type.begins_with("skeleton") or type == "boss":
 		a.set_mesh_visible("Skeleton_Warrior_Eyes", true)
 		for mi in a.model.find_children("*Eyes*", "MeshInstance3D", true, false):
@@ -1241,13 +1247,12 @@ func on_actor_died(a: Actor, killer: Actor) -> void:
 		return
 	if a.kind == "enemy":
 		Game.kills += 1
+		Families.on_death(a)
 		if a.enemy_type.begins_with("skeleton") or a.enemy_type == "boss":
-			Audio.play_at("bones", a.global_position, 0.0)
 			Fx.dust(a.global_position + Vector3.UP * 0.3, 10, Color(0.8, 0.78, 0.7))
-		elif a.enemy_type == "wolf":
-			Audio.play_at("bite", a.global_position, -6.0)
-		else:
-			Audio.play_at("creature_die_01", a.global_position, -3.0)
+		if a.has_meta("elite"):
+			drop_item(pos_of_loot(a) + Vector3(0.8, 0, -0.6), Game.roll_loot(a.loot_level + 1, 0.8))
+			Game.notify.emit("%s has fallen!" % a.display_name, Color(1.0, 0.82, 0.35))
 		# skill XP for the kill goes to whatever the hero is using
 		if killer == player:
 			Game.add_skill_xp(Game.weapon_skill(), a.xp_value * 0.5)
