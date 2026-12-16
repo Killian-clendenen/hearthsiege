@@ -547,8 +547,8 @@ static func _boar_dress(a: Actor) -> void:
 			var t := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
 			cm.top_radius = 0.0
-			cm.bottom_radius = 0.0016
-			cm.height = 0.009
+			cm.bottom_radius = 0.0022
+			cm.height = 0.013
 			t.mesh = cm
 			t.material_override = tusk_m
 			head.add_child(t)
@@ -556,13 +556,15 @@ static func _boar_dress(a: Actor) -> void:
 			t.position = Vector3(sx * 0.0045, 0.013, -0.004)
 			t.rotation = Vector3(-0.9, 0.0, sx * 0.5)
 	if torso:
+		# a low bristle ridge along the spine
 		var mane := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.004, 0.03, 0.007)
-		mane.mesh = bm
+		var pm := PrismMesh.new()
+		pm.size = Vector3(0.006, 0.004, 0.028)
+		mane.mesh = pm
 		mane.material_override = mane_m
 		torso.add_child(mane)
-		mane.position = Vector3(0, 0.0, 0.018)
+		mane.position = Vector3(0, 0.004, 0.012)
+		mane.rotation.x = PI * 0.5
 	if a.anim:
 		var hop := a._find_anim(["Jump"])
 		if hop != "":

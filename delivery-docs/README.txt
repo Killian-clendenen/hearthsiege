@@ -1,4 +1,4 @@
-HEARTHSIEGE 0.13.0 - A TALE OF VAEL - a Dungeon Siege-style action RPG
+HEARTHSIEGE 0.13.1 - A TALE OF VAEL - a Dungeon Siege-style action RPG
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (the game
 data is in Hearthsiege.pck next to it). Needs a Vulkan-capable GPU (any gaming PC
@@ -18,6 +18,16 @@ UNZIP ONCE, THEN THE GAME UPDATES ITSELF
   them. They are also backed up to its "backups" folder before every update,
   on the first start of a new version and before a restore (newest 10 kept).
   Main menu > Backups lists them and can restore one.
+
+NEW IN 0.13.1 - DISTINCT ENEMIES
+- Each enemy family has its own sounds and tactics: beasts circle and lunge,
+  goblins dart in and run when hurt, trolls charge, the dead chase further.
+- Bandits, cultists and pirates shout tactics and taunts over their heads.
+- Every creature varies a little in size and colour.
+- About 1 in 20 wild creatures is a named elite (golden halo): tougher,
+  bigger and with better loot.
+- Wild boars near the deer meadows; corrupted boars in Act I; the dead
+  courier now lies naturally.
 
 NEW IN 0.13.0 - A TALE OF VAEL
 - The story now takes place in the Western Reach of the Kingdom of Vael, in

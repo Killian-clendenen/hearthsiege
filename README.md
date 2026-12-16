@@ -2,10 +2,23 @@
 
 *Defend the Reach. Build a home. Mind the seals.*
 
-**Version 0.13.0**
+**Version 0.13.1**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.13.1 (distinct enemies)
+- **Every enemy family sounds and fights differently.** Beasts snarl, circle and lunge; goblins
+  cackle, dart in and bolt when hurt; the dead rattle and chase further; trolls and ogres roar and
+  charge; spiders lunge; lizardmen hiss; the Seck whisper.
+- **Bandits, cultists and pirates shout.** They call out tactics ("Flank them!", "Keep shooting!",
+  "Fall back!"), taunt you when you're hurt and spread out to flank. Shouts float above their heads.
+- **No two are the same.** Each creature gets a slightly different size and colour.
+- **Named elites.** About 1 wild creature in 20 is a named elite, for example *Old Scar*, *Red Jenna*
+  or *Sir Rattlebones*. An elite is bigger, has about twice the health and hits harder. It has a
+  golden halo and ring and drops better loot and gold.
+- **Boars.** Wild boars root near the deer meadows, and Act I's Seck-tainted pack now has corrupted
+  boars (CC0 model, see CREDITS.txt). The dead Circle courier now lies in a natural death pose.
 
 ## What's new in 0.13.0 (A Tale of Vael)
 The game now follows Killian's setting, the Kingdom of Vael (see [docs/LORE.md](docs/LORE.md)).
