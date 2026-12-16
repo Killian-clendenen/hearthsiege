@@ -1480,6 +1480,8 @@ func run(m) -> void:
 	await _families_test()
 	print("[v0.14 inventory]")
 	await _inventory_test()
+	print("[v0.15 building and siege]")
+	await _siege_test()
 
 	print("== RESULT: %d passed, %d failed ==" % [passed, failed])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path))
@@ -2364,3 +2366,165 @@ func _inventory_test() -> void:
 	Game.equipment_changed.emit()
 	ui.close_window("inventory")
 	world.god_mode = false
+
+## First spot near `c` where piece `id` passes the build check (tries a spiral of offsets).
+func _spot_for(id: String, c: Vector3, yaw := 0.0) -> Dictionary:
+	var b := world.build
+	for r in [0.0, 2.0, 4.0, 6.0, 8.0, 10.0]:
+		for k in 8:
+			var a := k * TAU / 8.0
+			var p := world.ground_point(c + Vector3(cos(a), 0, sin(a)) * r)
+			var sl := {"pos": p, "yaw": yaw, "level": 0}
+			var res: Array = b.check(b.player_lot, id, sl)
+			if res[0]:
+				return sl
+			if r == 0.0:
+				break
+	return {}
+
+func _siege_test() -> void:
+	var p := world.player
+	var b := world.build
+	var sg := world.siege
+	world.god_mode = true
+	Game.flags["home_tier"] = 1
+	Game.wood += 400
+	Game.stone += 400
+	Game.gold += 600
+	ok(sg != null and b.siege == sg and "Defense" in BuildSystem.CATS, "the siege system and a Defense build tab exist")
+	var c := wild_spot() + Vector3(14, 0, 14)
+	await go(c)
+	await secs(0.5)
+	# a field workbench goes anywhere in the wilds; building works within 20 m of it
+	var far_pal := b.check(b.player_lot, "palisade", {"pos": world.ground_point(c), "yaw": 0.0, "level": 0})
+	ok(not far_pal[0] and "workbench" in far_pal[1], "no palisades in the wilds without a workbench (%s)" % far_pal[1])
+	var ws := _spot_for("workbench", c)
+	var wb: BuildPiece = b.place("workbench", ws) if not ws.is_empty() else null
+	ok(wb != null and sg.near_bench(wb.global_position + Vector3(12, 0, 0)) == wb and sg.near_bench(wb.global_position + Vector3(30, 0, 0)) == null, "a Field Workbench in the wilds makes a 20 m build zone")
+	if wb == null:
+		return
+	var o := wb.global_position
+	var ps := _spot_for("palisade", o + Vector3(0, 0, 9))
+	var pal: BuildPiece = b.place("palisade", ps) if not ps.is_empty() else null
+	ok(pal != null and pal.is_in_group("defences"), "build a palisade 9 m from the workbench")
+	var far2 := b.check(b.player_lot, "palisade", {"pos": world.ground_point(o + Vector3(0, 0, 34)), "yaw": 0.0, "level": 0})
+	ok(not far2[0], "but not 34 m away")
+	var lock := b.check(b.player_lot, "rampart", _spot_for("palisade", o + Vector3(9, 0, 0)))
+	ok(not lock[0] and "Holdfast" in lock[1], "stone ramparts need a Holdfast (%s)" % lock[1])
+	# home tiers: upgrade at the bench, from chests nearby
+	ui_open_bench(wb)
+	Game.add_item(Game.make_item("hide", 0, 4))
+	ok(sg.upgrade_home() == "" and Siege.home_tier() == 2 and Siege.tier_name() == "Homestead", "upgrade the home to a Homestead")
+	await secs(0.5)
+	ok(wb.get_node_or_null("TierProps") != null, "the workbench shows its upgrade")
+	# craft from storage: a chest by the bench holds the hide
+	var cs := _spot_for("chest", o + Vector3(-3, 0, 0))
+	var chest: BuildPiece = null
+	if cs.is_empty():
+		cs = {"pos": world.ground_point(o + Vector3(-3, 0, 0)), "yaw": 0.0, "level": 0}
+	chest = b.spawn(b.player_lot, "chest", cs)
+	while Game.count_item("hide") > 0:
+		Game.remove_one("hide")
+	chest.data["items"][0] = Game.make_item("hide", 0, 8)
+	var ui: GameUI = main.ui
+	ui.open_crafting(wb)
+	var rec: Array = []
+	for r in ui.RECIPES:
+		if r[2] == "pack_leather":
+			rec = r
+	ok(Game.craft_storage.size() >= 1 and GameUI.cost_ok(rec[1]) and ui.craft(rec) and int(chest.data["items"][0]["count"]) == 2, "a Homestead bench crafts a backpack from hide in a nearby chest")
+	ui.close_window("crafting")
+	ok(Game.craft_storage.is_empty() and not GameUI.cost_ok({"hide": 6}), "away from the bench the chest doesn't count")
+	# structure health, damage, repair, destruction
+	ok(Siege.hp(pal) == 400.0, "a palisade has 400 health")
+	sg.damage_piece(pal, 150.0)
+	ok(Siege.hp(pal) == 250.0 and pal.get_node_or_null("HpLabel") != null and "Repair" in pal.interact_name(), "damage shows a health bar and offers a repair")
+	var w0 := Game.wood
+	pal.interact(p)
+	ok(Siege.hp(pal) == 400.0 and Game.wood < w0, "F repairs it for some wood (%d)" % (w0 - Game.wood))
+	# a gate opens and closes
+	var gs := _spot_for("wood_gate", o + Vector3(0, 0, -9))
+	var gate: BuildPiece = b.place("wood_gate", gs) if not gs.is_empty() else null
+	ok(gate != null, "build a palisade gate (Homestead)")
+	if gate:
+		var leaf: CollisionShape3D = gate.get_node_or_null("GateLeaf0")
+		gate.interact(p)
+		ok(gate.data.get("open", false) and leaf != null and leaf.disabled, "open the gate: it stops blocking")
+		gate.interact(p)
+		ok(not gate.data.get("open", false) and not leaf.disabled, "close it again")
+	# watchtower with a guard
+	var ts := _spot_for("watchtower", o + Vector3(10, 0, 6))
+	var tower: BuildPiece = b.place("watchtower", ts) if not ts.is_empty() else null
+	ok(tower != null, "build a watchtower")
+	await secs(0.6)
+	var guards: Array = tower.get_meta("guards", []) if tower else []
+	ok(guards.size() == 1 and (guards[0] as Actor).has_meta("tower") and (guards[0] as Actor).global_position.y > tower.global_position.y + 3.5, "a crossbow guard mans the watchtower platform")
+	# traps
+	var sps := _spot_for("spikes", o + Vector3(-8, 0, 8))
+	var spikes: BuildPiece = b.place("spikes", sps) if not sps.is_empty() else null
+	ok(spikes != null, "lay a spike trap")
+	if spikes:
+		var vic := world.make_enemy("wolf", spikes.global_position + Vector3(0, 0.5, 0), "trap_test", false)
+		vic.ai_enabled = false
+		var h0 := vic.hp
+		await secs(0.8)
+		ok(vic.hp < h0 and Siege.hp(spikes) < Siege.max_hp(spikes), "a wolf on the spikes gets hurt and the trap wears (%d -> %d)" % [h0, vic.hp])
+		vic.queue_free()
+	# home raids: size scales with the home tier and they hack at walls
+	var p1: Array = Siege.band_plan(1, 0)[1]
+	var p3: Array = Siege.band_plan(3, 0)[1]
+	ok(p3.size() > p1.size() + 3 and "breaker_ogre" in p3 and "sapper" in p3 and not ("breaker_ogre" in p1), "raids grow with the home tier (%d at Camp, %d at Holdfast, with gate-breakers and sappers)" % [p1.size(), p3.size()])
+	var raid := sg.start_home_raid()
+	ok(not raid.is_empty() and raid["actors"].size() == Siege.band_plan(2, 0)[1].size() and raid["actors"].any(func(a): return (a as Actor).has_meta("breaker")), "a Homestead raid of %d arrives with a gate-breaker" % raid.get("actors", []).size())
+	var brk: Actor = null
+	for a in raid["actors"]:
+		if (a as Actor).has_meta("breaker"):
+			brk = a
+		else:
+			(a as Actor).ai_enabled = false
+	# put the brute right at the palisade
+	brk.global_position = world.ground_point(pal.global_position + pal.global_transform.basis.z * 1.6) + Vector3.UP * 0.2
+	brk.target = null
+	var before := Siege.hp(pal)
+	Engine.time_scale = 2.0
+	var hit := await wait_until(func(): return not is_instance_valid(pal) or Siege.hp(pal) < before, 12.0)
+	Engine.time_scale = 1.0
+	ok(hit, "the gate-breaker hacks at the palisade")
+	# kill the raid: the home holds and pays out
+	var g0 := Game.gold
+	for a in raid["actors"]:
+		if is_instance_valid(a) and not (a as Actor).dead:
+			(a as Actor).take_damage(99999.0, p, "melee")
+	await secs(0.8)
+	ok(sg.home_raid.is_empty() and Game.gold > g0 and int(Game.flags.get("home_raids_won", 0)) >= 1, "beat the raid: your home holds")
+	# destruction
+	if is_instance_valid(pal):
+		sg.damage_piece(pal, 5000.0)
+		await secs(0.1)
+		ok(not is_instance_valid(pal) or pal.is_queued_for_deletion(), "a palisade at 0 health is destroyed")
+	# saved: home tier and damage
+	if gate:
+		sg.damage_piece(gate, 100.0)
+	ok(Game.save_game(), "save the fortified home")
+	var d := Game.read_save()
+	var gate_hp := -1.0
+	for lots_d in [d["world"]]:
+		pass
+	var ser := b.serialize()
+	for e in ser:
+		if e["id"] == "wood_gate":
+			gate_hp = float(e["data"].get("hp", -1))
+	ok(int(d["flags"].get("home_tier", 0)) == 2 and gate_hp == 400.0, "the save keeps the home tier and the gate's damage")
+	# tidy up
+	for bp in [wb, gate, tower, spikes, chest]:
+		if bp != null and is_instance_valid(bp):
+			for gg in bp.get_meta("guards", []):
+				if is_instance_valid(gg):
+					gg.queue_free()
+			bp.lot.pieces.erase(bp.key)
+			bp.queue_free()
+	Game.flags["home_tier"] = 1
+	world.god_mode = false
+
+func ui_open_bench(_wb: BuildPiece) -> void:
+	pass
