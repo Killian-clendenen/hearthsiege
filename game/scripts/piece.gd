@@ -45,6 +45,8 @@ func interact_name() -> String:
 			return "Use crafting bench"
 		"salvage":
 			return "Use the dismantling bench"
+		"workbench":
+			return "Use the field workbench (%s)" % Siege.tier_name()
 		"fireplace", "campfire":
 			return "Cook at the fire (hold Shift: douse/light)" if data.get("lit", true) else "Light the fire"
 		"garden":
@@ -60,12 +62,22 @@ func interact_name() -> String:
 			return "Use the forge"
 		"lamp", "wall_torch", "candles", "torch_post":
 			return ("Snuff the " if lamp_light and lamp_light.visible else "Light the ") + BuildSystem.PIECES[def_id]["name"].to_lower()
+	if Siege.DEF.has(def_id):
+		var rc := Siege.repair_cost(self)
+		if not rc.is_empty():
+			return "Repair the %s (%s)" % [BuildSystem.PIECES[def_id]["name"].to_lower(), GameUI.cost_text(rc)]
+		if Siege.DEF[def_id]["kind"] == "gate":
+			return "Close the gate" if data.get("open", false) else "Open the gate"
 	return BuildSystem.PIECES[def_id]["name"]
 
 func is_interactive() -> bool:
+	if Siege.DEF.has(def_id) or def_id == "workbench":
+		return true
 	return def_id in ["door", "bed", "bed_single", "chest", "bench", "salvage", "fireplace", "lamp", "wall_torch", "candles", "garden", "campfire", "smelter", "forge", "torch_post"]
 
 func interact_reach() -> float:
+	if Siege.DEF.has(def_id):
+		return 3.6 if Siege.DEF[def_id]["kind"] in ["wall", "gate", "tower"] else 2.4
 	return 3.0 if def_id in ["bed", "bed_single"] else 2.6
 
 func interact(by: Actor) -> void:
@@ -78,7 +90,7 @@ func interact(by: Actor) -> void:
 		"chest":
 			if Game.world:
 				Game.world.open_chest(self)
-		"bench", "smelter", "forge", "salvage":
+		"bench", "smelter", "forge", "salvage", "workbench":
 			if Game.world:
 				Game.world.open_crafting(self)
 		"fireplace", "campfire":
@@ -90,6 +102,14 @@ func interact(by: Actor) -> void:
 			garden_use()
 		"lamp", "wall_torch", "candles", "torch_post":
 			toggle_light()
+		_:
+			if Siege.DEF.has(def_id) and Game.world and Game.world.siege:
+				if not Siege.repair_cost(self).is_empty():
+					var why: String = Game.world.siege.repair(self)
+					if why != "":
+						Game.notify.emit(why, Color(1, 0.55, 0.4))
+				elif Siege.DEF[def_id]["kind"] == "gate":
+					Game.world.siege.toggle_gate(self)
 
 func toggle_light() -> void:
 	if lamp_light == null:

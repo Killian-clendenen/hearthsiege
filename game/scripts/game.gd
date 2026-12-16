@@ -1448,6 +1448,34 @@ func buy_value(it: Dictionary) -> int:
 	var v := int(base_of(it).get("value", 5))
 	return int(v * [1.0, 1.8, 3.0, 6.0][int(it.get("rarity", 0))] * 1.2) * int(it.get("count", 1))
 
+## v0.15: chests a Homestead workbench can craft from (set when its window opens).
+var craft_storage: Array = []
+
+func avail(base_id: String) -> int:
+	var n := count_item(base_id)
+	for arr in craft_storage:
+		for it in arr:
+			if it != null and it["base"] == base_id:
+				n += int(it.get("count", 1))
+	return n
+
+## Removes n of an item: pack and belt first, then the workbench's chests.
+func take(base_id: String, n: int) -> bool:
+	if avail(base_id) < n:
+		return false
+	while n > 0 and count_item(base_id) > 0:
+		remove_one(base_id)
+		n -= 1
+	for arr in craft_storage:
+		for i in arr.size():
+			while n > 0 and arr[i] != null and arr[i]["base"] == base_id:
+				arr[i]["count"] = int(arr[i].get("count", 1)) - 1
+				n -= 1
+				if int(arr[i]["count"]) <= 0:
+					arr[i] = null
+	inventory_changed.emit()
+	return true
+
 ## v0.14: belt and hotbar from a save or character file (older files have neither).
 func load_belt_hotbar(d: Dictionary) -> void:
 	belt = _fix_items(d.get("belt", [])) if d.get("belt") is Array else []

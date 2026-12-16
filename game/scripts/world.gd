@@ -123,6 +123,11 @@ func build_world(quick: bool = false) -> void:
 	encounters.name = "Encounters"
 	encounters.world = self
 	add_child(encounters)
+	siege = Siege.new()
+	siege.name = "Siege"
+	siege.world = self
+	build.siege = siege
+	add_child(siege)
 	tutorial = Tutorial.new()
 	tutorial.name = "Tutorial"
 	tutorial.world = self
@@ -137,6 +142,7 @@ var ore_veins: Array = []
 var landmarks: Landmarks
 var harbor: Harbor
 var encounters: Encounters
+var siege: Siege   ## v0.15 base defence
 var tutorial: Tutorial
 var story: Story
 

@@ -263,6 +263,8 @@ func close_window(id: String) -> void:
 		windows[id].visible = false
 		Audio.play("ui_close_002", -6.0, 0.0)
 		hide_tip()
+		if id == "crafting":
+			Game.craft_storage = []
 		if id == "chest":
 			chest_piece = null
 			if windows["inventory"].visible:
@@ -1738,10 +1740,30 @@ const RECIPES := [
 	["Lantern", {"iron_ingot": 1, "copper_ingot": 1, "coal": 1}, "lantern", "Tools", 1, 0],
 ]
 ## Which tabs each bench offers (v0.4).
-const BENCH_TABS := {"bench": ["Crafting", "Alchemy"], "smelter": ["Smelting"], "forge": ["Weapons", "Armour", "Tools"], "salvage": ["Dismantle"]}
-const BENCH_TITLES := {"bench": "Crafting Bench: gear, lights and potions", "smelter": "Smelter: ore and coal into ingots", "forge": "Forge & Anvil: metal weapons, armour and tools",
+const BENCH_TABS := {"bench": ["Crafting", "Alchemy"], "workbench": ["Crafting", "Alchemy"], "smelter": ["Smelting"], "forge": ["Weapons", "Armour", "Tools"], "salvage": ["Dismantle"]}
+const BENCH_TITLES := {"bench": "Crafting Bench: gear, lights and potions", "workbench": "Field Workbench: gear, lights and potions", "smelter": "Smelter: ore and coal into ingots", "forge": "Forge & Anvil: metal weapons, armour and tools",
 	"salvage": "Dismantling Bench: break crafted gear back into materials (about half of what it took)"}
 var craft_bench := "bench"
+var craft_piece: BuildPiece
+var home_box: RichTextLabel
+var home_up_btn: Button
+
+func _refresh_home_box() -> void:
+	if home_box == null or world == null or world.siege == null:
+		return
+	var t := Siege.home_tier()
+	var txt := "[color=#f0c870]Home: %s[/color] (tier %d/4)" % [Siege.tier_name(), t]
+	if not Game.craft_storage.is_empty():
+		txt += "   [color=#9fd8a0]· crafting from %d nearby chest%s[/color]" % [Game.craft_storage.size(), "" if Game.craft_storage.size() == 1 else "s"]
+	if t < 4:
+		var nx: Dictionary = Siege.TIERS[t]
+		txt += "\n[color=#c8b898]Next: %s - %s[/color]\n[color=#e8c060]Costs %s[/color]" % [nx["name"], nx["desc"], GameUI.cost_text(nx["cost"])]
+		home_up_btn.disabled = not GameUI.cost_ok(nx["cost"])
+		home_up_btn.text = "Upgrade to %s" % nx["name"]
+	else:
+		home_up_btn.disabled = true
+		home_up_btn.text = "Fully upgraded"
+	home_box.text = txt
 var craft_title: Label
 
 ## Hearth / campfire meals: [result, ingredients]
@@ -1768,14 +1790,14 @@ static func cost_ok(cost: Dictionary) -> bool:
 	for k in cost:
 		if k in ["wood", "stone", "gold"]:
 			continue
-		if Game.count_item(k) < int(cost[k]):
+		if Game.avail(k) < int(cost[k]):
 			return false
 	return Game.can_afford(cost)
 
 static func pay_cost(cost: Dictionary) -> void:
 	for k in cost:
 		if not (k in ["wood", "stone", "gold"]):
-			Game.remove_items(k, int(cost[k]))
+			Game.take(k, int(cost[k]))
 	Game.pay(cost)
 
 static func cost_text(cost: Dictionary) -> String:
@@ -1784,7 +1806,7 @@ static func cost_text(cost: Dictionary) -> String:
 		var nm: String = k if k in ["wood", "stone", "gold"] else Game.BASES[k]["name"]
 		var have := ""
 		if not (k in ["wood", "stone", "gold"]):
-			have = " (%d)" % Game.count_item(k)
+			have = " (%d)" % Game.avail(k)
 		cs.append("%d %s%s" % [cost[k], nm.to_lower(), have])
 	return ", ".join(cs)
 
@@ -1802,8 +1824,24 @@ func _build_crafting() -> void:
 		tabs.add_child(b)
 		craft_tab_btns[t] = b
 	v.add_child(tabs)
+	home_box = _rich(true)
+	home_box.add_theme_font_size_override("normal_font_size", 15)
+	v.add_child(home_box)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	v.add_child(hb)
+	home_up_btn = _button("Upgrade home", func():
+		var why: String = world.siege.upgrade_home()
+		if why != "":
+			notify(why, Color(1, 0.55, 0.4))
+		_refresh_crafting(), 200)
+	hb.add_child(home_up_btn)
+	hb.add_child(_button("Repair defences", func():
+		var n: int = world.siege.repair_all(craft_piece.global_position if craft_piece and is_instance_valid(craft_piece) else world.player.global_position)
+		notify("Repaired %d defences." % n if n > 0 else "Nothing nearby needs repairs (or you lack wood/stone).", Color(0.8, 0.95, 0.7))
+		_refresh_crafting(), 180))
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(560, 560)
+	sc.custom_minimum_size = Vector2(560, 470)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(sc)
 	craft_list = VBoxContainer.new()
@@ -1812,6 +1850,9 @@ func _build_crafting() -> void:
 	sc.add_child(craft_list)
 
 func open_crafting(b: BuildPiece) -> void:
+	craft_piece = b
+	# v0.15: at a Homestead or better, every bench crafts from the chests within 20 m
+	Game.craft_storage = world.siege.storage_near(b.global_position) if (b != null and world and world.siege) else []
 	craft_bench = b.def_id if b != null and BENCH_TABS.has(b.def_id) else "bench"
 	var tabs: Array = BENCH_TABS[craft_bench]
 	if not (craft_tab in tabs):
@@ -1826,6 +1867,7 @@ func open_crafting(b: BuildPiece) -> void:
 func _refresh_crafting() -> void:
 	for c in craft_list.get_children():
 		c.queue_free()
+	_refresh_home_box()
 	for t in craft_tab_btns:
 		craft_tab_btns[t].button_pressed = t == craft_tab
 	if craft_tab == "Dismantle":
@@ -2850,13 +2892,15 @@ func _refresh_build_palette() -> void:
 		b.toggle_mode = true
 		b.button_pressed = world.build.current == id
 		b.clip_text = true
-		var afford := Game.can_afford(d["cost"])
-		b.modulate = Color(1, 1, 1) if afford else Color(1, 0.6, 0.55)
+		var afford := GameUI.cost_ok(d["cost"])
+		var locked := Siege.piece_tier(id) > Siege.home_tier()
+		b.modulate = Color(0.45, 0.45, 0.5) if locked else (Color(1, 1, 1) if afford else Color(1, 0.6, 0.55))
 		var pid: String = id
 		b.pressed.connect(func():
 			select_piece(pid))
 		var cost_s := _cost_str(d["cost"])
-		b.mouse_entered.connect(func(): show_tip("[b][color=#f0c870]%s[/color][/b]\n%s\n[color=#e8c060]Cost: %s[/color]" % [d["name"], d["desc"], cost_s]))
+		var lock_s := ("\n[color=#ff9070]Needs a %s (home tier %d): upgrade at a workbench[/color]" % [Siege.tier_name(Siege.piece_tier(id)), Siege.piece_tier(id)]) if locked else ""
+		b.mouse_entered.connect(func(): show_tip("[b][color=#f0c870]%s[/color][/b]\n%s\n[color=#e8c060]Cost: %s[/color]%s" % [d["name"], d["desc"], cost_s, lock_s]))
 		b.mouse_exited.connect(hide_tip)
 		row.add_child(b)
 		build_buttons[id] = b
@@ -2866,6 +2910,9 @@ func _cost_str(cost: Dictionary) -> String:
 	for k in ["wood", "stone", "gold"]:
 		if cost.has(k):
 			parts.append("%d %s" % [cost[k], k])
+	for k in cost:
+		if not (k in ["wood", "stone", "gold"]):
+			parts.append("%d %s" % [cost[k], String(Game.BASES[k]["name"]).to_lower()])
 	return ", ".join(parts)
 
 func select_piece(id: String) -> void:

@@ -1525,11 +1525,13 @@ func _ai_warden() -> bool:
 		if target != best:
 			target = best
 			interact_target = null
-		run_speed = 6.0
+		run_speed = 0.0 if has_meta("tower") else 6.0   # v0.15: tower guards hold their platform
 		think_t = 0.4
 		return true
 	if target != null:
 		target = null
+	if has_meta("tower"):
+		return true
 	if flat_dist(home) > 2.0:
 		walk_speed = 3.0
 		run_speed = 4.5

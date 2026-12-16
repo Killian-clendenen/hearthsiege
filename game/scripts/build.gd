@@ -54,6 +54,16 @@ const PIECES := {
 	"smelter": {"name": "Smelter", "cat": "Outdoors", "kind": "free", "outdoor": true, "cost": {"stone": 14, "wood": 4}, "desc": "A clay-and-stone furnace. Smelt ore into ingots, with coal as fuel.", "size": Vector3(2.0, 2.8, 2.0)},
 	"forge": {"name": "Forge & Anvil", "cat": "Outdoors", "kind": "free", "outdoor": true, "cost": {"stone": 10, "wood": 6, "gold": 40}, "desc": "Hammer ingots into weapons, armour, tools and lanterns.", "size": Vector3(2.8, 1.4, 1.6)},
 	"torch_post": {"name": "Torch Post", "cat": "Outdoors", "kind": "free", "outdoor": true, "cost": {"wood": 2}, "desc": "A tall torch to light a yard or a path. Click to light or snuff.", "size": Vector3(0.5, 2.4, 0.5)},
+	# ---- v0.15: base defence (outdoor, with health). Build within 20 m of a workbench.
+	"workbench": {"name": "Field Workbench", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"wood": 8, "stone": 4}, "desc": "Put it down anywhere in the wilds. You can build outdoor pieces and defences within 20 m of any workbench, and craft at it. Upgrade your home tier here.", "size": Vector3(2.0, 1.2, 1.1)},
+	"palisade": {"name": "Palisade", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"wood": 6}, "desc": "Sharpened logs, 4 m wide. 400 health.", "size": Vector3(4.0, 3.0, 0.7)},
+	"spikes": {"name": "Spike Trap", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"wood": 4, "stone": 1}, "desc": "Stakes that bite whoever steps on them (22 damage). Wears out.", "size": Vector3(1.6, 0.3, 1.6)},
+	"wood_gate": {"name": "Palisade Gate", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"wood": 10, "gold": 10}, "desc": "A double gate in a palisade. Click to open or close. 500 health. Needs a Homestead.", "size": Vector3(4.0, 3.2, 0.7)},
+	"watchtower": {"name": "Watchtower", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"wood": 18, "stone": 4}, "desc": "A timber tower with a crossbow guard on top (two at a Holdfast). 700 health. Needs a Homestead.", "size": Vector3(3.0, 5.6, 3.0)},
+	"rampart": {"name": "Stone Rampart", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"stone": 12}, "desc": "A thick fieldstone wall, 4 m wide. 1200 health. Needs a Holdfast.", "size": Vector3(4.0, 3.4, 1.3)},
+	"bear_trap": {"name": "Bear Trap", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"stone": 2, "iron_ingot": 2}, "desc": "Iron jaws: 45 damage and a crippling limp. Needs a Holdfast.", "size": Vector3(1.2, 0.3, 1.2)},
+	"iron_gate": {"name": "Iron-bound Gate", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"stone": 10, "wood": 6, "iron_ingot": 4}, "desc": "A gate of oak and iron set in stone. 1600 health. Needs a Keep.", "size": Vector3(4.0, 3.6, 1.3)},
+	"stone_tower": {"name": "Stone Tower", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"stone": 30, "wood": 6, "iron_ingot": 2}, "desc": "A crenellated stone tower with two crossbow guards. 1800 health. Needs a Keep.", "size": Vector3(3.6, 7.0, 3.6)},
 	"homesite": {"name": "Homesite Stake", "cat": "Outdoors", "kind": "free", "outdoor": true, "cost": {"wood": 10, "stone": 6}, "desc": "Needs a shovel. Clears trees and rocks and levels a 20 x 20 m plot anywhere in the wilds, so you can build a new home there.", "size": Vector3(20.0, 0.4, 20.0)},
 }
 const HOMESITE_CELLS := 5
@@ -62,8 +72,9 @@ const MAX_HOMESITES := 4
 const ORDER := ["foundation", "timber_floor", "wall", "stone_wall", "window_wall", "door_wall", "door", "roof", "gable", "floor", "stairs",
 	"bed", "bed_single", "fireplace", "chest", "bench", "table", "table_long", "table_small", "chair", "stool", "armchair", "couch", "shelf", "shelf_plain", "cabinet",
 	"rug", "rug_oval", "lamp", "wall_torch", "candles", "picture", "books", "banner", "barrel", "keg", "crates",
-	"garden", "campfire", "torch_post", "smelter", "forge", "salvage", "homesite"]
-const CATS := ["Structure", "Furniture", "Decor", "Outdoors"]
+	"garden", "campfire", "torch_post", "smelter", "forge", "salvage", "homesite",
+	"workbench", "palisade", "wood_gate", "spikes", "watchtower", "rampart", "bear_trap", "iron_gate", "stone_tower"]
+const CATS := ["Structure", "Furniture", "Decor", "Outdoors", "Defense"]
 const LIGHTS := ["lamp", "wall_torch", "candles", "torch_post"]
 
 class BuildLot:
@@ -97,6 +108,7 @@ var ghost_reason := ""
 var hover_piece: BuildPiece
 var cur_lot: BuildLot          # the lot the ghost is over (the plot or a homesite, v0.4)
 var homesite_lots: Array = []  # editable lots levelled with a shovel
+var siege: Siege               # v0.15: set by the world
 
 func _ready() -> void:
 	ghost_mat = ShaderMaterial.new()
@@ -407,6 +419,192 @@ func build_visual(id: String, vis: Node3D, body: CollisionObject3D, piece: Build
 				crops.name = "Crops"
 				vis.add_child(crops)
 				piece.crop_root = crops
+		"workbench":
+			var wb := Assets.model("dungeon", "table_medium")
+			vis.add_child(wb)
+			_box(vis, Vector3(0.9, 0.08, 0.2), Vector3(0.2, 1.05, 0.1), mats["planks"], Vector3(0, 0.4, 0))
+			var saw := Assets.flat(Color(0.6, 0.62, 0.66), 0.3)
+			saw.metallic = 0.8
+			_box(vis, Vector3(0.6, 0.12, 0.02), Vector3(-0.4, 1.08, -0.1), saw, Vector3(0, 0.3, 0))
+			var logs := Assets.model("hex", "resource_lumber")
+			logs.scale = Vector3.ONE * 0.9
+			logs.position = Vector3(1.4, 0, 0.3)
+			vis.add_child(logs)
+			if body:
+				_col_box(body, Vector3(1.9, 1.0, 1.0), Vector3(0, 0.5, 0))
+		"palisade", "wood_gate":
+			var logm: Material = mats["timber"]
+			var gate := id == "wood_gate"
+			var xs := []
+			for k in 9:
+				xs.append(-1.78 + k * 0.445)
+			var leaves := {}
+			if gate:
+				for side in ["LeafL", "LeafR"]:
+					var h := Node3D.new()
+					h.name = side
+					h.position = Vector3(-1.8 if side == "LeafL" else 1.8, 0, 0)
+					vis.add_child(h)
+					leaves[side] = h
+			for x in xs:
+				var lg := MeshInstance3D.new()
+				var cm := CylinderMesh.new()
+				cm.top_radius = 0.2
+				cm.bottom_radius = 0.23
+				var hgt := 3.0 + (0.25 if int(x * 10) % 2 == 0 else 0.0)
+				cm.height = hgt
+				lg.mesh = cm
+				lg.material_override = logm
+				var tip := MeshInstance3D.new()
+				var tc := CylinderMesh.new()
+				tc.top_radius = 0.0
+				tc.bottom_radius = 0.2
+				tc.height = 0.5
+				tip.mesh = tc
+				tip.material_override = logm
+				var parent: Node3D = vis
+				var px: float = x
+				if gate:
+					parent = leaves["LeafL"] if x < 0 else leaves["LeafR"]
+					px = x - parent.position.x
+				lg.position = Vector3(px, hgt * 0.5 - 0.3, 0)
+				tip.position = Vector3(px, hgt - 0.05, 0)
+				parent.add_child(lg)
+				parent.add_child(tip)
+			for yy in [0.7, 2.2]:   # cross rails
+				if gate:
+					for side in leaves:
+						var hn: Node3D = leaves[side]
+						_box(hn, Vector3(1.75, 0.16, 0.12), Vector3(0.9 if side == "LeafL" else -0.9, yy, 0.24), mats["planks"])
+				else:
+					_box(vis, Vector3(3.9, 0.16, 0.12), Vector3(0, yy, 0.24), mats["planks"])
+			if gate:
+				for sx in [-2.1, 2.1]:
+					_box(vis, Vector3(0.36, 4.0, 0.36), Vector3(sx, 1.7, 0), mats["timber"])
+				_box(vis, Vector3(4.6, 0.3, 0.4), Vector3(0, 3.7, 0), mats["timber"])
+				if body:
+					for sx in [-2.1, 2.1]:
+						_col_box(body, Vector3(0.36, 4.0, 0.36), Vector3(sx, 1.7, 0))
+					for sx2 in [-0.95, 0.95]:
+						var cs := CollisionShape3D.new()
+						var bs := BoxShape3D.new()
+						bs.size = Vector3(1.9, 3.0, 0.6)
+						cs.shape = bs
+						cs.position = Vector3(sx2, 1.4, 0)
+						cs.name = "GateLeaf%d" % (0 if sx2 < 0 else 1)
+						body.add_child(cs)
+			elif body:
+				_col_box(body, Vector3(4.0, 3.0, 0.6), Vector3(0, 1.3, 0))
+		"rampart", "iron_gate":
+			var sm: Material = mats["stone"]
+			if id == "rampart":
+				_box(vis, Vector3(4.0, 3.0, 1.3), Vector3(0, 1.2, 0), sm)
+				for k in 4:
+					_box(vis, Vector3(0.6, 0.5, 1.3), Vector3(-1.5 + k * 1.0, 2.95, 0), sm)
+				if body:
+					_col_box(body, Vector3(4.0, 3.4, 1.3), Vector3(0, 1.4, 0))
+			else:
+				for sx in [-1.75, 1.75]:
+					_box(vis, Vector3(0.7, 4.0, 1.4), Vector3(sx, 1.7, 0), sm)
+				_box(vis, Vector3(4.2, 0.6, 1.4), Vector3(0, 3.9, 0), sm)
+				var ironm: Material = mats["iron"]
+				for side in ["LeafL", "LeafR"]:
+					var h2 := Node3D.new()
+					h2.name = side
+					h2.position = Vector3(-1.4 if side == "LeafL" else 1.4, 0, 0)
+					vis.add_child(h2)
+					var dx := 0.7 if side == "LeafL" else -0.7
+					_box(h2, Vector3(1.38, 3.2, 0.22), Vector3(dx, 1.4, 0), mats["planks"])
+					for yy2 in [0.5, 1.5, 2.5]:
+						_box(h2, Vector3(1.4, 0.12, 0.26), Vector3(dx, yy2, 0), ironm)
+				if body:
+					for sx3 in [-1.75, 1.75]:
+						_col_box(body, Vector3(0.7, 4.0, 1.4), Vector3(sx3, 1.7, 0))
+					for sx4 in [-0.7, 0.7]:
+						var cs2 := CollisionShape3D.new()
+						var bs2 := BoxShape3D.new()
+						bs2.size = Vector3(1.4, 3.2, 0.5)
+						cs2.shape = bs2
+						cs2.position = Vector3(sx4, 1.4, 0)
+						cs2.name = "GateLeaf%d" % (0 if sx4 < 0 else 1)
+						body.add_child(cs2)
+		"watchtower":
+			for lx in [-1.2, 1.2]:
+				for lz in [-1.2, 1.2]:
+					_box(vis, Vector3(0.3, 4.4, 0.3), Vector3(lx, 2.0, lz), tm)
+			_box(vis, Vector3(3.0, 0.25, 3.0), Vector3(0, 4.1, 0), mats["planks"])
+			for k in 4:
+				var a := k * PI * 0.5
+				_box(vis, Vector3(3.0, 0.9, 0.12), Vector3(sin(a) * 1.45, 4.6, cos(a) * 1.45), mats["planks"], Vector3(0, a, 0))
+			_box(vis, Vector3(3.4, 0.15, 3.4), Vector3(0, 5.6, 0), mats["roof"] if mats.has("roof") else tm)
+			for lx2 in [-1.2, 1.2]:
+				for lz2 in [-1.2, 1.2]:
+					_box(vis, Vector3(0.14, 1.4, 0.14), Vector3(lx2, 4.9, lz2), tm)
+			for r in 8:   # ladder
+				_box(vis, Vector3(0.6, 0.06, 0.06), Vector3(0, 0.4 + r * 0.5, 1.6), tm)
+			if body:
+				for lx3 in [-1.2, 1.2]:
+					for lz3 in [-1.2, 1.2]:
+						_col_box(body, Vector3(0.3, 4.2, 0.3), Vector3(lx3, 2.0, lz3))
+				_col_box(body, Vector3(3.0, 0.25, 3.0), Vector3(0, 4.1, 0))
+				for k2 in 4:
+					var a2 := k2 * PI * 0.5
+					_col_box(body, Vector3(3.0, 0.9, 0.12), Vector3(sin(a2) * 1.45, 4.6, cos(a2) * 1.45), Vector3(0, a2, 0))
+		"stone_tower":
+			_box(vis, Vector3(3.6, 5.4, 3.6), Vector3(0, 2.7, 0), mats["stone"])
+			_box(vis, Vector3(3.9, 0.3, 3.9), Vector3(0, 5.5, 0), mats["cobble"])
+			for k3 in 8:
+				var a3 := k3 * PI * 0.25
+				_box(vis, Vector3(0.6, 0.7, 0.4), Vector3(sin(a3) * 1.75, 6.0, cos(a3) * 1.75), mats["stone"], Vector3(0, a3, 0))
+			var banner := Assets.model("dungeon", "banner_patternA_red")
+			banner.position = Vector3(0, 2.6, 1.85)
+			vis.add_child(banner)
+			if body:
+				_col_box(body, Vector3(3.6, 5.6, 3.6), Vector3(0, 2.8, 0))
+				for k4 in 8:
+					var a4 := k4 * PI * 0.25
+					_col_box(body, Vector3(0.6, 0.7, 0.4), Vector3(sin(a4) * 1.75, 6.0, cos(a4) * 1.75), Vector3(0, a4, 0))
+		"spikes", "bear_trap":
+			var jaws := Node3D.new()
+			jaws.name = "Jaws"
+			vis.add_child(jaws)
+			if id == "spikes":
+				_box(vis, Vector3(1.6, 0.08, 1.6), Vector3(0, 0.04, 0), mats["planks"])
+				for k5 in 16:
+					var sp := MeshInstance3D.new()
+					var sc5 := CylinderMesh.new()
+					sc5.top_radius = 0.0
+					sc5.bottom_radius = 0.06
+					sc5.height = 0.42
+					sp.mesh = sc5
+					sp.material_override = mats["timber"]
+					sp.position = Vector3(-0.6 + (k5 % 4) * 0.4, 0.25, -0.6 + (k5 / 4) * 0.4)
+					sp.rotation = Vector3(randf_range(-0.2, 0.2), 0, randf_range(-0.2, 0.2))
+					jaws.add_child(sp)
+			else:
+				var irn := Assets.flat(Color(0.2, 0.2, 0.22), 0.4)
+				irn.metallic = 0.85
+				var ring := MeshInstance3D.new()
+				var tor := TorusMesh.new()
+				tor.inner_radius = 0.42
+				tor.outer_radius = 0.52
+				ring.mesh = tor
+				ring.material_override = irn
+				ring.position.y = 0.05
+				vis.add_child(ring)
+				for k6 in 12:
+					var a6 := k6 * TAU / 12.0
+					var tooth := MeshInstance3D.new()
+					var tc6 := CylinderMesh.new()
+					tc6.top_radius = 0.0
+					tc6.bottom_radius = 0.04
+					tc6.height = 0.18
+					tooth.mesh = tc6
+					tooth.material_override = irn
+					tooth.position = Vector3(cos(a6) * 0.45, 0.14, sin(a6) * 0.45)
+					jaws.add_child(tooth)
+			if body:
+				_col_box(body, Vector3(1.2, 0.06, 1.2), Vector3(0, 0.03, 0))
 		"salvage":
 			var top := Assets.model("dungeon", "table_medium")
 			vis.add_child(top)
@@ -661,6 +859,9 @@ func in_lot(lot: BuildLot, id: String, s: Dictionary) -> bool:
 				return s.i >= 0 and s.i < lot.w and s.j >= 0 and s.j <= lot.d
 			return s.j >= 0 and s.j < lot.d and s.i >= 0 and s.i <= lot.w
 	if lot.editable and PIECES[id].get("outdoor", false):
+		# v0.15: a field workbench goes anywhere; other outdoor pieces within 20 m of a workbench
+		if id == "workbench" or (siege != null and siege.near_bench(s.pos) != null):
+			return true
 		return lot.contains_xz(s.pos, YARD)   # v0.4: yards - outdoor pieces around any home
 	return lot.contains_xz(s.pos)
 
@@ -670,7 +871,9 @@ func check(lot: BuildLot, id: String, s: Dictionary) -> Array:
 	if s.is_empty():
 		return [false, "Point at your plot"]
 	if not in_lot(lot, id, s):
-		return [false, "Too far from your homes (stake a homesite with a shovel to build out here)" if PIECES[id].get("outdoor", false) else "Outside your plot"]
+		return [false, "Too far from a workbench (build within 20 m of one, or put down a Field Workbench)" if PIECES[id].get("outdoor", false) else "Outside your plot"]
+	if Siege.piece_tier(id) > Siege.home_tier():
+		return [false, "Needs a %s (home tier %d) - upgrade at a workbench" % [Siege.tier_name(Siege.piece_tier(id)), Siege.piece_tier(id)]]
 	if PIECES[id].get("outdoor", false) and not lot.contains_xz(s.pos):
 		var wr := wild_reason(s.pos, 2.0, true)
 		if wr != "":
@@ -691,7 +894,7 @@ func check(lot: BuildLot, id: String, s: Dictionary) -> Array:
 			return [false, r]
 	elif kind_of(id) in ["found", "wall", "stairs"] and _actor_blocking(lot, id, s):
 		return [false, "Someone is standing there"]
-	if not Game.can_afford(PIECES[id]["cost"]):
+	if not GameUI.cost_ok(PIECES[id]["cost"]):
 		return [false, "Not enough materials"]
 	return [true, ""]
 
@@ -794,6 +997,14 @@ func spawn(lot: BuildLot, id: String, s: Dictionary, data: Dictionary = {}) -> B
 		p.set_lit(p.data.get("lit", true))
 	if id == "garden":
 		p.refresh_garden()
+	if Siege.DEF.has(id):
+		p.add_to_group("defences")
+		if p.data.get("open", false):
+			p.data["open"] = false
+			if siege:
+				siege.set_gate(p, true)
+		if siege and p.data.has("hp"):
+			siege._hp_label(p)
 	lot.pieces[p.key] = p
 	if id == "door_wall" and p.level == 0:
 		_add_door_steps(lot, p)
@@ -832,7 +1043,7 @@ func place(id: String, s: Dictionary, lot: BuildLot = null) -> BuildPiece:
 	var r := check(lot, id, s)
 	if not r[0]:
 		return null
-	Game.pay(PIECES[id]["cost"])
+	GameUI.pay_cost(PIECES[id]["cost"])
 	var p := spawn(lot, id, s)
 	var snd := "build_wood"
 	if id in ["foundation", "timber_floor", "stone_wall", "fireplace"]:
@@ -868,6 +1079,12 @@ func remove(p: BuildPiece) -> String:
 				return "Empty the chest first"
 	lot.pieces.erase(p.key)
 	Game.pay(PIECES[p.def_id]["cost"], -1)
+	for k in PIECES[p.def_id]["cost"]:   # v0.15: item costs come back too
+		if not (k in ["wood", "stone", "gold"]):
+			Game.add_item(Game.make_item(k, 0, int(PIECES[p.def_id]["cost"][k])))
+	for g in p.get_meta("guards", []):
+		if is_instance_valid(g):
+			(g as Node).queue_free()
 	Audio.play_at("wood_03", p.global_position, 0.0)
 	Fx.chips(p.global_position + Vector3.UP, true)
 	p.queue_free()
