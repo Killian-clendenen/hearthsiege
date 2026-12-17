@@ -737,6 +737,16 @@ func _decorate(iid: String, root: Node3D, plan: Dictionary, cells: Dictionary, s
 			m.rotation.y = atan2(-dv.x, -dv.y) + (rng.randf_range(-0.3, 0.3) if style == "cave" else 0.0)
 			if style == "cave":
 				m.scale = Vector3.ONE * (rng.randf_range(0.8, 1.15) if pr[1].begins_with("rock") else rng.randf_range(0.8, 1.3))
+				# keep the middle of the cell clear: big rocks sit back into the rock skin, and
+				# shrink if they'd still reach the walking line
+				var ab0 := Assets.aabb_of(Assets.model_path(pr[0], pr[1]))
+				var rad := maxf(ab0.size.x, ab0.size.z) * 0.5 * m.scale.x * 0.85
+				if rad > 0.75:
+					m.scale *= 0.75 / rad
+					rad = 0.75
+				var ep := o + Vector3(c.x * CELL + 2, 0, c.y * CELL + 2) + Vector3(dv.x, 0, dv.y) * 2.0 + side
+				var back := clampf(cave_inset(ep) + rad * 0.5, 0.2, 1.55 - rad)
+				m.position = ep - Vector3(dv.x, 0, dv.y) * back
 			root.add_child(m)
 			_seat_and_solidify(root, m, Assets.model_path(pr[0], pr[1]), not (pr[1] in SMALL_PROPS))
 			break
@@ -914,9 +924,9 @@ func _cave_wall(st: SurfaceTool, bodies: Node3D, cells: Dictionary, c: Vector2i,
 			if open_hi and uu2 > 1.0:
 				taper2 = minf(taper2, clampf((2.0 - uu2) / 1.0, 0.0, 1.0))
 			for vv in [0.3, 1.0, 1.8]:
-				var bl := _noise().get_noise_3d(base2.x * 1.3, vv * 1.1, base2.z * 1.3) * 0.35
-				var vf2 := vv / h
-				var dd2 := (cave_inset(base2) + bl * (0.4 + vf2)) * taper2 + vf2 * vf2 * 1.4 * maxf(taper2, 0.35) - 0.25 * (1.0 - taper2)
+				var bl: float = _noise().get_noise_3d(base2.x * 1.3, vv * 1.1, base2.z * 1.3) * 0.35
+				var vf2: float = vv / h
+				var dd2: float = (cave_inset(base2) + bl * (0.4 + vf2)) * taper2 + vf2 * vf2 * 1.4 * maxf(taper2, 0.35) - 0.25 * (1.0 - taper2)
 				dmin = minf(dmin, dd2)
 		var b := StaticBody3D.new()
 		b.collision_layer = 1

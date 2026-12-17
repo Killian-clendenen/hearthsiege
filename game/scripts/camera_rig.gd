@@ -28,6 +28,7 @@ var ots_distance := 5.2
 var ots_pitch := deg_to_rad(-17.0)
 var _manual_turn_t := 0.0
 var ots_enabled := true
+var last_cam_safe := false   # true when the camera was pulled in front of a wall last frame
 
 func _ready() -> void:
 	cam = Camera3D.new()
@@ -123,20 +124,22 @@ func _apply(delta: float) -> void:
 	else:
 		shake_off = Vector3.ZERO
 	var cp := look + off
-	# v0.17 camera collision: pull in in front of walls
+	# v0.17 camera collision: a small sphere swept from the hero's head to the camera; the camera
+	# stops short of the first wall it would pass through
 	if k > 0.01 and is_inside_tree():
 		var space := get_world_3d().direct_space_state
-		var q := PhysicsRayQueryParameters3D.create(look, cp, 1)
-		var hit := space.intersect_ray(q)
-		if not hit.is_empty():
-			var hp: Vector3 = hit.position
-			var want := look.distance_to(hp) - 0.35
-			cp = look + (cp - look).normalized() * maxf(want, 0.6)
-	# keep the camera above the terrain
-	if w and w.terrain and w.zone != "dungeon":
-		var gh: float = w.terrain.height_at(cp.x, cp.z) + 1.5
-		if cp.y < gh:
-			cp.y = gh
+		var head := focus + Vector3.UP * 1.65
+		var sph := SphereShape3D.new()
+		sph.radius = 0.3
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = sph
+		q.collision_mask = 1
+		q.transform = Transform3D(Basis(), head)
+		q.motion = cp - head
+		var res := space.cast_motion(q)
+		if res.size() == 2 and res[0] < 1.0:
+			cp = head + (cp - head) * maxf(res[0], 0.08)
+		last_cam_safe = res.size() == 2 and res[0] < 1.0
 	cam.global_position = cp + shake_off
 	cam.look_at(look + shake_off * 0.5)
 	# crypt cutaway: walls between the camera and the hero dither out

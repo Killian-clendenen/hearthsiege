@@ -341,7 +341,7 @@ func _indoor_gfx(delta: float) -> void:
 	if not inside or landmarks == null:
 		return
 	# torch shadows: the nearest few lights in this interior
-	var want := [0, 3, 6][g]
+	var want: int = [0, 3, 6][g]
 	var root: Node3D = landmarks.built.get(landmarks.inside) if landmarks.inside != "" else null
 	if root == null or not is_instance_valid(root):
 		return

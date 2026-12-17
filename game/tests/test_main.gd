@@ -2674,11 +2674,10 @@ func _interiors17_test() -> void:
 	var keep_g := Game.graphics
 	Game.graphics = 2
 	await secs(1.5)
-	var look := rig.focus + Vector3.UP * 1.65
 	var cam_h := rig.cam.global_position.y - rig.focus.y
 	ok(rig.indoor_k > 0.99 and cam_h < 3.5 and rig.cam.global_position.distance_to(rig.focus) < 7.5, "inside: the camera drops to over the shoulder (%.1f m up, %.1f m back)" % [cam_h, rig.cam.global_position.distance_to(rig.focus)])
 	var space2 := world.get_world_3d().direct_space_state
-	var cam_hit := space2.intersect_ray(PhysicsRayQueryParameters3D.create(look, rig.cam.global_position, 1))
+	var cam_hit := space2.intersect_ray(PhysicsRayQueryParameters3D.create(rig.focus + Vector3.UP * 1.65, rig.cam.global_position, 1))
 	ok(cam_hit.is_empty(), "no wall between the camera and the hero")
 	# walk the hero into a corner facing out: the camera pulls in rather than going through rock
 	rig.want_yaw = rig.yaw
@@ -2689,7 +2688,7 @@ func _interiors17_test() -> void:
 	rig.want_yaw = PI * 1.25
 	rig._manual_turn_t = 5.0
 	await secs(0.5)
-	var hit2 := space2.intersect_ray(PhysicsRayQueryParameters3D.create(rig.focus + Vector3.UP * 1.65 + Vector3(cos(rig.yaw), 0, -sin(rig.yaw)) * 0.75, rig.cam.global_position, 1))
+	var hit2 := space2.intersect_ray(PhysicsRayQueryParameters3D.create(rig.focus + Vector3.UP * 1.65, rig.cam.global_position, 1))
 	ok(hit2.is_empty(), "with a wall behind, the camera stays on the room side (%.1f m back)" % rig.cam.global_position.distance_to(rig.focus))
 	ok(world.get_meta("indoor_shadows", 0) >= 1 and world.env.ssao_intensity > 2.0 and get_viewport().texture_mipmap_bias < 0.0, "inside: torch shadows (%d), stronger SSAO and sharper textures" % world.get_meta("indoor_shadows", 0))
 	# mouse aim still works: the ray under the screen centre hits the floor in front of the hero
