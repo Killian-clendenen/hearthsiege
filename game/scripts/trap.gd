@@ -284,7 +284,7 @@ func _rockfall() -> void:
 		if Game.world and Game.world.has_method("shake"):
 			Game.world.shake(0.5)
 		for a in _victims(c, 2.3):
-			(a as Actor).take_damage(18.0 + 7.0 * level, null, "trap"))
+			(a as Actor).take_damage(14.0 + 5.0 * level, null, "trap"))
 
 func _darts(by: Actor) -> void:
 	var c := global_position

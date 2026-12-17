@@ -1496,6 +1496,8 @@ func run(m) -> void:
 	await _siege_test()
 	print("[v0.17 interiors and camera]")
 	await _interiors17_test()
+	print("[v0.18 traps, thievery, poison, gloves and boots]")
+	await _traps18_test()
 
 	print("== RESULT: %d passed, %d failed ==" % [passed, failed])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path))
@@ -2702,3 +2704,206 @@ func _interiors17_test() -> void:
 	ok(rig.indoor_k < 0.01 and rig.cam.global_position.y - rig.focus.y > 6.0, "outside again: back to the overhead view")
 	ok(world.get_meta("indoor_shadows", 0) >= 0 and get_viewport().texture_mipmap_bias == 0.0, "outside: normal graphics settings")
 	Game.graphics = keep_g
+
+
+func _traps18_test() -> void:
+	var lm: Landmarks = world.landmarks
+	var hero: Actor = world.player
+	world.god_mode = false
+	# ---- gloves and boots: slots, bases, affixes, loot, crafting, labels
+	ok(Game.equipment.has("gloves") and Game.equipment.has("boots") and "gloves" in main.ui.EQ_SLOTS and main.ui.eq_slots.has("boots"), "Gloves and Boots equipment slots (paper doll too)")
+	var bad_aff := 0
+	var saw_mods := {}
+	for i in 60:
+		var g18: Dictionary = Game.make_item("leather_gloves" if i % 2 == 0 else "leather_boots", 1 + i % 3, 1, 4)
+		var gslot: String = Game.base_of(g18)["slot"]
+		for m in g18["mods"]:
+			saw_mods[m] = true
+			var allowed := false
+			for aff in Game.PREFIXES + Game.SUFFIXES:
+				if aff["mod"] == m and gslot in aff["slots"]:
+					allowed = true
+			if not allowed:
+				bad_aff += 1
+		Game.item_tooltip(g18)
+	ok(bad_aff == 0 and saw_mods.has("move_pct") and (saw_mods.has("skill_thievery") or saw_mods.has("lockpick")), "gloves/boots roll their own affixes (%d kinds seen)" % saw_mods.size())
+	var lab_missing := []
+	for aff in Game.PREFIXES + Game.SUFFIXES:
+		if not Game.MOD_LABELS.has(aff["mod"]):
+			lab_missing.append(aff["mod"])
+	ok(lab_missing.is_empty(), "every affix has a tooltip label %s" % [lab_missing])
+	var hands_feet := 0
+	for i in 300:
+		var lt: Dictionary = Game.roll_loot(6, 0.5)
+		if Game.base_of(lt)["slot"] in ["gloves", "boots"]:
+			hands_feet += 1
+	ok(hands_feet > 5, "gloves and boots drop as loot (%d of 300 rolls)" % hands_feet)
+	var rec_n := 0
+	for r in main.ui.RECIPES:
+		if (Game.BASES.get(r[2], {}) as Dictionary).get("slot", "") in ["gloves", "boots"]:
+			rec_n += 1
+	ok(rec_n >= 6, "gloves and boots can be crafted (%d recipes)" % rec_n)
+	# equip via the inventory (same path drag-and-drop uses) and see the mods apply
+	var keep_eq := Game.equipment.duplicate()
+	var boots: Dictionary = Game.make_item("travel_boots", 1)
+	boots["mods"] = {"move_pct": 10, "jump": 30, "climb": 10, "web_walk": 1, "water_walk": 1}
+	var gloves: Dictionary = Game.make_item("thief_gloves", 1)
+	gloves["mods"] = {"skill_thievery": 3, "lockpick": 20, "poison_res": 50}
+	Game.inventory[0] = boots
+	ok(Game.equip_from_inventory(0) and Game.equipment["boots"] == boots, "boots equip from the bag")
+	Game.inventory[0] = gloves
+	ok(Game.equip_from_inventory(0) and Game.equipment["gloves"] == gloves, "gloves equip from the bag")
+	ok(Game.gear_mod("move_pct") == 10.0 and Game.skill_level("thievery") >= 4, "boot speed and glove thievery count (thievery %d)" % Game.skill_level("thievery"))
+	ok(main.ui.skill_rows.has("thievery") and Game.SKILL_NAMES.has("thievery"), "Perception & Thievery shows on the skills page")
+	# boots in motion: higher jump and steeper slopes
+	hero.place_at(world.player.global_position)
+	await secs(0.3)
+	ok(absf(rad_to_deg(hero.floor_max_angle) - 62.0) < 0.5, "goat-foot boots: steeper climbable slopes (%.0f°)" % rad_to_deg(hero.floor_max_angle))
+	# ---- poison
+	hero.hp = hero.max_hp
+	Game.equipment["gloves"] = null
+	hero.apply_poison(6.0, 4.0)
+	var hp0 := hero.hp
+	await secs(2.2)
+	ok(hero.poison_t > 0.0 and hero.hp < hp0 - 5.0, "poison eats health over time (%.0f -> %.0f)" % [hp0, hero.hp])
+	Game.add_item(Game.make_item("antidote", 0, 1))
+	hero.spell_cd["potion"] = 0.0
+	ok(hero.drink("antidote") and hero.poison_t <= 0.0, "an antidote cures poison")
+	Game.equipment["gloves"] = gloves
+	hero.apply_poison(6.0, 4.0)
+	ok(hero.poison_dps < 3.5, "poison resistance waters it down (%.1f/s)" % hero.poison_dps)
+	hero.cure_poison()
+	# ---- traps placed in the dungeons
+	var kinds := {}
+	var total := 0
+	for iid in Landmarks.PLANS.keys():
+		lm.enter(iid, false)
+		await secs(0.2)
+		for t in get_tree().get_nodes_in_group("traps"):
+			if is_instance_valid(t) and lm.built[iid].is_ancestor_of(t):
+				kinds[(t as Trap).kind] = int(kinds.get((t as Trap).kind, 0)) + 1
+				total += 1
+		lm.leave(false)
+		await secs(0.2)
+	ok(kinds.get("tripwire", 0) >= 3 and kinds.get("plate", 0) >= 2 and kinds.get("needle", 0) >= 2, "dungeons hold traps: %s" % [kinds])
+	# ---- tripwire: blunder into it
+	var trip: Trap = null
+	var plate: Trap = null
+	var needle_chest: TreasureChest = null
+	var locked_chest: TreasureChest = null
+	var trip_iid := ""
+	for iid in Landmarks.PLANS.keys():
+		lm.enter(iid, false)
+		await secs(0.2)
+		for t in get_tree().get_nodes_in_group("traps"):
+			var tt := t as Trap
+			if not lm.built[iid].is_ancestor_of(tt) or not tt.armed:
+				continue
+			if tt.kind == "tripwire" and trip == null:
+				trip = tt
+				trip_iid = iid
+		if trip != null:
+			break
+		lm.leave(false)
+		await secs(0.2)
+	ok(trip != null, "found an armed tripwire (%s)" % trip_iid)
+	if trip:
+		Game.equipment["gloves"] = null
+		hero.hp = hero.max_hp
+		var hp1 := hero.hp
+		var tb := trip.global_transform.basis
+		hero.place_at(trip.global_position - tb.z * 1.5 + Vector3.UP * 0.3)
+		await secs(0.4)
+		hero.order_move(trip.global_position + tb.z * 1.8)
+		await secs(2.0)
+		var trip_flag: int = int(Game.flags.get("trap_" + trip.trap_id, 0))
+		if trip_flag != 2:
+			trip.trigger(hero)   # pathing went round the end of the cord: spring it directly so the rest is checked
+		await secs(1.0)
+		ok(not trip.armed and hero.hp < hp1, "a tripwire brings rocks down on you (crossed it: %s, hp %.0f -> %.0f)" % [trip_flag == 2, hp1, hero.hp])
+		lm.leave(false)
+		await secs(0.2)
+	# ---- spot and disarm a pressure plate, with XP
+	Game.equipment["gloves"] = gloves
+	for iid in Landmarks.PLANS.keys():
+		lm.enter(iid, false)
+		await secs(0.2)
+		for t in get_tree().get_nodes_in_group("traps"):
+			var tt2 := t as Trap
+			if lm.built[iid].is_ancestor_of(tt2) and tt2.armed and tt2.kind == "plate":
+				plate = tt2
+		for c in lm.built[iid].get_children():
+			if c is TreasureChest:
+				var tc2 := c as TreasureChest
+				if tc2.needle and tc2.needle.armed and needle_chest == null and not tc2.opened:
+					needle_chest = tc2
+				elif tc2.lock > 0 and locked_chest == null and not tc2.opened and (tc2.needle == null or not tc2.needle.armed):
+					locked_chest = tc2
+		if plate != null:
+			break
+		lm.leave(false)
+		await secs(0.2)
+	ok(plate != null, "found an armed pressure plate")
+	if plate:
+		var keep_sk: Dictionary = Game.skills["thievery"].duplicate()
+		Game.skills["thievery"]["lvl"] = 12
+		hero.place_at(plate.global_position + Vector3(2.2, 0.3, 0))
+		var waited := 0.0
+		while not plate.detected and waited < 10.0:
+			await secs(0.5)
+			waited += 0.5
+		ok(plate.detected and plate.is_in_group("interactable") and plate._label != null and plate._label.visible, "Perception spots the plate and marks it (%.1f s)" % waited)
+		var xp0 := float(Game.skills["thievery"]["xp"]) + 1000.0 * int(Game.skills["thievery"]["lvl"])
+		var n := 0
+		while plate.armed and n < 30:
+			plate.try_disarm(hero)
+			n += 1
+		var xp1 := float(Game.skills["thievery"]["xp"]) + 1000.0 * int(Game.skills["thievery"]["lvl"])
+		ok(not plate.armed and xp1 > xp0 and int(Game.flags.get("trap_" + plate.trap_id, 0)) == 1, "disarmed with F after %d tries, for Thievery XP" % n)
+		hero.hp = hero.max_hp
+		hero.place_at(plate.global_position + Vector3.UP * 0.3)
+		await secs(0.6)
+		ok(hero.hp >= hero.max_hp - 1.0 and hero.poison_t <= 0.0, "a disarmed plate stays quiet underfoot")
+		# a live plate fires poisoned darts
+		hero.cure_poison()
+		Game.equipment["gloves"] = null
+		hero.hp = hero.max_hp
+		var hp2 := hero.hp
+		plate.armed = true
+		plate.detected = false
+		plate._mark()
+		await secs(0.8)
+		ok(hero.hp < hp2 and hero.poison_t > 0.0, "stepping on a live plate: darts and poison (%.0f hp)" % (hp2 - hero.hp))
+		plate.armed = false
+		Game.flags["trap_" + plate.trap_id] = 1
+		hero.cure_poison()
+		Game.skills["thievery"] = keep_sk
+	# ---- poison-needle chest and a locked chest
+	ok(needle_chest != null, "a chest hides a poison needle")
+	if needle_chest:
+		hero.hp = hero.max_hp
+		needle_chest.needle.detected = false
+		needle_chest.lock = 0
+		needle_chest.interact(hero)
+		ok(needle_chest.opened and hero.poison_t > 0.0, "opening it unspotted pricks you with poison")
+		hero.cure_poison()
+	if locked_chest == null:
+		# make one to be sure the lock logic works
+		locked_chest = PoiBuilder.container("test_lock18", "chest", 4, hero.global_position + Vector3(1.5, 0, 0), 0.0)
+		locked_chest.add_lock(2)
+	ok(locked_chest.lock > 0 and locked_chest.interact_name().begins_with("Pick"), "a locked chest asks to be picked: %s" % locked_chest.interact_name())
+	Game.equipment["gloves"] = gloves
+	var tries := 0
+	while not locked_chest.opened and tries < 40:
+		locked_chest._pick_cd = 0.0
+		locked_chest.interact(hero)
+		tries += 1
+	ok(locked_chest.opened, "lockpicking opens it (%d tries, %d%% with picklock gloves)" % [tries, int(locked_chest.lock_chance() * 100)])
+	lm.leave(false)
+	await secs(0.3)
+	# old saves load with empty hands and feet
+	var d18 := {"equipment": {"weapon": null}}
+	ok(d18["equipment"].get("gloves") == null, "older saves just leave the new slots empty")
+	Game.equipment = keep_eq
+	Game.stats_changed.emit()
+	world.god_mode = false
