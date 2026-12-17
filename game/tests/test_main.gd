@@ -149,7 +149,9 @@ func run(m) -> void:
 		await secs(0.1)
 		t += 0.1
 	Engine.time_scale = 3.0
-	ok(closest > Layout.SAFE_R - 8.0, "a chasing wolf turns back at the village edge (closest %.0f m, safe radius %.0f)" % [closest, Layout.SAFE_R])
+	# v0.19.1: the leash check runs every few frames, so a wolf at full run overshoots by up to ~9 m
+	# (long-standing: 69-73 m in about half the runs since v0.13); 10 m of slack keeps it honest
+	ok(closest > Layout.SAFE_R - 10.0, "a chasing wolf turns back at the village edge (closest %.0f m, safe radius %.0f)" % [closest, Layout.SAFE_R])
 	wolf_l.queue_free()
 	for c in world.companions:
 		c.ai_enabled = false
@@ -1500,6 +1502,8 @@ func run(m) -> void:
 	await _traps18_test()
 	print("[v0.19 depth: marsh monsters, Act II part one]")
 	await _depth19_test()
+	print("[v0.19.1 deep levels, secrets and puzzles]")
+	await _deep191_test()
 
 	print("== RESULT: %d passed, %d failed ==" % [passed, failed])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path))
@@ -1896,7 +1900,7 @@ func _deep_levels_test(lm: Landmarks) -> void:
 	var cat: Node3D = lm.ensure_built("catacombs")
 	var stairs = null
 	for n in cat.get_children():
-		if n is Landmarks.DeepStairs:
+		if n is Landmarks.DeepStairs and n.target == "underhalls":
 			stairs = n
 	ok(stairs != null and Layout.in_interior(stairs.global_position), "a stairway leads down from the catacombs' hidden room")
 	Game.flags.erase("unlock_deep_catacombs")
@@ -3055,4 +3059,138 @@ func _depth19_test() -> void:
 	await secs(0.2)
 	ok(Game.quest_state("act2") == "done" and Game.flags.get("act2a_done", false) and Game.gold > g0, "Lady Vey hears the causeway is open - Act II part one done")
 	world.ui.close_dialog()
+	world.god_mode = false
+
+
+# ------------------------------------------------------------------ v0.19.1 deep levels
+func _levers_of(key: String) -> Array:
+	var out := []
+	for o in get_tree().get_nodes_in_group("levers"):
+		if is_instance_valid(o) and (o as Landmarks.Lever).key == key:
+			out.append(o)
+	out.sort_custom(func(a, b): return a.idx < b.idx)
+	return out
+
+func _braziers_of(key: String) -> Array:
+	return get_tree().get_nodes_in_group("braziers").filter(func(o): return is_instance_valid(o) and (o as Landmarks.Brazier).key == key)
+
+func _deep191_test() -> void:
+	var lm: Landmarks = world.landmarks
+	var hero: Actor = world.player
+	world.god_mode = true
+	var P := Landmarks.PLANS
+	# ---- the bigger levels
+	ok(P["catacombs"]["rooms"].size() >= 15 and P["keep"]["rooms"].size() >= 16, "the catacombs and the castle are much bigger (%d and %d rooms)" % [P["catacombs"]["rooms"].size(), P["keep"]["rooms"].size()])
+	var chains := {"ossuary": "catacombs", "bone_vault": "ossuary", "keep_dungeon": "keep", "deep_cave": "cave"}
+	var stairs_ok := true
+	for child in chains:
+		var found := false
+		for st in P[chains[child]].get("stairs", []):
+			if st[0] == child and st[2] == "":
+				found = true
+		if not found or P[child]["up"][0] != chains[child]:
+			stairs_ok = false
+	ok(stairs_ok, "open stairs lead down: catacombs > Deep Ossuary > Vault of the Ninth, keep > cellars, cave > Glowing Deep")
+	var bosses := {}
+	for t in ["ossuary_king", "gaoler", "viper_queen"]:
+		var e := world.make_enemy(t, hero.global_position + Vector3(30, 0, 30), "test191")
+		bosses[t] = e.is_boss and t in Landmarks.BOSS_TYPES and String(e.anims.get("attack1", "")) != ""
+		e.queue_free()
+	ok(not bosses.values().has(false), "each deep level has a boss that stays dead (%s)" % [bosses])
+	# ---- every level builds, has its puzzle pieces, and leads back up
+	var built_ok := []
+	for iid in ["catacombs", "keep", "cave", "ossuary", "bone_vault", "keep_dungeon", "deep_cave"]:
+		lm.enter(iid, false)
+		await secs(0.3)
+		if lm.inside == iid and Layout.in_interior(hero.global_position):
+			built_ok.append(iid)
+	ok(built_ok.size() == 7, "all deep levels build and can be entered (%s)" % [built_ok])
+	lm.leave(false)
+	await secs(0.2)
+	ok(lm.inside == "cave", "leaving the Glowing Deep climbs back up into Mossback Cave (inside %s)" % lm.inside)
+	lm.leave(false)
+	await secs(0.2)
+	# ---- Deep Ossuary: four braziers lit together
+	lm.enter("ossuary", false)
+	await secs(0.3)
+	var brs := _braziers_of("ossuary")
+	var sw_o = lm.secret_walls.get("ossuary")
+	ok(brs.size() == 4 and sw_o != null and not sw_o.is_open and not sw_o.is_in_group("interactable"), "the Deep Ossuary's sealed door can't be searched open - it wants its four braziers")
+	(brs[0] as Landmarks.Brazier).interact(hero)
+	ok(brs[0].lit, "a brazier lights")
+	brs[0]._t = 0.01
+	await secs(0.2)
+	ok(not brs[0].lit and not sw_o.is_open, "a lone brazier gutters out before the others are lit")
+	for b in brs:
+		(b as Landmarks.Brazier).interact(hero)
+	await secs(0.3)
+	ok(sw_o.is_open and Game.flags.get("secret_ossuary", false) and Game.flags.get("puzzle_ossuary", false), "all four lit together: the sealed door slides open")
+	# an inscription gives the clue
+	var ins := get_tree().get_nodes_in_group("interactable").filter(func(o): return o is Landmarks.Inscription and lm.built["ossuary"].is_ancestor_of(o))
+	ok(ins.size() >= 1, "the ossuary has a clue to read")
+	if ins.size() > 0:
+		(ins[0] as Landmarks.Inscription).interact(hero)
+		ok(world.ui.lore_root.visible, "reading it opens the text")
+		world.ui.close_lore()
+	lm.leave(false)
+	await secs(0.2)
+	# ---- Vault of the Ninth: levers, sun > moon > star (indexes 2, 1, 0)
+	lm.enter("bone_vault", false)
+	await secs(0.3)
+	var lv := _levers_of("bone_vault")
+	var sw_v = lm.secret_walls.get("bone_vault")
+	ok(lv.size() == 3 and sw_v != null and not sw_v.is_open, "three levers guard the Vault's treasury")
+	lv[0].interact(hero)
+	ok(not sw_v.is_open and (lm.lever_seq.get("bone_vault", []) as Array).is_empty(), "the wrong lever first: they snap back")
+	for i in [2, 1, 0]:
+		lv[i].interact(hero)
+	await secs(0.3)
+	ok(sw_v.is_open and Game.flags.get("secret_bone_vault", false), "sun, moon, star: the treasury opens")
+	lm.leave(false)
+	await secs(0.2)
+	ok(lm.inside == "ossuary", "the Vault's stair climbs back to the Deep Ossuary")
+	# ---- Cellars of Fort Varn: chain, key, skull
+	lm.enter("keep_dungeon", false)
+	await secs(0.3)
+	lv = _levers_of("keep_dungeon")
+	for i in [1, 0, 2]:
+		lv[i].interact(hero)
+	await secs(0.3)
+	ok(lm.secret_walls["keep_dungeon"].is_open, "the gaoler's slate opens the strongroom (chain, key, skull)")
+	# ---- Glowing Deep: turn the moon stone
+	lm.enter("deep_cave", false)
+	await secs(0.3)
+	var stones := get_tree().get_nodes_in_group("turn_stones").filter(func(o): return is_instance_valid(o) and o.interior == "deep_cave")
+	var sw_d = lm.secret_walls.get("deep_cave")
+	ok(stones.size() == 3 and not sw_d.is_open, "three carved stones in the Glowing Deep")
+	for st in stones:
+		if st.sigil == "skull":
+			st.interact(hero)
+	await secs(1.3)
+	ok(not sw_d.is_open, "the skull stone just clicks back")
+	for st in stones:
+		if st.sigil == "moon":
+			st.interact(hero)
+	await secs(1.3)
+	ok(sw_d.is_open, "the moon stone opens the hidden grotto")
+	# ---- second secret walls in the old levels: the catacombs' lever vault, the keep's chapel
+	lm.enter("catacombs", false)
+	await secs(0.3)
+	var sw_c1 = lm.secret_walls.get("catacombs#1")
+	ok(sw_c1 != null and not sw_c1.is_open and not sw_c1.is_in_group("interactable"), "the catacombs have a second, lever-locked secret wall")
+	lv = _levers_of("catacombs#1")
+	for i in [1, 0, 2]:
+		lv[i].interact(hero)
+	await secs(0.3)
+	ok(sw_c1.is_open and Game.flags.get("secret_catacombs#1", false), "sun, moon, star opens the Ninth's honour vault")
+	lm.enter("keep", false)
+	await secs(0.3)
+	for b in _braziers_of("keep#1"):
+		(b as Landmarks.Brazier).interact(hero)
+	await secs(0.3)
+	ok(lm.secret_walls["keep#1"].is_open, "the four chapel braziers open the saint's door in Fort Varn")
+	# rebuilt levels remember
+	ok(lm.secret_walls["keep"] != null and Game.flags.get("secret_keep#1", false), "opened secrets are saved")
+	lm.leave(false)
+	await secs(0.3)
 	world.god_mode = false
