@@ -11,7 +11,7 @@ signal notify(text: String, color: Color)
 signal skill_level_up(skill: String, level: int)
 signal graphics_changed
 
-const VERSION := "0.19.1"
+const VERSION := "0.19.2"
 const SAVE_PATH := "user://hearthsiege_save.json"
 const SETTINGS_PATH := "user://settings.cfg"
 ## v0.14: the pack grows with backpack upgrades (40/48/56/64 slots); INV_SIZE is the current size.
@@ -336,6 +336,19 @@ const QUEST_DEFS := {
 	"raid": {"title": "Hold the Line", "giver": "Captain Hale", "repeat": true,
 		"desc": "Scouts report a war band marching on Hearthvale. Stand with the guards at the gate and drive the raiders off.",
 		"objectives": [["raid", "Repel the raid on Hearthvale", 1]], "reward": {"gold": 150, "xp": 150}},
+	# ---- v0.19.2 Act II part two: the old Legion road over the Hollow Peaks to Greyhaven
+	"act2b": {"title": "Act II: Over the Hollow Peaks", "giver": "Lady Ilse Vey", "main": true, "sequential": true,
+		"desc": "Past Mirefen the Legion road climbs into the Hollow Peaks. Corwin has gone ahead to Greyhaven; the shard must follow him, through a pass that something has made its home and a gate the Ninth sealed with a warden's stone.",
+		"objectives": [["waystation", "Reach the Legion waystation at the foot of the Hollow Peaks", 1], ["stonemaw", "Clear the Hollow Pass: slay Stonemaw", 1],
+			["sealstone", "Wake the Seck seal stone with Corwin's seal", 1], ["greyhaven", "Meet Corwin at the gates of Greyhaven", 1]],
+		"reward": {"gold": 500, "xp": 520, "item": "legendary", "mats": {"silver_ingot": 3, "sapphire": 1}}},
+	# ---- v0.19.2 radiant contracts: a fresh quarry, count, place and purse every time
+	"r_contract": {"title": "Posted Contract", "giver": "Quest Board", "board": true, "repeat": true, "radiant": true,
+		"desc": "A fresh contract nailed to the board. The quarry, the count and the purse change every time one is finished.",
+		"objectives": [["radiant", "Hunt the marked quarry", 1]], "reward": {"gold": 0, "xp": 0}},
+	"r_patrol": {"title": "Warden's Patrol", "giver": "Warden Corwin", "board": true, "repeat": true, "radiant": true, "needs": "act2a_done",
+		"desc": "Corwin left standing orders with the board: the marsh and the hill roads must be kept. Each patrol names a different nest to clear.",
+		"objectives": [["radiant", "Clear the marked nest", 1]], "reward": {"gold": 0, "xp": 0}},
 	# ---- Hearthvale quest board (v0.3): bounties you accept at the board in the square
 	"b_wolves": {"title": "Wolf Cull", "giver": "Quest Board", "board": true, "repeat": true,
 		"desc": "Shepherds report wolf packs creeping out of the dens in the woods. Thin them out.",
@@ -356,7 +369,17 @@ const QUEST_DEFS := {
 		"desc": "The dead of Hollowmere keep rising. Put them back in their graves.",
 		"objectives": [["undead", "Destroy the crypt's undead", 12]], "reward": {"gold": 120, "xp": 120}},
 }
-const BOUNTIES := ["b_wolves", "b_goblins", "b_venison", "b_herbs", "b_troll", "b_crypt"]
+const BOUNTIES := ["b_wolves", "b_goblins", "b_venison", "b_herbs", "b_troll", "b_crypt", "r_contract", "r_patrol"]
+## v0.19.2 radiant pools: [group key, plural name, min, max, gold each, where to look]
+const RADIANT_POOLS := {
+	"r_contract": [["wolf", "wolves", 4, 8, 12, "the woods and dens"], ["goblin", "goblins", 6, 12, 10, "the goblin village and the roads"],
+		["spider", "giant spiders", 3, 6, 22, "the deep woods"], ["bandit", "bandits", 4, 8, 20, "the camps along the roads"],
+		["troll", "trolls", 1, 3, 70, "the hill roads"], ["undead", "restless dead", 6, 12, 12, "the crypts and catacombs"],
+		["beast", "bears and boars", 2, 5, 18, "the meadows and woods"], ["orc", "orc raiders", 3, 6, 26, "the war band trails"]],
+	"r_patrol": [["marsh", "marsh vermin (bats, wasps)", 5, 10, 14, "Mirefen Marsh"], ["viper", "marsh vipers", 2, 5, 30, "Mirefen Marsh"],
+		["slime", "green slimes", 3, 6, 24, "Mirefen Marsh"], ["hag", "Green Hags", 1, 3, 80, "the marsh lights"],
+		["lizard", "lizardfolk", 3, 6, 24, "the fens"], ["spider", "giant spiders", 3, 6, 22, "the deep woods"]],
+}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -1096,7 +1119,12 @@ func accept_bounty(q: String) -> bool:
 	var st := quest_state(q)
 	if st == "active" or (st == "done" and not QUEST_DEFS[q].get("repeat", false)):
 		return false
-	quests[q] = {"state": "active", "progress": {}, "times": int(quests[q].get("times", 0))}
+	if not radiant_open(q):
+		return false
+	var nq := {"state": "active", "progress": {}, "times": int(quests[q].get("times", 0))}
+	if QUEST_DEFS[q].get("radiant", false):
+		nq["r"] = radiant_offer(q)
+	quests[q] = nq
 	notify.emit("Bounty accepted: " + QUEST_DEFS[q]["title"], Color(1, 0.85, 0.4))
 	quest_changed.emit()
 	return true
@@ -1104,10 +1132,89 @@ func accept_bounty(q: String) -> bool:
 func bounty_times(q: String) -> int:
 	return int(quests[q].get("times", 0))
 
+## v0.19.2: radiant contracts. Returns false while a gated one (Corwin's patrols) isn't open yet.
+func radiant_open(q: String) -> bool:
+	var need: String = QUEST_DEFS[q].get("needs", "")
+	return need == "" or bool(flags.get(need, false))
+
+## The offer on the board for a radiant quest: rolled once, kept until taken.
+func radiant_offer(q: String) -> Dictionary:
+	if quests[q].has("offer"):
+		return quests[q]["offer"]
+	var pool: Array = RADIANT_POOLS[q]
+	var last: String = quests[q].get("r", {}).get("key", "")
+	var pick: Array = pool[rng.randi() % pool.size()]
+	if pick[0] == last:
+		pick = pool[(pool.find(pick) + 1 + rng.randi() % (pool.size() - 1)) % pool.size()]
+	var n := rng.randi_range(int(pick[2]), int(pick[3]))
+	var lvl := maxi(hero_level(), 1)
+	var scale := 1.0 + 0.06 * lvl + 0.1 * bounty_times(q)
+	var o := {"key": pick[0], "n": n, "text": "Slay %d %s in %s" % [n, pick[1], pick[5]],
+		"gold": int(n * int(pick[4]) * scale), "xp": int(n * int(pick[4]) * 1.1 * scale)}
+	quests[q]["offer"] = o
+	return o
+
+## Objectives of a quest; a radiant one carries its own rolled target.
+func quest_objectives(q: String) -> Array:
+	if QUEST_DEFS[q].get("radiant", false):
+		var r: Dictionary = quests[q].get("r", {})
+		if r.has("key"):
+			return [[r["key"], r["text"], int(r["n"])]]
+	return QUEST_DEFS[q]["objectives"]
+
+func quest_reward(q: String) -> Dictionary:
+	if QUEST_DEFS[q].get("radiant", false):
+		var r: Dictionary = quests[q].get("r", {})
+		var rw := {"gold": int(r.get("gold", 0)), "xp": int(r.get("xp", 0))}
+		if bounty_times(q) % 3 == 2:
+			rw["item"] = "rare"   # every third contract pays a piece of gear too
+		return rw
+	return QUEST_DEFS[q]["reward"]
+
+## Which radiant group an enemy type counts for ("" for none).
+static func radiant_group(t: String) -> String:
+	if t == "wolf" or t == "werewolf":
+		return "wolf"
+	if t.begins_with("goblin") or t == "chieftain":
+		return "goblin"
+	if t == "giant_spider" or t == "broodmother":
+		return "spider"
+	if t.begins_with("bandit"):
+		return "bandit"
+	if t == "troll":
+		return "troll"
+	if t.begins_with("skeleton") or t == "boss" or t == "ossuary_king" or t == "drowned" or t == "drowned_brute":
+		return "undead"
+	if t == "bear" or t == "boar":
+		return "beast"
+	if t == "orc_raider" or t == "ogre":
+		return "orc"
+	if t == "giant_bat" or t == "bog_wasp":
+		return "marsh"
+	if t == "giant_snake" or t == "viper_queen":
+		return "viper"
+	if t == "green_slime":
+		return "slime"
+	if t == "green_hag" or t == "hag_mother":
+		return "hag"
+	if t == "lizardman" or t == "lizard_shaman":
+		return "lizard"
+	return ""
+
+## Counts a kill towards every active radiant contract that wants this group.
+func radiant_event(group: String) -> void:
+	if group == "":
+		return
+	for q in BOUNTIES:
+		if QUEST_DEFS[q].get("radiant", false) and quest_state(q) == "active":
+			for o in quest_objectives(q):
+				if o[0] == group:
+					add_progress(q, group, 1)
+
 ## Counts a kill or a gathered item towards every active bounty it matches.
 func bounty_event(key: String, n: int = 1) -> void:
 	for q in BOUNTIES:
-		if quest_state(q) != "active":
+		if quest_state(q) != "active" or QUEST_DEFS[q].get("radiant", false):
 			continue
 		for o in QUEST_DEFS[q]["objectives"]:
 			if o[0] == key:
@@ -1223,12 +1330,12 @@ func objective_done(q: String, obj: Array) -> bool:
 	return quest_progress(q, obj[0]) >= int(obj[2])
 
 func _check_complete(q: String) -> void:
-	for obj in QUEST_DEFS[q]["objectives"]:
+	for obj in quest_objectives(q):
 		if not objective_done(q, obj):
 			return
+	var rw: Dictionary = quest_reward(q)
 	quests[q]["state"] = "done"
 	quests[q]["times"] = int(quests[q].get("times", 0)) + 1
-	var rw: Dictionary = QUEST_DEFS[q]["reward"]
 	add_gold(int(rw.get("gold", 0)))
 	add_resources(int(rw.get("wood", 0)), int(rw.get("stone", 0)))
 	var xp := float(rw.get("xp", 0))
@@ -1249,6 +1356,8 @@ func _check_complete(q: String) -> void:
 		start_quest("warden")
 	if q == "locket":
 		start_quest("underhalls")
+	if QUEST_DEFS[q].get("radiant", false):
+		quests[q].erase("offer")   # the board posts a fresh one
 	quest_changed.emit()
 	if world != null and world.has_method("on_quest_complete"):
 		world.on_quest_complete(q)

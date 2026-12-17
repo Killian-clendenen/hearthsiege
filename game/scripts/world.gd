@@ -113,6 +113,11 @@ func build_world(quick: bool = false) -> void:
 	act2.world = self
 	add_child(act2)
 	act2.build()
+	act2b = Act2b.new()
+	act2b.name = "Act2b"
+	act2b.world = self
+	add_child(act2b)
+	act2b.build()
 	_build_ambient_particles()
 	navs = NavStream.new()
 	navs.name = "NavStream"
@@ -151,6 +156,7 @@ var siege: Siege   ## v0.15 base defence
 var tutorial: Tutorial
 var story: Story
 var act2: Act2
+var act2b: Act2b
 
 ## Seeded ore veins: copper, tin and coal close to Hearthvale; iron further out; silver beside the
 ## bear cave, troll camp and crypt; gem veins far out in the wilds.
@@ -1317,8 +1323,18 @@ func open_quest_board() -> void:
 		var st := Game.quest_state(q)
 		var rw: Dictionary = d["reward"]
 		var o: Array = d["objectives"][0]
-		var row := {"title": d["title"], "objective": "%s: %d" % [o[1], int(o[2])],
+		var radiant: bool = d.get("radiant", false)
+		if radiant:
+			# v0.19.2: a radiant contract shows the one it's running, or the fresh offer on the board
+			var ro: Dictionary = Game.quests[q]["r"] if st == "active" else Game.radiant_offer(q)
+			o = [ro["key"], ro["text"], int(ro["n"])]
+			rw = {"gold": int(ro["gold"]), "xp": int(ro["xp"])}
+		var row := {"title": d["title"] + (" (radiant)" if radiant else ""), "objective": ("%s" % o[1]) if radiant else ("%s: %d" % [o[1], int(o[2])]),
 			"reward": "Reward: %d gold, %d XP" % [int(rw["gold"]), int(rw["xp"])], "status": "", "take": null}
+		if radiant and not Game.radiant_open(q):
+			row["status"] = "Opens once Warden Corwin is free"
+			rows.append(row)
+			continue
 		if st == "active":
 			row["status"] = "In progress: %d / %d" % [mini(Game.quest_progress(q, o[0]), int(o[2])), int(o[2])]
 		else:
@@ -1344,6 +1360,7 @@ func _bounty_kill(a: Actor) -> void:
 		Game.bounty_event("troll")
 	if (t.begins_with("skeleton") or t == "boss") and Layout.in_dungeon(a.global_position.x, a.global_position.z, 0.5):
 		Game.bounty_event("undead")
+	Game.radiant_event(Game.radiant_group(t))
 
 func on_actor_died(a: Actor, killer: Actor) -> void:
 	if spawners and a.spawner_id != "":
@@ -1394,6 +1411,8 @@ func on_actor_died(a: Actor, killer: Actor) -> void:
 			story.on_actor_died(a)
 		if act2:
 			act2.on_actor_died(a)
+		if act2b:
+			act2b.on_actor_died(a)
 		# group bookkeeping and quests
 		var g := a.group_id
 		if g != "":
@@ -1760,6 +1779,9 @@ func talk(npc: Actor) -> void:
 		"envoy":
 			if story:
 				story.talk_envoy(npc)
+		"gate_corwin":
+			if act2b:
+				act2b.talk_corwin(npc)
 		"warden_corwin":   # (the harbor already has a "corwin")
 			if act2:
 				act2.talk_corwin(npc)

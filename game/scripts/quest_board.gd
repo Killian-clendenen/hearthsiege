@@ -70,6 +70,8 @@ static func available() -> int:
 	var n := 0
 	for q in Game.BOUNTIES:
 		var st := Game.quest_state(q)
+		if not Game.radiant_open(q):
+			continue
 		if st == "inactive" or (st == "done" and Game.QUEST_DEFS[q].get("repeat", false)):
 			n += 1
 	return n

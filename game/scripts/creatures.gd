@@ -138,6 +138,17 @@ static func configure(a: Actor, type: String) -> void:
 			a.gold_drop = Vector2i(20, 45); a.loot_level = 3; a.loot_boost = 0.3; a.stagger_resist = 0.5
 			a.regen_unless_fire = 9.0
 			_tint(a, Color(0.82, 0.9, 0.8))
+		"stonemaw":
+			# v0.19.2: the Hollow Pass boss - a stone-hided troll, grey as scree
+			a.display_name = "Stonemaw"
+			a.setup_model("ual:troll", 2.0)
+			a.height = 4.6
+			a.radius = 1.3
+			a.max_hp = 1600; a.armor = 14; a.dmg_min = 24; a.dmg_max = 36; a.walk_speed = 1.8; a.run_speed = 4.2
+			a.attack_range = 3.2; a.attack_interval = 2.0; a.level = 8; a.xp_value = 800; a.aggro_range = 16.0; a.leash = 50.0
+			a.gold_drop = Vector2i(240, 380); a.loot_level = 7; a.loot_boost = 0.9; a.is_boss = true; a.stagger_resist = 1.0
+			a.regen_unless_fire = 14.0
+			_tint(a, Color(0.62, 0.64, 0.68))
 		"werewolf":
 			a.display_name = "Werewolf"
 			# v0.9: Grab3D "Werewolf" (CC0) on the UAL rig
@@ -373,8 +384,10 @@ static func configure(a: Actor, type: String) -> void:
 			a.set_meta("venom_chance", 0.6)
 		"giant_snake":
 			a.display_name = "Giant Marsh Viper"
-			a.setup_model("res://assets/creatures/snake.glb", 0.62)
-			a.height = 1.2
+			# v0.19.2 size pass: the Quaternius snake rears its head, so at 0.62 it read as a
+			# 1.5 m green column. Smaller, it reads as a coiled viper.
+			a.setup_model("res://assets/creatures/snake.glb", 0.44)
+			a.height = 0.9
 			a.radius = 0.7
 			a.max_hp = 95; a.armor = 3; a.dmg_min = 9; a.dmg_max = 14; a.walk_speed = 2.2; a.run_speed = 5.6
 			a.attack_range = 2.0; a.attack_interval = 1.4; a.level = 4; a.xp_value = 42; a.aggro_range = 11.0
@@ -383,7 +396,7 @@ static func configure(a: Actor, type: String) -> void:
 			a.set_meta("venom_chance", 0.5)
 		"green_slime":
 			a.display_name = "Green Slime"
-			a.setup_model("res://assets/creatures/slime.glb", 0.55)
+			a.setup_model("res://assets/creatures/slime.glb", 0.75)
 			a.height = 1.1
 			a.radius = 0.65
 			a.max_hp = 70; a.armor = 1; a.dmg_min = 6; a.dmg_max = 10; a.walk_speed = 1.4; a.run_speed = 3.2
@@ -442,7 +455,7 @@ static func configure(a: Actor, type: String) -> void:
 			a.gold_drop = Vector2i(200, 320); a.loot_level = 6; a.loot_boost = 0.9; a.is_boss = true; a.stagger_resist = 0.8
 		"viper_queen":
 			a.display_name = "Old Coil, the Viper Queen"
-			a.setup_model("res://assets/creatures/snake.glb", 1.25)
+			a.setup_model("res://assets/creatures/snake.glb", 0.95)
 			a.height = 2.2
 			a.radius = 1.4
 			a.max_hp = 1400; a.armor = 8; a.dmg_min = 20; a.dmg_max = 30; a.walk_speed = 2.0; a.run_speed = 5.4

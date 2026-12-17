@@ -528,7 +528,7 @@ func talk_ilse(npc: Actor, other: Callable) -> bool:
 	var ui = world.ui
 	var s := step_id()
 	if s == "":
-		return world.act2 != null and world.act2.talk_ilse(npc, other)
+		return (world.act2 != null and world.act2.talk_ilse(npc, other)) or (world.act2b != null and world.act2b.talk_ilse(npc, other))
 	if s == "report":
 		_ending(npc)
 		return true

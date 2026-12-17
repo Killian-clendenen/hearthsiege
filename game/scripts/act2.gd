@@ -256,7 +256,7 @@ func talk_ilse(npc: Actor, other: Callable) -> bool:
 				Game.set_progress(Q, "report", 1)
 				Game.flags["act2a_done"] = true
 				_refresh_beacon()
-				ui.notify("ACT II, PART ONE COMPLETE - The causeway is open. The road over the Hollow Peaks comes in a future update.", Color(1.0, 0.85, 0.5))]])
+				ui.notify("ACT II, PART ONE COMPLETE - The causeway is open. Next: the road over the Hollow Peaks.", Color(1.0, 0.85, 0.5))]])
 		return true
 	var hint: String = {
 		"causeway": "Greyhaven is east, past Mirefen Marsh on the old Legion causeway. The Circle sent a warden, Corwin, to meet the shard there - and nobody's heard from him in a week. Find his camp. And if you hear singing in the marsh, don't sing back.",

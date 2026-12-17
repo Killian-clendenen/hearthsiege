@@ -1504,6 +1504,9 @@ func run(m) -> void:
 	await _depth19_test()
 	print("[v0.19.1 deep levels, secrets and puzzles]")
 	await _deep191_test()
+	print("[v0.19.2 radiant contracts, Hollow Peaks, size pass]")
+	await _radiant192_test()
+	await _peaks192_test()
 
 	print("== RESULT: %d passed, %d failed ==" % [passed, failed])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path))
@@ -3193,4 +3196,93 @@ func _deep191_test() -> void:
 	ok(lm.secret_walls["keep"] != null and Game.flags.get("secret_keep#1", false), "opened secrets are saved")
 	lm.leave(false)
 	await secs(0.3)
+	world.god_mode = false
+
+
+# ------------------------------------------------------------------ v0.19.2
+func _radiant192_test() -> void:
+	var hero: Actor = world.player
+	world.god_mode = true
+	ok(Game.QUEST_DEFS["r_contract"].get("radiant", false) and "r_contract" in Game.BOUNTIES and "r_patrol" in Game.BOUNTIES, "the board carries radiant contracts")
+	Game.flags["act2a_done"] = false
+	ok(not Game.accept_bounty("r_patrol"), "Corwin's patrols stay closed until he is free")
+	Game.flags["act2a_done"] = true
+	world.open_quest_board()
+	var off: Dictionary = Game.radiant_offer("r_contract")
+	ok(off.has("key") and int(off["n"]) > 0 and int(off["gold"]) > 0 and String(off["text"]).begins_with("Slay"), "the board posts a rolled contract (%s)" % off.get("text", ""))
+	world.open_quest_board()
+	ok(Game.radiant_offer("r_contract") == off, "the offer holds until it is taken")
+	ok(Game.accept_bounty("r_contract"), "a contract can be taken")
+	var obj: Array = Game.quest_objectives("r_contract")
+	ok(obj.size() == 1 and obj[0][0] == off["key"] and int(obj[0][2]) == int(off["n"]), "the contract's objective is its rolled quarry")
+	var key: String = off["key"]
+	var sample := {"wolf": "wolf", "goblin": "goblin", "spider": "giant_spider", "bandit": "bandit", "troll": "troll", "undead": "skeleton", "beast": "boar", "orc": "orc_raider"}
+	var e := world.make_enemy(sample[key], hero.global_position + Vector3(25, 0, 25), "test192")
+	e.take_damage(999999.0, hero, "fire")
+	await secs(0.3)
+	ok(Game.quest_progress("r_contract", key) == 1, "killing a %s counts for the contract" % sample[key])
+	var g0 := Game.gold
+	for i in int(off["n"]) - 1:
+		Game.radiant_event(key)
+	ok(Game.quest_state("r_contract") == "done" and Game.gold >= g0 + int(off["gold"]), "finishing a contract pays its purse")
+	var off2: Dictionary = Game.radiant_offer("r_contract")
+	ok(off2["key"] != key, "the next contract names a different quarry (%s after %s)" % [off2["key"], key])
+	ok(Game.accept_bounty("r_contract") and Game.bounty_times("r_contract") == 1, "and it can be taken again")
+	ok(Game.accept_bounty("r_patrol") and Game.quest_objectives("r_patrol")[0][0] in ["marsh", "viper", "slime", "hag", "lizard", "spider"], "Corwin's patrols send you back to the marsh")
+	# JSON round trip of a running contract (saves store it)
+	var js = JSON.parse_string(JSON.stringify(Game.quests["r_patrol"]))
+	var back: Dictionary = Game.quests["r_patrol"]
+	Game.quests["r_patrol"] = js
+	ok(int(Game.quest_objectives("r_patrol")[0][2]) == int(back["r"]["n"]), "a running contract survives a save")
+	Game.quests["r_patrol"] = back
+	world.ui.close_board()
+	Game.flags["act2a_done"] = true
+	world.god_mode = false
+
+func _peaks192_test() -> void:
+	var hero: Actor = world.player
+	var b: Act2b = world.act2b
+	world.god_mode = true
+	ok(b != null and b.pass != Vector3.INF and b.gate != Vector3.INF, "the Hollow Peaks road is laid out")
+	ok(Layout.biome_at(b.pass.x, b.pass.z) == Layout.Biome.HILLS and b.pass.distance_to(Layout.VILLAGE) > 180.0, "the Hollow Pass is up in the hills, far from Hearthvale")
+	var ms := world.find_children("Milestone*", "", false, false).size()
+	ok(ms >= 4, "Legion milestones mark the road (%d)" % ms)
+	ok(await wait_until(func(): return Game.quest_state("act2b") == "active", 3.0), "Act II part two starts once the causeway is open")
+	ok(b.step_id() == "waystation", "the road starts at the waystation")
+	await go(b.waystation + Vector3(0, 0, 5))
+	b.on_waystation()
+	world.ui.close_lore()
+	ok(b.step_id() == "stonemaw" and b.boss != null and b.boss.enemy_type == "stonemaw" and b.boss.is_boss, "Corwin's note sends you to the pass, where Stonemaw waits")
+	ok(b.bats.size() == 3, "bats roost in the pass")
+	b.boss.take_damage(999999.0, hero, "fire")
+	ok(await wait_until(func(): return b.step_id() == "sealstone", 3.0), "Stonemaw falls and the pass is open")
+	var seals := Game.count_item("warden_seal")
+	if seals > 0:
+		Game.remove_items("warden_seal", seals)
+	b.on_stone()
+	world.ui.close_lore()
+	ok(b.step_id() == "sealstone", "the seal stone won't wake without Corwin's seal")
+	Game.add_item(Game.make_item("warden_seal", 0))
+	b.on_stone()
+	world.ui.close_lore()
+	ok(b.step_id() == "greyhaven" and b.stone_glow.light_energy > 1.0, "Corwin's seal wakes the stone")
+	await go(b.gate - (b.gate - b.pass).normalized() * 7.0)
+	await secs(0.8)
+	ok(b.corwin != null and is_instance_valid(b.corwin) and bool(b.gate_bars.get_meta("open", false)), "the gate is drawn up and Corwin waits there")
+	var g0 := Game.gold
+	world.talk(b.corwin)
+	for i in 3:
+		await secs(0.1)
+		if world.ui.dialog_panel.visible:
+			_press_dialog(0)
+	await secs(0.2)
+	ok(Game.quest_state("act2b") == "done" and Game.flags.get("act2b_done", false) and Game.gold > g0, "you reach the gates of Greyhaven - Act II part two done")
+	world.ui.close_dialog()
+	# ---- size pass
+	var sizes := {}
+	for t in ["giant_snake", "green_slime", "stonemaw"]:
+		var e := world.make_enemy(t, hero.global_position + Vector3(20, 0, 20), "test192s")
+		sizes[t] = e.model.scale.x
+		e.queue_free()
+	ok(sizes["giant_snake"] < 0.5 and sizes["green_slime"] > 0.7, "size pass: vipers coil lower, slimes sit wider (%s)" % [sizes])
 	world.god_mode = false

@@ -709,7 +709,7 @@ func _quest_bb(q: String, detail: bool) -> String:
 	var d: Dictionary = Game.QUEST_DEFS[q]
 	var s := ""
 	var seq: bool = d.get("sequential", false)
-	for o in d["objectives"]:
+	for o in Game.quest_objectives(q):
 		var have := Game.quest_progress(q, o[0])
 		var need := int(o[2])
 		var done := have >= need
@@ -768,7 +768,7 @@ func _refresh_quest_detail() -> void:
 		quest_detail.text = "[i]No quests yet. Speak with Lady Ilse Vey in Hearthvale.[/i]"
 		return
 	var d: Dictionary = Game.QUEST_DEFS[quest_sel]
-	var rw: Dictionary = d["reward"]
+	var rw: Dictionary = Game.quest_reward(quest_sel)
 	var rws := "%d gold" % int(rw.get("gold", 0))
 	if rw.has("wood"):
 		rws += ", %d wood, %d stone" % [rw["wood"], rw["stone"]]
