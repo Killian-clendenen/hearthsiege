@@ -144,6 +144,7 @@ func run(m, args: Dictionary) -> void:
 	for comp in w.companions:
 		Party.set_stance(comp, "aggressive")
 	w.teleport_party(w.ground_point(Layout.VILLAGE + Vector3(-2, 0, -21)))
+	main.rig.manual = false
 	await secs(2.5)
 	var hale: Actor = w.npcs["hale"]
 	w.talk(hale)
@@ -164,7 +165,6 @@ func run(m, args: Dictionary) -> void:
 	var lm: Landmarks = w.landmarks
 	lm.enter("cave", false)
 	await secs(0.8)
-	w.teleport_party(lm.cell_pos("cave", 1.5, 2.5) + Vector3.UP * 0.2)
 	for e in get_tree().get_nodes_in_group("enemies"):
 		(e as Actor).queue_free()
 	main.rig.manual = false
