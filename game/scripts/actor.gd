@@ -1129,6 +1129,12 @@ func die(killer: Actor) -> void:
 	var length := play("death" if randf() < 0.6 else "death2", 0.1, 1.0, true)
 	if anim and length > 0.0 and anim.has_animation(cur_anim):
 		anim.get_animation(cur_anim).loop_mode = Animation.LOOP_NONE
+	elif length <= 0.0 and model and flex == null:
+		# v0.19: no death clip (the marsh viper): stop and roll over onto its side
+		if anim:
+			anim.pause()
+		var tr := create_tween()
+		tr.tween_property(model, "rotation:z", 1.45, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	died.emit(self)
 	if world() and not net_mirror:
 		world().on_actor_died(self, killer)

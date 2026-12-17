@@ -706,7 +706,8 @@ func _place_traps(iid: String, plan: Dictionary, root: Node3D) -> void:
 	for ch in plan["chests"]:
 		avoid.append(Vector2(ch[0][0], ch[0][1]))
 	for sp in plan["spawns"]:
-		avoid.append(Vector2(sp[1][0], sp[1][1]))
+		if sp[0] != "giant_bat":   # v0.19: bats fly, so a trap may sit under them
+			avoid.append(Vector2(sp[1][0], sp[1][1]))
 	for st in plan.get("stairs", []):
 		avoid.append(Vector2(st[1][0], st[1][1]))
 	for stn in plan.get("stones", []):

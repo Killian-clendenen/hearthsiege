@@ -210,7 +210,7 @@ func _spawn_corwin() -> void:
 		return
 	var at := coven + Vector3(5.0, 0, 3.0)
 	corwin = world._npc("Warden Corwin", "human:warden", at - Vector3(world.ox, 0, world.oz), PI, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"], 0.0)
-	corwin.set_meta("talk", "corwin")
+	corwin.set_meta("talk", "warden_corwin")
 	if step_id() == "corwin":
 		corwin.play("sit", 0.0, 1.0, true)
 
@@ -236,8 +236,8 @@ func talk_corwin(npc: Actor) -> void:
 				ui.open_dialog(npc.display_name, "Then listen. The causeway is only the first mile. Past the marsh the old road climbs into the Hollow Peaks, and the passes are full of things that came up out of the dark when the seals went soft. The Chamber of Stars is under the monastery. The wardens there will know what that shard is - if there are any wardens left.\n\nTake this. It's my seal; the gate-wardens will let you through on it. I'll go ahead and tell them you're coming.",
 					[["We'll meet you at Greyhaven.", func():
 						ui.close_dialog()
-						if Game.count_item("warden_seal") == 0:
-							Game.add_item(Game.make_item("warden_seal", 0))
+						if Game.count_item("warden_seal") == 0 and not Game.add_item(Game.make_item("warden_seal", 0)):
+							world.drop_item(world.player.global_position + Vector3(0.6, 0, 0.6), Game.make_item("warden_seal", 0))
 						advance("corwin", 1)
 						npc.play("idle", 0.2)
 						ui.notify("Received Warden Corwin's seal. Tell Lady Vey the causeway is open.", Color(0.6, 1.0, 0.65))]])]])

@@ -50,6 +50,8 @@ func run(m, args: Dictionary) -> void:
 	w.teleport_party(at + Vector3.UP * 0.3)
 	await secs(3.0)
 	# 1: a line-up of the new creatures
+	for c in w.companions:
+		(c as Actor).ai_enabled = false
 	var types := ["giant_bat", "bog_wasp", "giant_snake", "green_slime", "green_hag"]
 	var made: Array = []
 	for i in types.size():
@@ -59,11 +61,13 @@ func run(m, args: Dictionary) -> void:
 		e.rotation.y = 0.0
 		made.append(e)
 	cam(PI, 0.0)
-	main.rig.distance = 14.0
+	main.rig.distance = 10.0
 	await secs(2.5)
 	calm()
 	await shot("01_new_monsters_lineup")
 	# 2: a fight in the marsh (slimes regenerate unless burned)
+	for c in w.companions:
+		(c as Actor).ai_enabled = true
 	for e in made:
 		(e as Actor).ai_enabled = true
 	w.god_mode = true
@@ -79,10 +83,10 @@ func run(m, args: Dictionary) -> void:
 	Game.set_progress("act2", "causeway", 1)
 	Game.set_progress("act2", "hags", 3)
 	a2._on_step()
-	w.teleport_party(a2.coven + Vector3(0, 0.3, 14.0))
+	w.teleport_party(a2.coven + Vector3(0, 0.3, 7.0))
 	await secs(3.0)
 	cam(PI, 0.0)
-	main.rig.distance = 16.0
+	main.rig.distance = 13.0
 	await secs(2.0)
 	calm()
 	await shot("03_mother_grisel_coven")

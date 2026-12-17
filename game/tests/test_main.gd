@@ -1498,6 +1498,8 @@ func run(m) -> void:
 	await _interiors17_test()
 	print("[v0.18 traps, thievery, poison, gloves and boots]")
 	await _traps18_test()
+	print("[v0.19 depth: marsh monsters, Act II part one]")
+	await _depth19_test()
 
 	print("== RESULT: %d passed, %d failed ==" % [passed, failed])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path))
@@ -1508,7 +1510,8 @@ const AUDIT_TYPES := ["wolf", "goblin", "goblin_scout", "goblin_guard", "chiefta
 	"skeleton", "skeleton_warrior", "skeleton_archer", "skeleton_mage", "boss", "orc_raider",
 	"lizardman", "lizard_shaman", "bandit", "bandit_archer", "bandit_lord", "cultist", "cult_leader",
 	"ogre", "giant", "dragon", "dark_elf", "dark_elf_mage", "dark_elf_archmage", "giant_spider", "broodmother",
-	"pirate", "pirate_gunner", "pirate_captain", "drowned", "drowned_brute"]
+	"pirate", "pirate_gunner", "pirate_captain", "drowned", "drowned_brute",
+	"giant_bat", "bog_wasp", "giant_snake", "green_slime", "green_hag"]
 
 func _updater_tests() -> void:
 	ok(Updater.compare_versions("0.12.0", "0.11.0") == 1, "0.12.0 is newer than 0.11.0")
@@ -2909,4 +2912,147 @@ func _traps18_test() -> void:
 	ok(d18["equipment"].get("gloves") == null, "older saves just leave the new slots empty")
 	Game.equipment = keep_eq
 	Game.stats_changed.emit()
+	world.god_mode = false
+
+
+# ------------------------------------------------------------------ v0.19 depth
+func _depth19_test() -> void:
+	var hero: Actor = world.player
+	var a2: Act2 = world.act2
+	world.god_mode = true
+	var at := wild_spot()
+	await go(at)
+	at = hero.global_position
+	# ---- the new monsters: models, animations, venom, flight
+	var bad := []
+	var made := {}
+	for t in ["giant_bat", "bog_wasp", "giant_snake", "green_slime", "green_hag", "hag_mother"]:
+		var e := world.make_enemy(t, at + Vector3(0, 0, -22), "test19")
+		e.ai_enabled = false
+		made[t] = e
+		for k in ["idle", "walk", "attack1", "death"]:
+			if k == "death" and t == "giant_snake":
+				continue   # the viper has no death clip; it rolls over instead
+			if String(e.anims.get(k, "")) == "":
+				bad.append(t + ":" + k)
+	ok(bad.is_empty(), "bats, wasps, vipers, slimes and hags all have models and animations (missing: %s)" % [bad])
+	ok(made["giant_snake"].has_meta("venom") and made["bog_wasp"].has_meta("venom"), "vipers and wasps are venomous")
+	await secs(0.8)
+	var bat: Actor = made["giant_bat"]
+	ok(bat.hover_h > 0.0 and bat.model.position.y > 0.8, "giant bats fly (model at %.2f m)" % bat.model.position.y)
+	ok((made["hag_mother"] as Actor).is_boss and (made["hag_mother"] as Actor).display_name == "Mother Grisel", "Mother Grisel is a boss")
+	for t in made:
+		if t != "green_slime" and t != "green_hag":
+			(made[t] as Actor).queue_free()
+	# ---- green slimes regenerate unless burned
+	var sl: Actor = made["green_slime"]
+	sl.take_damage(40.0, hero, "melee")
+	var s_a := sl.hp
+	await secs(1.0)
+	ok(sl.hp > s_a, "green slimes regenerate (%.0f -> %.0f)" % [s_a, sl.hp])
+	sl.take_damage(10.0, hero, "fire")
+	var s_b := sl.hp
+	await secs(1.0)
+	ok(sl.hp <= s_b + 0.01 and sl.burn_t > 0.0, "fire stops slime regeneration")
+	sl.queue_free()
+	# ---- a Green Hag's hex bolt poisons
+	world.god_mode = false
+	hero.cure_poison()
+	hero.hp = hero.max_hp
+	var hag: Actor = made["green_hag"]
+	hag.max_hp = 9000
+	hag.hp = 9000
+	hag.global_position = at + Vector3(0, 0.5, -7)
+	hag.face_yaw = PI
+	await secs(0.2)
+	world.spawn_projectile(hag, hero, "hex_bolt", 8.0, "magic")
+	ok(await wait_until(func():
+		for pa in [hero] + world.companions:
+			if (pa as Actor).poison_t > 0.0:
+				return true
+		return false, 4.0), "a Green Hag's hex bolt poisons whoever it hits")
+	for pa in world.companions:
+		(pa as Actor).cure_poison()
+	hag.queue_free()
+	hero.cure_poison()
+	hero.hp = hero.max_hp
+	world.god_mode = true
+	# ---- the marsh is populated
+	var sp := world.spawners
+	ok(sp.marsh_count >= 5 and sp.by_id.has("marsh_0_hag") and sp.by_id.has("marsh_1"), "Mirefen Marsh has hag, viper, wasp and slime spawners (%d spots)" % sp.marsh_count)
+	var mt := {}
+	for s19 in sp.list:
+		if String(s19["id"]).begins_with("marsh_"):
+			for ty in s19["types"]:
+				mt[ty] = true
+	ok(mt.has("green_hag") and mt.has("giant_snake") and mt.has("bog_wasp") and mt.has("green_slime"), "marsh spawners cover all four swamp monsters")
+	ok(Layout.biome_at(a2.coven.x, a2.coven.z) == 4, "the hags' coven is in the marsh")
+	# ---- caves have bats
+	var bats := 0
+	for plan in world.landmarks.PLANS.values():
+		for s19 in (plan as Dictionary).get("spawns", []):
+			if str(s19).contains("giant_bat"):
+				bats += 1
+	ok(bats >= 3, "caves, catacombs and the spider lair have giant bats (%d spawn groups)" % bats)
+	# ---- solid rockfall rocks (only the ones off to the side)
+	var tr := Trap.new()
+	tr.setup("t19_rock", "tripwire", 1)
+	world.add_child(tr)
+	tr.global_position = at + Vector3(30, 0, 0)
+	var solid := 0
+	for i in 4:
+		tr._rockfall()
+		await secs(1.0)
+		solid = 0
+		for c in world.get_children():
+			if c is MeshInstance3D:
+				for b in c.get_children():
+					if b is StaticBody3D:
+						solid += 1
+		if solid > 0:
+			break
+	ok(solid > 0, "fallen rockfall rocks are solid (%d)" % solid)
+	# ---- fewer gloves and boots
+	var hf := 0
+	for i in 2000:
+		if Game.base_of(Game.roll_loot(6, 0.3))["slot"] in ["gloves", "boots"]:
+			hf += 1
+	ok(hf > 150 and hf < 420, "gloves and boots drop less often (%d of 2000, was ~500)" % hf)
+	# ---- Act II, part one
+	ok(Game.QUEST_DEFS.has("act2") and Game.BASES.has("warden_seal"), "Act II quest and Corwin's seal are defined")
+	Game.quests["act2"] = {"state": "inactive", "progress": {}}
+	Game.flags["act1_done"] = true
+	ok(await wait_until(func(): return a2.step_id() == "causeway", 3.0), "Act II starts once Act I is done (step: causeway)")
+	ok(a2.camp_node != null and a2.camp.distance_to(a2.coven) > 25.0, "Warden Corwin's camp sits on the marsh road")
+	a2.on_camp()
+	world.ui.close_lore()
+	ok(a2.step_id() == "hags" and a2.hags.size() == 3, "the camp's daybook leads to the coven (3 hags waiting)")
+	await go(a2.coven + Vector3(0, 0, 16))
+	for h in a2.hags.duplicate():
+		if is_instance_valid(h) and not (h as Actor).dead:
+			(h as Actor).take_damage(999999.0, hero, "melee")
+			await get_tree().physics_frame
+	ok(await wait_until(func(): return a2.step_id() == "mother", 3.0), "breaking the coven calls up the Hag Mother")
+	ok(a2.mother != null and is_instance_valid(a2.mother) and a2.mother.enemy_type == "hag_mother", "Mother Grisel rises")
+	a2.mother.take_damage(999999.0, hero, "fire")
+	ok(await wait_until(func(): return a2.step_id() == "corwin", 3.0) and Game.flags.get("hag_mother_dead", false), "Mother Grisel falls")
+	ok(a2.corwin != null and is_instance_valid(a2.corwin), "Warden Corwin is found by the coven")
+	world.talk(a2.corwin)
+	for i in 3:
+		await secs(0.1)
+		if world.ui.dialog_panel.visible:
+			_press_dialog(0)
+	await secs(0.2)
+	var sealed := Game.count_item("warden_seal") == 1
+	for l in get_tree().get_nodes_in_group("loot"):
+		if l is LootDrop and (l as LootDrop).item.get("base", "") == "warden_seal":
+			sealed = true
+	ok(a2.step_id() == "report" and sealed, "Corwin hands over his warden's seal (step %s)" % a2.step_id())
+	var g0 := Game.gold
+	a2.talk_ilse(world.npcs["elder"], func(): pass)
+	await secs(0.1)
+	_press_dialog(0)
+	await secs(0.2)
+	ok(Game.quest_state("act2") == "done" and Game.flags.get("act2a_done", false) and Game.gold > g0, "Lady Vey hears the causeway is open - Act II part one done")
+	world.ui.close_dialog()
 	world.god_mode = false

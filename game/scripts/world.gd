@@ -1760,7 +1760,7 @@ func talk(npc: Actor) -> void:
 		"envoy":
 			if story:
 				story.talk_envoy(npc)
-		"corwin":
+		"warden_corwin":   # (the harbor already has a "corwin")
 			if act2:
 				act2.talk_corwin(npc)
 		"marta", "hessa", "hale", "oswin", "aldo", "pip", "tamsin", "captive":

@@ -2,10 +2,23 @@
 
 *Defend the Reach. Build a home. Mind the seals.*
 
-**Version 0.18.0**
+**Version 0.19.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.19.0 (depth, part one: the marsh and Act II)
+- **Act II, part one** (`scripts/act2.gd`): starts after Act I. Warden Corwin's camp on the marsh
+  causeway, the Green Hag coven (3 hags), Mother Grisel (boss, regenerates unless burned),
+  freeing Corwin (Warden's Seal), report to Lady Vey. Beacon-guided, auto-added to old saves.
+- **Swamp monsters** (Quaternius CC0): Green Hags (hex bolts that poison), giant marsh vipers and
+  bog wasps (venomous), green slimes (regenerate unless burned). `Layout.marsh_spots` places ten
+  marsh spawners deterministically.
+- **Giant bats** fly (hover height with a bob) in caves, catacombs and the spider lair.
+- **Rockfall rocks are solid** (side rocks get colliders, the centre line stays passable);
+  **gloves/boots** drop ~35% less often.
+- Next 0.19.x parts: radiant quests, deeper multi-level dungeons, bigger castle, catacombs,
+  secrets/puzzles, the Hollow Peaks and Greyhaven.
 
 ## What's new in 0.18.0 (traps and gear)
 - **Traps:** tripwire rockfalls across narrow passages, pressure plates with poisoned darts, and
