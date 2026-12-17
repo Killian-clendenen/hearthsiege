@@ -2550,6 +2550,9 @@ func _siege_test() -> void:
 			gate_hp = float(e["data"].get("hp", -1))
 	ok(int(d["flags"].get("home_tier", 0)) == 2 and gate_hp == 400.0, "the save keeps the home tier and the gate's damage")
 	# ---- v0.16 home garrison: Guard home, a ballista, raids fought without you
+	Game.add_item(Game.make_item("hide", 0, 6))
+	Game.add_item(Game.make_item("iron_ingot", 0, 6))
+	Game.wood += 40
 	var bal_s := _spot_for("ballista", o + Vector3(-9, 0, -4))
 	var bal: BuildPiece = b.place("ballista", bal_s) if not bal_s.is_empty() else null
 	ok(bal != null and bal.find_child("Turret", true, false) != null, "build a ballista (Homestead)")
@@ -2560,8 +2563,8 @@ func _siege_test() -> void:
 	main.ui.party_sel = 0
 	main.ui._party_stance("home")
 	ok(bryn.garrison and Party.data("Bryn")["stance"] == "home", "Party window: order Bryn to Guard home")
-	await secs(1.3)
-	ok(bal != null and bal.get_meta("operator", null) == bryn, "Bryn takes the free ballista")
+	await wait_until(func(): return bal != null and bal.has_meta("operator") and bal.get_meta("operator") == bryn, 10.0)
+	ok(bal != null and bal.has_meta("operator") and bal.get_meta("operator") == bryn, "Bryn takes the free ballista")
 	if bal:
 		var tgt := world.make_enemy("goblin", world.ground_point(bal.global_position + Vector3(0, 0, 18)), "bal_test", false)
 		tgt.ai_enabled = false
@@ -2570,7 +2573,7 @@ func _siege_test() -> void:
 		var hp_t := tgt.hp
 		var shot := await wait_until(func(): return int(bal.get_meta("shots", 0)) >= 1, 6.0)
 		await secs(1.5)
-		ok(shot and tgt.hp < hp_t, "the manned ballista shoots a raider (%d -> %d)" % [hp_t, tgt.hp])
+		ok(shot and tgt.hp < hp_t, "the manned ballista shoots a raider (%d -> %d, %d shots, operator %s, enemy %s)" % [hp_t, tgt.hp, int(bal.get_meta("shots", 0)), bal.has_meta("operator"), tgt.is_in_group("enemies")])
 		tgt.queue_free()
 	# away from home: the raid is fought out by the garrison
 	for i in 3:

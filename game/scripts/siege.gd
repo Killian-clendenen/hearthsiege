@@ -713,14 +713,14 @@ func _tick_garrison() -> void:
 		var op: Actor = null
 		for a in hired + garrisoned():
 			var ac := a as Actor
-			if is_instance_valid(ac) and not ac.dead and ac.get_meta("post_piece", null) == bp and ac.flat_dist(e["pos"]) < 2.5:
+			if is_instance_valid(ac) and not ac.dead and ac.has_meta("post_piece") and ac.get_meta("post_piece") == bp and ac.flat_dist(e["pos"]) < 2.5:
 				op = ac
 		bp.set_meta("operator", op)
 	# keep the old "guards" meta on towers (UI and tests read it)
 	for t in towers:
 		(t["piece"] as BuildPiece).set_meta("guards", [])
 	for a in hired:
-		var bp2 = (a as Actor).get_meta("post_piece", null)
+		var bp2 = (a as Actor).get_meta("post_piece") if (a as Actor).has_meta("post_piece") else null
 		if bp2 != null and is_instance_valid(bp2) and DEF[(bp2 as BuildPiece).def_id]["kind"] == "tower":
 			var arr: Array = (bp2 as BuildPiece).get_meta("guards", [])
 			arr.append(a)
@@ -760,7 +760,7 @@ func _tick_ballistas() -> void:
 			continue
 		var cd := float(_ballista_cd.get(bp, 0.0)) - 0.2
 		_ballista_cd[bp] = cd
-		var op = bp.get_meta("operator", null)
+		var op = (bp.get_meta("operator") if bp.has_meta("operator") else null)
 		if op == null or not is_instance_valid(op) or (op as Actor).dead:
 			continue
 		var rng := float(DEF["ballista"]["range"])
@@ -789,8 +789,19 @@ func _tick_ballistas() -> void:
 		var pr := Projectile.new()
 		world.add_child(pr)
 		pr.global_position = tip
-		pr.setup(op, best, "bolt", float(DEF["ballista"]["dmg"]) * randf_range(0.9, 1.25), "ranged")
+		var dmg := float(DEF["ballista"]["dmg"]) * randf_range(0.9, 1.25)
+		pr.setup(op, best, "bolt", dmg, "ranged")
 		pr.scale = Vector3.ONE * 2.2
+		# the big bolt is just the visual; the hit lands when it would arrive (the projectile's
+		# ground check could clip it on the mount, and a ballista bolt shouldn't miss a slow brute)
+		pr.team = best.team
+		pr.life = bd / pr.speed + 0.15
+		var tgt := best
+		var src: Actor = op
+		get_tree().create_timer(bd / pr.speed).timeout.connect(func():
+			if is_instance_valid(tgt) and not tgt.dead:
+				tgt.take_damage(dmg, src if is_instance_valid(src) else null, "ranged")
+				Fx.burst(tgt.center(), Color(0.7, 0.1, 0.08), 10, 3.0, 0.12, 0.4, -9.0, false))
 		Audio.play_at("wood_03", tip, 2.0)
 		bp.set_meta("shots", int(bp.get_meta("shots", 0)) + 1)
 
@@ -838,7 +849,7 @@ func garrison_power() -> float:
 			"trap":
 				p += 5.0
 			"engine":
-				p += 40.0 if bp.get_meta("operator", null) != null else 0.0
+				p += 40.0 if (bp.get_meta("operator") if bp.has_meta("operator") else null) != null else 0.0
 	return p
 
 ## Resolves a raid on your home while you're away (or after you left mid-fight). Returns

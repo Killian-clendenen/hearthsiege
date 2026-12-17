@@ -1,4 +1,4 @@
-HEARTHSIEGE 0.15.0 - A TALE OF VAEL - a Dungeon Siege-style action RPG
+HEARTHSIEGE 0.16.0 - A TALE OF VAEL - a Dungeon Siege-style action RPG
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (the game
 data is in Hearthsiege.pck next to it). Needs a Vulkan-capable GPU (any gaming PC
@@ -18,6 +18,27 @@ UNZIP ONCE, THEN THE GAME UPDATES ITSELF
   them. They are also backed up to its "backups" folder before every update,
   on the first start of a new version and before a restore (newest 10 kept).
   Main menu > Backups lists them and can restore one.
+
+NEW IN 0.16.0 - FIXES AND HOME DEFENSE
+- Followers no longer bump into you or each other (they still collide with
+  walls, rocks and enemies).
+- Fixed: the lost child you escort home no longer vanishes if you get far
+  ahead. A child who falls far behind or gets stuck catches up with you.
+- Caves and dungeons: rocks and furniture now block exactly what they look
+  like, sit on the floor, and narrow passages are kept clear. Secret doors and
+  hidden passages are unchanged.
+- Home garrison:
+  - Party window > "Guard home" sends a follower home to defend it.
+  - Captain Hale hires Hearthvale guards (80 gold each plus 8 gold a day).
+    They man your towers with crossbows, then ballistas, then the yard.
+  - New Ballista (Build > Defense, Homestead): heavy bolts at raiders up to
+    40 m away while a guard or follower works it.
+  - Two new followers for hire in Hearthvale: Kestra Vane (sword and shield,
+    150 gold) and Wynn of the Green (thorn bolts and healing, 200 gold).
+  - Raids on a garrisoned home happen even when you're away and can be won
+    without you. You get a message ("Your garrison repelled the raid..." or
+    "Losses: ..."); the workbench shows the last raid report.
+- Towers no longer get free guards: hire them from Captain Hale.
 
 NEW IN 0.15.0 - BUILDING AND SIEGE
 - Build > Defense: put a Field Workbench down anywhere in the wilds. You can

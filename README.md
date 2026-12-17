@@ -2,10 +2,32 @@
 
 *Defend the Reach. Build a home. Mind the seals.*
 
-**Version 0.15.0**
+**Version 0.16.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.16.0 (fixes and home defense)
+- **No more shoving matches:** followers don't collide with you or each other (they still collide
+  with the world and enemies).
+- **Lost child escort fixed:** the child no longer vanishes once you're ~170 m from where you found
+  them; a child far behind or stuck catches up with you.
+- **Instance props:** cave and dungeon clutter now has colliders matching what you see, sits on the
+  floor, and corridors only get small clutter, so nothing looks like it blocks a passage. Secret
+  doors and hidden passages are unchanged.
+- **Home garrison:**
+  - **Guard home** in the Party window stations a follower at home.
+  - **Captain Hale hires Hearthvale guards** (80 gold plus 8 a day; 2 + 2 per home tier). Guards
+    man the tower platforms with crossbows, then ballistas, then the yard. If you can't pay, some
+    of them leave.
+  - **Ballista** (Defense, Homestead): fires heavy bolts up to 40 m while a guard or follower
+    works it.
+  - **Two new followers for hire:** Kestra Vane (shield-sergeant, 150 gold) and Wynn of the Green
+    (hedge-druid healer, 200 gold).
+  - **Raids while you're away:** a garrisoned home is raided even when you're far off or
+    underground, and the fight is resolved from guards, followers, manned ballistas and walls.
+    You get "Your garrison repelled the raid..." or a "Losses: ..." report, and the workbench
+    shows the last one.
 
 ## What's new in 0.15.0 (building and siege)
 - **Build anywhere near a workbench.** Put down a **Field Workbench** anywhere in the wilds (Build >

@@ -1549,9 +1549,9 @@ func _ai_warden() -> bool:
 		return true
 	if target != null:
 		target = null
-	if has_meta("tower"):
+	if has_meta("tower") and flat_dist(home) < 2.0:
 		return true
-	if flat_dist(home) > 2.0:
+	if flat_dist(home) > (0.8 if has_meta("tower") else 2.0):
 		walk_speed = 3.0
 		run_speed = 4.5
 		order_move(home)
