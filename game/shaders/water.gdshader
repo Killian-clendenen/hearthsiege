@@ -29,7 +29,7 @@ void fragment() {
 	vec3 wc = mix(shallow, deep, wdepth);
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	ALBEDO = mix(under * mix(vec3(1.0), wc * 2.2, 0.75) , wc, clamp(wdepth * 0.75 + fres * 0.5, 0.0, 1.0));
-	float foam = smoothstep(0.12, 0.0, wdepth) * 0.6;
+	float foam = smoothstep(0.05, 0.0, wdepth) * 0.35;   // v0.19: narrower, so shallow marsh pools aren't solid white
 	ALBEDO += vec3(foam);
 	ROUGHNESS = 0.04;
 	METALLIC = 0.0;

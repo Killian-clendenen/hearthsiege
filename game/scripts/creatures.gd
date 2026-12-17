@@ -353,7 +353,7 @@ static func configure(a: Actor, type: String) -> void:
 		# ---- v0.19: things of the dark and the swamp (Quaternius CC0 models)
 		"giant_bat":
 			a.display_name = "Giant Bat"
-			a.setup_model("res://assets/creatures/bat.glb", 0.32)
+			a.setup_model("res://assets/creatures/bat.glb", 0.22)
 			a.hover_h = 1.5
 			a.height = 2.2
 			a.radius = 0.6
