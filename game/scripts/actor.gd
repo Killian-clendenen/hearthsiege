@@ -124,6 +124,8 @@ var flex_speed := 1.4
 var flex_phase := 0.0
 var flex_moving := false
 var flex_move_t := 0.0
+var hover_h := 0.0   # v0.19: winged things (bats, wasps) fly at this height, bobbing
+var _hover_ph := 0.0
 var flex_hover := 0.0          # how high the model lifts off while moving (the dragon flies)
 var flex_lunge_tw: Tween
 var flex_lunge_v := Vector3.ZERO
@@ -199,13 +201,13 @@ func _resolve_anims() -> void:
 		return
 	var table := {
 		# (v0.6: the trailing names are the Universal Animation Library's, used by the human models)
-		"idle": ["Idle", "Unarmed_Idle", "Idle_Loop", "Flying_Idle", "Spider_Idle"],
-		"combat_idle": ["2H_Melee_Idle", "Idle_Combat", "Sword_Idle", "Idle", "Idle_Loop", "Spider_Idle"],
-		"walk": ["Walking_A", "Walk", "Walking_D_Skeletons", "Walk_Loop", "Flying_Idle", "Spider_Walk"],
-		"run": ["Running_A", "Gallop", "Run", "Running_B", "Jog_Fwd", "Walk", "Fast_Flying", "Spider_Walk"],
-		"attack1": ["1H_Melee_Attack_Chop", "Attack", "Weapon", "Punch", "Bite_Front", "Headbutt", "Sword_Attack", "Spider_Attack"],
-		"attack2": ["1H_Melee_Attack_Slice_Diagonal", "Attack", "Weapon", "Punch", "Sword_Attack", "Spider_Attack"],
-		"attack3": ["1H_Melee_Attack_Slice_Horizontal", "Attack", "Weapon", "Punch_Cross", "Sword_Attack", "Spider_Attack"],
+		"idle": ["Idle", "Unarmed_Idle", "Idle_Loop", "Flying_Idle", "Spider_Idle", "Bat_Flying", "Wasp_Flying", "Snake_Idle"],
+		"combat_idle": ["2H_Melee_Idle", "Idle_Combat", "Sword_Idle", "Idle", "Idle_Loop", "Spider_Idle", "Bat_Flying", "Wasp_Flying", "Snake_Idle"],
+		"walk": ["Walking_A", "Walk", "Walking_D_Skeletons", "Walk_Loop", "Flying_Idle", "Spider_Walk", "Bat_Flying", "Wasp_Flying", "Snake_Walk"],
+		"run": ["Running_A", "Gallop", "Run", "Running_B", "Jog_Fwd", "Walk", "Fast_Flying", "Spider_Walk", "Bat_Flying", "Wasp_Flying", "Snake_Walk"],
+		"attack1": ["1H_Melee_Attack_Chop", "Attack", "Weapon", "Punch", "Bite_Front", "Headbutt", "Sword_Attack", "Spider_Attack", "Bat_Attack", "Wasp_Attack", "Snake_Attack"],
+		"attack2": ["1H_Melee_Attack_Slice_Diagonal", "Attack", "Weapon", "Punch", "Sword_Attack", "Spider_Attack", "Bat_Attack2", "Wasp_Attack", "Snake_Attack", "Bite_Front"],
+		"attack3": ["1H_Melee_Attack_Slice_Horizontal", "Attack", "Weapon", "Punch_Cross", "Sword_Attack", "Spider_Attack", "Bat_Attack", "Wasp_Attack", "Snake_Attack", "Bite_Front"],
 		"attack2h": ["2H_Melee_Attack_Chop", "Attack", "Weapon", "Sword_Attack"],
 		"attack2h_b": ["2H_Melee_Attack_Slice", "Attack", "Weapon", "Sword_Attack"],
 		"spin": ["2H_Melee_Attack_Spin", "Attack", "Weapon", "Sword_Attack"],
@@ -215,10 +217,10 @@ func _resolve_anims() -> void:
 		"cast": ["Spellcast_Shoot", "Attack", "Headbutt", "Spell_Simple_Shoot"],
 		"cast_raise": ["Spellcast_Raise", "Spellcast_Shoot", "Attack", "Spell_Simple_Shoot"],
 		"summon": ["Spellcast_Summon", "Spellcast_Long", "Spellcast_Raise", "Spell_Simple_Shoot"],
-		"hit": ["Hit_A", "HitRecieve", "HitReact", "Idle_HitReact_Left", "Hit_Chest"],
+		"hit": ["Hit_A", "HitRecieve", "HitReact", "Idle_HitReact_Left", "Hit_Chest", "Bat_Hit"],
 		"hit2": ["Hit_B", "HitRecieve", "HitReact", "Idle_HitReact_Right", "Hit_Head"],
-		"death": ["Death_A", "Death", "Death01", "Spider_Death"],
-		"death2": ["Death_B", "Death_C_Skeletons", "Death", "Death01", "Spider_Death"],
+		"death": ["Death_A", "Death", "Death01", "Spider_Death", "Bat_Death", "Wasp_Death"],
+		"death2": ["Death_B", "Death_C_Skeletons", "Death", "Death01", "Spider_Death", "Bat_Death", "Wasp_Death"],
 		"interact": ["Interact", "PickUp"],
 		"pickup": ["PickUp", "Interact", "PickUp_Table"],
 		"use": ["Use_Item", "Interact"],
@@ -548,6 +550,10 @@ func stop() -> void:
 func _physics_process(delta: float) -> void:
 	if flex != null:
 		_flex_tick(delta)
+	if hover_h > 0.0 and model:
+		_hover_ph += delta * (7.0 if target != null else 4.0)
+		var hw := 0.25 if dead else hover_h + sin(_hover_ph) * 0.18 - (0.5 if anim_lock > 0.0 else 0.0)
+		model.position.y = move_toward(model.position.y, hw, delta * (6.0 if dead else 3.0))
 	if net_mirror or net_peer != 0:
 		return   # moved and animated by NetSession
 	if dead:

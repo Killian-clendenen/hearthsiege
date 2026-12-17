@@ -528,7 +528,7 @@ func talk_ilse(npc: Actor, other: Callable) -> bool:
 	var ui = world.ui
 	var s := step_id()
 	if s == "":
-		return false
+		return world.act2 != null and world.act2.talk_ilse(npc, other)
 	if s == "report":
 		_ending(npc)
 		return true
@@ -564,7 +564,7 @@ func _ending_page(npc: Actor, pages: Array, i: int) -> void:
 		Game.set_progress(Q, "report", 1)
 		Game.flags["act1_done"] = true
 		_refresh_beacon()
-		ui.notify("ACT I COMPLETE - The Fraying Seals. Act II, the road to Greyhaven, is coming in a future update.", Color(1.0, 0.85, 0.5))]])
+		ui.notify("ACT I COMPLETE - The Fraying Seals. Act II, the road to Greyhaven, begins.", Color(1.0, 0.85, 0.5))]])
 
 func talk_envoy(npc: Actor) -> void:
 	var ui = world.ui

@@ -40,6 +40,10 @@ func setup(src: Actor, t: Actor, type_: String, dmg: float, kind_: String) -> vo
 			speed = 22.0
 			var c := Color(0.55, 0.75, 1.0) if ptype == "spark" else Color(0.6, 1.0, 0.4)
 			_orb(c, 0.18)
+		"hex_bolt":   # v0.19: the Green Hag's curse - poisons what it hits
+			speed = 18.0
+			dkind = "magic"
+			_orb(Color(0.35, 1.0, 0.25), 0.24)
 		"shadow_bolt":
 			speed = 24.0
 			dkind = "magic"
@@ -151,6 +155,9 @@ func _end(at: Vector3, hit: Actor) -> void:
 				a.take_damage(damage * f, source if is_instance_valid(source) else null, dkind)
 	elif hit != null:
 		hit.take_damage(damage, source if is_instance_valid(source) else null, dkind)
+		if ptype == "hex_bolt" and not hit.dead:
+			hit.apply_poison(4.0, 6.0, source if is_instance_valid(source) else null)
+			Fx.burst(at, Color(0.35, 1.0, 0.25), 14, 3.0, 0.2, 0.35, 0.0, true)
 		if ptype == "spark" or ptype == "dark_spark" or ptype == "shadow_bolt":
 			Fx.burst(at, {"spark": Color(0.6, 0.8, 1.0), "dark_spark": Color(0.6, 1.0, 0.4)}.get(ptype, Color(0.75, 0.4, 1.0)), 14, 3.0, 0.2, 0.35, 0.0, true)
 	else:

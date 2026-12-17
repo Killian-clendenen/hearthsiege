@@ -108,6 +108,11 @@ func build_world(quick: bool = false) -> void:
 	story.world = self
 	add_child(story)
 	story.build()
+	act2 = Act2.new()
+	act2.name = "Act2"
+	act2.world = self
+	add_child(act2)
+	act2.build()
 	_build_ambient_particles()
 	navs = NavStream.new()
 	navs.name = "NavStream"
@@ -145,6 +150,7 @@ var encounters: Encounters
 var siege: Siege   ## v0.15 base defence
 var tutorial: Tutorial
 var story: Story
+var act2: Act2
 
 ## Seeded ore veins: copper, tin and coal close to Hearthvale; iron further out; silver beside the
 ## bear cave, troll camp and crypt; gem veins far out in the wilds.
@@ -1386,6 +1392,8 @@ func on_actor_died(a: Actor, killer: Actor) -> void:
 			harbor.on_actor_died(a)
 		if story:
 			story.on_actor_died(a)
+		if act2:
+			act2.on_actor_died(a)
 		# group bookkeeping and quests
 		var g := a.group_id
 		if g != "":
@@ -1752,6 +1760,9 @@ func talk(npc: Actor) -> void:
 		"envoy":
 			if story:
 				story.talk_envoy(npc)
+		"corwin":
+			if act2:
+				act2.talk_corwin(npc)
 		"marta", "hessa", "hale", "oswin", "aldo", "pip", "tamsin", "captive":
 			_talk_v05(npc, who)
 		"":

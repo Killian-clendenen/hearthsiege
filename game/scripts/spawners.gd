@@ -23,6 +23,8 @@ func add(id: String, types: Array, center: Vector3, r: float, count: int, respaw
 	by_id[id] = s
 	return s
 
+var marsh_count := 0
+
 func setup() -> void:
 	_night = world.is_night()
 	var P := Layout
@@ -59,6 +61,24 @@ func setup() -> void:
 		add(p["id"], ["deer", "deer", "stag"], p["pos"], 40.0, 3 + (hash(p["id"]) % 3), 180.0, {"spread": 8.0})
 	for p in P.pois_of("birds"):
 		add(p["id"], ["bird"], p["pos"], 18.0, 4 + (hash(p["id"]) % 3), 120.0, {"spread": 5.0})
+	# v0.19: Mirefen Marsh - Green Hags with their slimes, vipers in the reeds, wasp swarms
+	var mi := 0
+	for sp in Layout.marsh_spots(10, 55.0):
+		var mid := "marsh_%d" % mi
+		match mi % 5:
+			0:
+				add(mid + "_hag", ["green_hag"], sp, 30.0, 1, 900.0, {"spread": 2.0})
+				add(mid + "_slimes", ["green_slime"], sp + Vector3(6, 0, 4), 26.0, 2, 420.0, {"spread": 4.0, "group": mid + "_hag"})
+			1:
+				add(mid, ["giant_snake"], sp, 26.0, 2, 420.0, {"spread": 5.0})
+			2:
+				add(mid, ["bog_wasp"], sp, 26.0, 3, 300.0, {"spread": 3.0})
+			3:
+				add(mid, ["green_slime"], sp, 24.0, 3, 360.0, {"spread": 5.0})
+			4:
+				add(mid, ["giant_snake", "bog_wasp", "bog_wasp"], sp, 26.0, 3, 360.0, {"spread": 4.0})
+		mi += 1
+	marsh_count = mi
 	# --- the crypt (crypt-local coordinates, see Layout.CRYPT_TEMPLATE)
 	var cr := [
 		["crypt_mouth", ["skeleton"], Vector2(0, -18), 2, true], ["crypt_hall", ["skeleton"], Vector2(0, -44), 5, true],

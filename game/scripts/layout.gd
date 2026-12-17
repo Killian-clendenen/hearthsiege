@@ -136,6 +136,35 @@ static func biome_at(x: float, z: float) -> int:
 static func biome_name(x: float, z: float) -> String:
 	return BIOME_NAMES[biome_at(x, z)]
 
+## v0.19: well-separated dry-ish spots deep in the marsh (for hags, vipers, wasps and slimes).
+static func marsh_spots(max_n: int, min_sep: float) -> Array:
+	var cands: Array = []
+	var x := X_MIN + 30.0
+	while x < X_MAX - 30.0:
+		var z := Z_MIN + 30.0
+		while z < Z_MAX - 30.0:
+			var ok := true
+			for dx in [-10.0, 0.0, 10.0]:
+				for dz in [-10.0, 0.0, 10.0]:
+					if biome_at(x + dx, z + dz) != Biome.MARSH:
+						ok = false
+			if ok and height(x, z) > WATER_Y + 0.15 and not in_safe(Vector3(x, 0, z), 40.0) and not in_dungeon(x, z, 10.0) and water_depth(x, z) < -0.2:
+				cands.append(Vector3(x, height(x, z), z))
+			z += 12.0
+		x += 12.0
+	cands.sort_custom(func(a: Vector3, b: Vector3) -> bool: return hash(Vector2i(int(a.x), int(a.z))) < hash(Vector2i(int(b.x), int(b.z))))
+	var out: Array = []
+	for c in cands:
+		var far := true
+		for o in out:
+			if (o as Vector3).distance_to(c) < min_sep:
+				far = false
+		if far:
+			out.append(c)
+			if out.size() >= max_n:
+				break
+	return out
+
 const PORT_SAFE_R := 46.0       # v0.10: Stoneford is a safe town too
 
 static func in_safe(p: Vector3, margin: float = 0.0) -> bool:

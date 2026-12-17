@@ -44,6 +44,13 @@ const DROPS := {
 	"drowned": [["bone", 1, 1, 0.4], ["pearl", 1, 1, 0.18]],
 	"drowned_brute": [["bone", 1, 2, 0.8], ["pearl", 1, 2, 0.5]],
 	"giant_squid": [["pearl", 4, 6, 1.0], ["raw_meat", 3, 5, 1.0], ["sapphire", 1, 2, 1.0]],
+	# v0.19
+	"giant_bat": [["hide", 1, 1, 0.5], ["raw_meat", 1, 1, 0.3]],
+	"bog_wasp": [["feather", 1, 1, 0.2]],
+	"giant_snake": [["hide", 1, 2, 0.8], ["raw_meat", 1, 2, 0.6], ["emerald", 1, 1, 0.05]],
+	"green_slime": [["mushroom", 1, 1, 0.3], ["moonpetal", 1, 1, 0.12]],
+	"hag_mother": [["emerald", 2, 3, 1.0], ["moonpetal", 3, 4, 1.0], ["antidote", 2, 3, 1.0]],
+	"green_hag": [["herb", 2, 3, 1.0], ["moonpetal", 1, 2, 0.6], ["emerald", 1, 1, 0.25], ["antidote", 1, 1, 0.4]],
 	"dragon": [["ruby", 1, 2, 1.0], ["emerald", 1, 2, 1.0], ["sapphire", 1, 2, 1.0], ["bone", 4, 6, 1.0], ["silver_ingot", 2, 3, 1.0]],
 }
 
@@ -343,6 +350,69 @@ static func configure(a: Actor, type: String) -> void:
 				a.attack_range = 3.4; a.attack_interval = 1.8; a.level = 7; a.xp_value = 800; a.aggro_range = 16.0; a.leash = 45.0
 				a.gold_drop = Vector2i(120, 220); a.loot_level = 6; a.loot_boost = 0.9; a.is_boss = true; a.stagger_resist = 1.0
 			_spider_skin(a, bm_)
+		# ---- v0.19: things of the dark and the swamp (Quaternius CC0 models)
+		"giant_bat":
+			a.display_name = "Giant Bat"
+			a.setup_model("res://assets/creatures/bat.glb", 0.32)
+			a.hover_h = 1.5
+			a.height = 2.2
+			a.radius = 0.6
+			a.max_hp = 34; a.armor = 0; a.dmg_min = 4; a.dmg_max = 7; a.walk_speed = 3.6; a.run_speed = 7.8
+			a.attack_range = 1.6; a.attack_interval = 0.9; a.level = 2; a.xp_value = 16; a.aggro_range = 14.0
+			a.gold_drop = Vector2i(0, 0); a.loot_level = 1
+		"bog_wasp":
+			a.display_name = "Bog Wasp"
+			a.setup_model("res://assets/creatures/wasp.glb", 0.3)
+			a.hover_h = 1.2
+			a.height = 1.9
+			a.radius = 0.55
+			a.max_hp = 26; a.armor = 0; a.dmg_min = 3; a.dmg_max = 6; a.walk_speed = 3.4; a.run_speed = 7.4
+			a.attack_range = 1.5; a.attack_interval = 1.0; a.level = 2; a.xp_value = 14; a.aggro_range = 13.0
+			a.gold_drop = Vector2i(0, 0); a.loot_level = 1
+			a.set_meta("venom", [3.0, 5.0])
+			a.set_meta("venom_chance", 0.6)
+		"giant_snake":
+			a.display_name = "Giant Marsh Viper"
+			a.setup_model("res://assets/creatures/snake.glb", 0.62)
+			a.height = 1.2
+			a.radius = 0.7
+			a.max_hp = 95; a.armor = 3; a.dmg_min = 9; a.dmg_max = 14; a.walk_speed = 2.2; a.run_speed = 5.6
+			a.attack_range = 2.0; a.attack_interval = 1.4; a.level = 4; a.xp_value = 42; a.aggro_range = 11.0
+			a.gold_drop = Vector2i(0, 0); a.loot_level = 3
+			a.set_meta("venom", [6.0, 8.0])
+			a.set_meta("venom_chance", 0.5)
+		"green_slime":
+			a.display_name = "Green Slime"
+			a.setup_model("res://assets/creatures/slime.glb", 0.55)
+			a.height = 1.1
+			a.radius = 0.65
+			a.max_hp = 70; a.armor = 1; a.dmg_min = 6; a.dmg_max = 10; a.walk_speed = 1.4; a.run_speed = 3.2
+			a.attack_range = 1.5; a.attack_interval = 1.5; a.level = 3; a.xp_value = 30; a.aggro_range = 10.0
+			a.gold_drop = Vector2i(0, 4); a.loot_level = 2
+			# Dad's notes: "green slimes that regenerate unless burned"
+			a.regen_unless_fire = 7.0
+			a.set_meta("venom", [3.0, 4.0])
+			a.set_meta("venom_chance", 0.3)
+		"green_hag", "hag_mother":
+			var hm_ := type == "hag_mother"
+			a.display_name = "Mother Grisel" if hm_ else "Green Hag"
+			a.setup_model("human:" + type, 0.8)
+			a.set_weapon_model(Assets.model_path("weapons", "staff"))
+			a.max_hp = 150; a.armor = 3; a.dmg_min = 13; a.dmg_max = 19; a.walk_speed = 1.9; a.run_speed = 4.4
+			a.attack_kind = "magic"; a.projectile = "hex_bolt"; a.attack_range = 13.0; a.attack_interval = 2.0
+			a.level = 5; a.xp_value = 90; a.aggro_range = 16.0; a.gold_drop = Vector2i(20, 50); a.loot_level = 4; a.loot_boost = 0.35
+			if hm_:
+				a.height = 2.4
+				a.max_hp = 900; a.armor = 6; a.dmg_min = 20; a.dmg_max = 30; a.attack_interval = 1.7
+				a.level = 6; a.xp_value = 520; a.aggro_range = 18.0; a.leash = 45.0
+				a.gold_drop = Vector2i(150, 260); a.loot_level = 5; a.loot_boost = 0.8; a.is_boss = true; a.stagger_resist = 0.8
+				a.regen_unless_fire = 4.0   # she heals from the bog unless you burn her
+			var hglow := OmniLight3D.new()
+			hglow.light_color = Color(0.4, 1.0, 0.35)
+			hglow.light_energy = 0.6
+			hglow.omni_range = 3.5
+			hglow.position = Vector3(0, 1.5, 0.3)
+			a.add_child(hglow)
 		"dragon":
 			a.display_name = "Emberwing the Drake"
 			# v0.9: Grab3D "Dragon" (CC0, 24k triangles), animated by the creature_flex shader: it

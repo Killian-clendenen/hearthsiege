@@ -17,7 +17,7 @@ const PLANS := {
 		"rooms": [[0, 0, 2, 3], [0, 3, 1, 5], [-2, 5, 4, 9], [4, 6, 6, 7], [6, 4, 9, 9], [-4, 7, -2, 8], [-7, 5, -4, 10], [6, 10, 9, 12]],
 		"secret": {"cell": [7, 9], "from": [0, -1]},
 		"spawns": [["skeleton", [1, 7], 3, true], ["skeleton_archer", [7, 6], 2, false], ["skeleton_mage", [-5.5, 7.5], 1, false], ["skeleton_warrior", [7.5, 7.5], 1, true], ["skeleton", [-5.5, 6], 2, true],
-			["dark_elf", [2.5, 5.8], 2, false]],   # v0.13: Seck thralls stand watch over the dead
+			["dark_elf", [2.5, 5.8], 2, false], ["giant_bat", [-5.5, 9.0], 2, false]],   # v0.13: Seck thralls stand watch over the dead
 		"chests": [[[-6.5, 9.4], "sarcophagus", 4], [[-4.5, 9.4], "sarcophagus", 3], [[2.5, 8.4], "urn", 3], [[8.4, 4.6], "bone_pile", 3], [[8.4, 11.4], "treasure", 5]],
 		"item": ["heirloom_locket", [7.5, 11.0]],
 		# v0.8.1: behind the hidden room, a barred stair down into the Underhalls (opened by Hessa's quest)
@@ -31,7 +31,7 @@ const PLANS := {
 	"cave": {"title": "Mossback Cave", "style": "cave",
 		"rooms": [[0, 0, 2, 2], [0, 2, 1, 5], [-3, 5, 3, 9], [3, 6, 6, 7], [6, 4, 9, 8], [-7, 6, -4, 9]],
 		"secret": {"cell": [-4, 7], "from": [1, 0]},
-		"spawns": [["lizardman", [0, 7], 3, false], ["lizardman", [7.5, 5], 2, false], ["lizard_shaman", [7.5, 7], 1, false]],
+		"spawns": [["lizardman", [0, 7], 3, false], ["lizardman", [7.5, 5], 2, false], ["lizard_shaman", [7.5, 7], 1, false], ["giant_bat", [-5.5, 7.5], 3, false]],
 		"chests": [[[-6.5, 8.4], "treasure", 5], [[2.4, 8.4], "bone_pile", 3], [[-2.4, 5.4], "urn", 3]],
 		"captive": [8.0, 6.5], "item": []},
 	"farmhouse": {"title": "Abandoned Farmhouse", "style": "house",
@@ -53,14 +53,14 @@ const PLANS := {
 		"stones": [[[-8.55, 7.5], "moon"], [[-8.55, 9.0], "spider"], [[-8.55, 10.5], "skull"]],
 		"stairs": [["spider_lair", [-7.5, 12.7], "", ""]],
 		"spawns": [["dark_elf", [1, 8], 3, false], ["dark_elf_mage", [2.5, 6.8], 1, false], ["dark_elf_mage", [9, 7], 2, false], ["dark_elf", [9, 9.5], 2, false],
-			["dark_elf", [-7.5, 8.5], 2, false], ["dark_elf_mage", [7, 15], 1, false], ["dark_elf_archmage", [8.5, 16.5], 1, false]],
+			["dark_elf", [-7.5, 8.5], 2, false], ["dark_elf_mage", [7, 15], 1, false], ["dark_elf_archmage", [8.5, 16.5], 1, false], ["green_slime", [-4.5, 8.5], 2, false]],
 		"chests": [[[-2.4, 9.4], "chest", 5], [[10.4, 5.6], "urn", 5], [[10.4, 10.4], "sarcophagus", 6], [[10.4, 17.4], "treasure", 7], [[6.6, 17.4], "treasure", 6], [[-6.6, 6.6], "bone_pile", 5]],
 		"item": []},
 	"spider_lair": {"title": "Lair of the Broodmother", "style": "cave", "webs": true, "up": ["underhalls", [-7.5, 11.4]],
 		"rooms": [[0, 0, 2, 2], [0, 2, 1, 5], [-3, 5, 4, 10], [4, 6, 7, 7], [7, 4, 12, 10], [-6, 7, -3, 8], [-9, 5, -6, 10], [8, 10, 10, 13], [6, 13, 12, 19]],
 		"web_patches": [[0.5, 4.0, 1.6], [-1.0, 7.5, 2.2], [2.5, 8.8, 1.8], [5.5, 6.5, 1.4], [9.5, 7.5, 2.4], [-7.5, 7.0, 2.0], [9.0, 11.5, 1.6], [8.0, 15.5, 2.2], [10.5, 17.0, 2.0]],
 		"spawns": [["giant_spider", [1, 7], 3, false], ["giant_spider", [9.5, 6], 2, false], ["giant_spider", [-7.5, 7.5], 2, false], ["giant_spider", [9, 11.5], 1, false],
-			["giant_spider", [7.5, 15], 2, false], ["broodmother", [9, 16.8], 1, false]],
+			["giant_spider", [7.5, 15], 2, false], ["broodmother", [9, 16.8], 1, false], ["giant_bat", [-7.5, 9.0], 2, false]],
 		"chests": [[[11.4, 18.4], "treasure", 7], [[6.6, 18.4], "bone_pile", 6], [[-8.6, 9.4], "bone_pile", 5], [[11.4, 4.6], "urn", 5], [[-2.4, 9.4], "bone_pile", 4]],
 		"item": []},
 }

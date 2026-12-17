@@ -200,6 +200,7 @@ const BASES := {
 	"pearl": {"name": "Pearl", "slot": "", "stackable": true, "material": true, "value": 40, "gem": Color(0.95, 0.93, 0.86)},
 	# ---- v0.13: the Fraying Seals
 	"seck_ichor": {"name": "Seck Ichor", "slot": "", "stackable": true, "material": true, "value": 22, "gem": Color(0.55, 0.2, 0.85)},
+	"warden_seal": {"name": "Warden Corwin's Seal", "slot": "", "material": true, "quest_item": true, "value": 0, "gem": Color(0.5, 1.0, 0.6)},
 	"binding_shard": {"name": "Shard of the Binding", "slot": "", "material": true, "quest_item": true, "value": 0, "gem": Color(0.75, 0.85, 1.0)},
 	"circle_letter": {"name": "Sealed Letter of the Circle", "slot": "", "material": true, "quest_item": true, "value": 0},
 	"lost_ledger": {"name": "Tobin's Lost Ledger", "slot": "", "material": true, "quest_item": true, "value": 0},
@@ -272,6 +273,11 @@ const QUEST_DEFS := {
 			["shard", "Take up the shard the dead were guarding", 1], ["malyth", "Confront the weaver in the Underhalls below Greyholm", 1],
 			["report", "Bring the shard to Lady Ilse Vey", 1]],
 		"reward": {"gold": 500, "xp": 520, "item": "legendary", "mats": {"seck_ichor": 3, "sapphire": 2}}},
+	"act2": {"title": "Act II: The Road to Greyhaven", "giver": "Lady Ilse Vey", "main": true, "sequential": true,
+		"desc": "The shard must go east to the wardens of Greyhaven. The old Legion causeway runs through Mirefen Marsh, where the Circle warden sent to meet you has gone missing - and the marsh folk say the Green Hags are singing again.",
+		"objectives": [["causeway", "Find Warden Corwin's camp on the Mirefen causeway (follow the green light)", 1], ["hags", "Break the coven: slay the Green Hags", 3],
+			["mother", "Defeat Mother Grisel, the Hag Mother", 1], ["corwin", "Free Warden Corwin", 1], ["report", "Tell Lady Vey the causeway is open", 1]],
+		"reward": {"gold": 600, "xp": 700, "item": "rare", "mats": {"emerald": 2, "antidote": 3}}},
 	"goblins": {"title": "Goblin Trouble", "giver": "Lady Ilse Vey",
 		"desc": "Not every goblin is trouble - the treaty clans of the hill towns have traded with the Vey for generations. Grub's band is a free clan that never signed, and it has made camp in the woods west of the north road, raiding travellers. Clear their camp and bring down their chieftain, Grub.",
 		"objectives": [["camp_goblins", "Slay the camp goblins", 6], ["chieftain", "Defeat Chieftain Grub", 1]],
@@ -562,6 +568,9 @@ func roll_loot(level: int, boost: float = 0.0) -> Dictionary:
 	if level >= 3:
 		keys += ["greataxe", "spike_shield"]
 	var base: String = keys[rng.randi() % keys.size()]
+	# v0.19: gloves and boots were a bit too common; re-roll about half of them
+	if BASES[base]["slot"] in ["gloves", "boots"] and rng.randf() < 0.45:
+		base = keys[rng.randi() % keys.size()]
 	if (base == "amulet" or base == "ring") and rarity == 0:
 		rarity = 1
 	return make_item(base, rarity, 1, level)

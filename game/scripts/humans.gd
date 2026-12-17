@@ -55,6 +55,10 @@ const PRESETS := {
 	"orc_chief": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Long", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tint": Color(0.42, 0.3, 0.26), "skin": Color(0.48, 0.68, 0.38), "hair_tint": Color(0.06, 0.06, 0.05), "scale": 1.2},
 	"lizardman": {"body": "Male_Ranger", "head": "Male", "hood": true, "tint": Color(0.42, 0.5, 0.36), "skin": Color(0.3, 0.62, 0.42)},
 	"lizard_shaman": {"body": "Female_Ranger", "head": "Female", "hood": true, "tex": "T_Ranger_3_BaseColor", "tint": Color(0.45, 0.38, 0.55), "skin": Color(0.3, 0.55, 0.68)},
+	# ---- v0.19: the Green Hags of Mirefen (moss-green skin, ragged hood, swamp-dyed rags)
+	"warden": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_SimpleParted", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tint": Color(0.62, 0.62, 0.66), "hair_tint": Color(0.4, 0.3, 0.22)},
+	"hag_mother": {"body": "Female_Peasant", "head": "Female", "hair": "Hair_Long", "brows": "Eyebrows_Female", "hood": true, "tint": Color(0.22, 0.3, 0.16), "skin": Color(0.4, 0.62, 0.3), "hair_tint": Color(0.5, 0.55, 0.45), "scale": 1.25},
+	"green_hag": {"body": "Female_Peasant", "head": "Female", "hair": "Hair_Long", "brows": "Eyebrows_Female", "hood": true, "tint": Color(0.36, 0.42, 0.26), "skin": Color(0.48, 0.7, 0.36), "hair_tint": Color(0.3, 0.34, 0.24), "scale": 0.96},
 	"giant": {"body": "Male_Peasant", "head": "Male", "hair": "Hair_Long", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tint": Color(0.72, 0.62, 0.5), "skin": Color(1.05, 0.88, 0.78), "hair_tint": Color(0.55, 0.26, 0.12)},
 }
 

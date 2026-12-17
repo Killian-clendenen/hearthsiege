@@ -283,12 +283,26 @@ func _rockfall() -> void:
 		r.mesh = sm
 		r.material_override = rock
 		get_parent().add_child(r)
-		var land := c + Vector3(randf_range(-1.2, 1.2), sm.radius * 0.5, randf_range(-1.0, 1.0))
+		var lx := randf_range(-1.2, 1.2)
+		var land := to_global(Vector3(lx, sm.radius * 0.5, randf_range(-1.0, 1.0)))
 		r.global_position = land + Vector3.UP * 4.5
 		r.rotation = Vector3(randf(), randf(), randf()) * 3.0
 		var tw := r.create_tween()
 		tw.tween_interval(i * 0.05)
 		tw.tween_property(r, "global_position", land, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		# v0.19: fallen rocks are solid, but only the ones off to the sides, so the passage stays open
+		if absf(lx) > 0.75:
+			var rad := sm.radius
+			tw.tween_callback(func():
+				var body := StaticBody3D.new()
+				body.collision_layer = 1
+				body.collision_mask = 0
+				var cs := CollisionShape3D.new()
+				var sh := SphereShape3D.new()
+				sh.radius = rad * 0.9
+				cs.shape = sh
+				body.add_child(cs)
+				r.add_child(body))
 	get_tree().create_timer(0.5).timeout.connect(func():
 		if not is_inside_tree():
 			return
