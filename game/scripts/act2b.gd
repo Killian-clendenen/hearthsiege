@@ -11,7 +11,7 @@ const Q := "act2b"
 
 var world: World
 var waystation := Vector3.INF
-var pass := Vector3.INF
+var hpass := Vector3.INF
 var stone := Vector3.INF
 var gate := Vector3.INF
 var beacon: Node3D
@@ -26,17 +26,17 @@ func build() -> void:
 	var start: Vector3 = Layout.VILLAGE
 	if world.act2 and world.act2.coven != Vector3.INF:
 		start = world.act2.coven
-	pass = _pick_pass(start)
-	var dir := pass - Layout.VILLAGE
+	hpass = _pick_pass(start)
+	var dir := hpass - Layout.VILLAGE
 	dir.y = 0
 	dir = dir.normalized()
-	gate = _ground(_clamp_in(pass + dir * 46.0))
-	stone = _ground(pass.lerp(gate, 0.45) + dir.cross(Vector3.UP) * 4.0)
-	waystation = _dry_along(start, pass)
+	gate = _ground(_clamp_in(hpass + dir * 46.0))
+	stone = _ground(hpass.lerp(gate, 0.45) + dir.cross(Vector3.UP) * 4.0)
+	waystation = _dry_along(start, hpass)
 	_build_waystation()
 	_build_stone()
 	_build_gate()
-	_build_milestones([start, waystation, pass, gate])
+	_build_milestones([start, waystation, hpass, gate])
 	_build_beacon()
 
 func _ground(p: Vector3) -> Vector3:
@@ -135,7 +135,7 @@ func _build_stone() -> void:
 
 func _build_gate() -> void:
 	_clear(gate, 14.0)
-	var dir := gate - pass
+	var dir := gate - hpass
 	dir.y = 0
 	var yaw := atan2(dir.x, dir.z)
 	var side := dir.normalized().cross(Vector3.UP)
@@ -233,7 +233,7 @@ func _process(delta: float) -> void:
 		_on_step()
 	var s := step_id()
 	var pp := world.player.global_position
-	if s == "stonemaw" and pp.distance_to(pass) < 140.0 and (boss == null or not is_instance_valid(boss) or boss.dead):
+	if s == "stonemaw" and pp.distance_to(hpass) < 140.0 and (boss == null or not is_instance_valid(boss) or boss.dead):
 		_spawn_boss()
 	elif (s == "greyhaven" or Game.quest_state(Q) == "done") and pp.distance_to(gate) < 140.0:
 		_open_gate()
@@ -248,7 +248,7 @@ func _refresh_beacon() -> void:
 		"waystation":
 			at = waystation
 		"stonemaw":
-			at = pass
+			at = hpass
 		"sealstone":
 			at = stone
 		"greyhaven":
@@ -268,15 +268,15 @@ func on_waystation() -> void:
 func _spawn_boss() -> void:
 	if boss and is_instance_valid(boss) and not boss.dead:
 		return
-	boss = world.make_enemy("stonemaw", pass, "act2b_stonemaw")
+	boss = world.make_enemy("stonemaw", hpass, "act2b_stonemaw")
 	boss.set_meta("act2b", true)
-	boss.territory = pass
+	boss.territory = hpass
 	boss.territory_r = 40.0
 	bats = bats.filter(func(b): return is_instance_valid(b) and not (b as Actor).dead)
 	for i in maxi(3 - bats.size(), 0):
 		var a := i * TAU / 3.0
-		var e := world.make_enemy("giant_bat", pass + Vector3(cos(a) * 8.0, 0, sin(a) * 8.0), "act2b_bats")
-		e.territory = pass
+		var e := world.make_enemy("giant_bat", hpass + Vector3(cos(a) * 8.0, 0, sin(a) * 8.0), "act2b_bats")
+		e.territory = hpass
 		e.territory_r = 40.0
 		bats.append(e)
 
@@ -311,7 +311,7 @@ func _open_gate() -> void:
 func _spawn_corwin() -> void:
 	if corwin and is_instance_valid(corwin):
 		return
-	var dir := gate - pass
+	var dir := gate - hpass
 	dir.y = 0
 	var at := gate - dir.normalized() * 3.0
 	corwin = world._npc("Warden Corwin", "human:warden", at - Vector3(world.ox, 0, world.oz), atan2(-dir.x, -dir.z), ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"], 0.0)

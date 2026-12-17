@@ -3243,8 +3243,8 @@ func _peaks192_test() -> void:
 	var hero: Actor = world.player
 	var b: Act2b = world.act2b
 	world.god_mode = true
-	ok(b != null and b.pass != Vector3.INF and b.gate != Vector3.INF, "the Hollow Peaks road is laid out")
-	ok(Layout.biome_at(b.pass.x, b.pass.z) == Layout.Biome.HILLS and b.pass.distance_to(Layout.VILLAGE) > 180.0, "the Hollow Pass is up in the hills, far from Hearthvale")
+	ok(b != null and b.hpass != Vector3.INF and b.gate != Vector3.INF, "the Hollow Peaks road is laid out")
+	ok(Layout.biome_at(b.hpass.x, b.hpass.z) == Layout.Biome.HILLS and b.hpass.distance_to(Layout.VILLAGE) > 180.0, "the Hollow Pass is up in the hills, far from Hearthvale")
 	var ms := world.find_children("Milestone*", "", false, false).size()
 	ok(ms >= 4, "Legion milestones mark the road (%d)" % ms)
 	ok(await wait_until(func(): return Game.quest_state("act2b") == "active", 3.0), "Act II part two starts once the causeway is open")
@@ -3266,7 +3266,7 @@ func _peaks192_test() -> void:
 	b.on_stone()
 	world.ui.close_lore()
 	ok(b.step_id() == "greyhaven" and b.stone_glow.light_energy > 1.0, "Corwin's seal wakes the stone")
-	await go(b.gate - (b.gate - b.pass).normalized() * 7.0)
+	await go(b.gate - (b.gate - b.hpass).normalized() * 7.0)
 	await secs(0.8)
 	ok(b.corwin != null and is_instance_valid(b.corwin) and bool(b.gate_bars.get_meta("open", false)), "the gate is drawn up and Corwin waits there")
 	var g0 := Game.gold
