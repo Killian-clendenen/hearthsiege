@@ -459,10 +459,15 @@ func ensure_built(iid: String) -> Node3D:
 	var fm: Material = floor_mat if floor_mat else Assets.flat(Color(0.2, 0.2, 0.2))
 	for c in cells.keys():
 		var slab := _box(root, Vector3(CELL + 0.02, 0.5, CELL + 0.02), o + Vector3(c.x * CELL + 2, -0.27, c.y * CELL + 2), fm, true)
-		if style == "crypt":
+		if style == "crypt" or style == "cave":
 			slab.visible = false
 	# walls on every open edge (the secret cell gets walls too, plus its sliding stone)
 	var dirs := [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
+	var cave_st := SurfaceTool.new()
+	cave_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cave_bodies := Node3D.new()
+	cave_bodies.name = "CaveWallBodies"
+	root.add_child(cave_bodies)
 	var crypt_walls := ["wall", "wall", "wall_cracked", "wall", "wall_pillar"]
 	var wall_xf := {}
 	var n_edge := 0
@@ -490,6 +495,8 @@ func ensure_built(iid: String) -> Node3D:
 				b.position = e + Vector3.UP * 3.0
 				b.rotation.y = lyaw
 				root.add_child(b)
+			elif style == "cave":
+				_cave_wall(cave_st, cave_bodies, cells, c, dv, e, 5.2)
 			else:
 				var thick := 0.8 if style == "cave" else 0.5
 				var wm := _box(root, Vector3(4.2, WALL_H if style != "cave" else 5.0, thick), e + Vector3(0, (WALL_H if style != "cave" else 5.0) * 0.5, 0) + Vector3(dv.x, 0, dv.y) * 0.1, wall_mat, true, lyaw)
@@ -522,6 +529,33 @@ func ensure_built(iid: String) -> Node3D:
 					lt.light_color = Color(1.0, 0.62, 0.32) if not plan.get("dark", false) else Color(0.62, 0.36, 1.0)
 	for wn in wall_xf:
 		Assets.scatter(root, Assets.model_path("dungeon", wn), wall_xf[wn], true)
+	if style == "cave":
+		cave_st.generate_normals()
+		var cwm := MeshInstance3D.new()
+		cwm.name = "CaveWalls"
+		cwm.mesh = cave_st.commit()
+		cwm.material_override = wall_mat
+		root.add_child(cwm)
+		var fst := SurfaceTool.new()
+		fst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for c in cells.keys():
+			_cave_floor(fst, o, c)
+		fst.generate_normals()
+		var cfm := MeshInstance3D.new()
+		cfm.name = "CaveFloor"
+		cfm.mesh = fst.commit()
+		cfm.material_override = floor_mat
+		root.add_child(cfm)
+	else:
+		# v0.17: chamfer outside corners of built rooms
+		var hh := 6.0 if style == "crypt" else WALL_H
+		for c in cells.keys():
+			if c == sc or c == Vector2i(0, 0):
+				continue
+			for dx in [-1, 1]:
+				for dz in [-1, 1]:
+					if not cells.has(c + Vector2i(dx, 0)) and not cells.has(c + Vector2i(0, dz)):
+						_chamfer(root, wall_mat if wall_mat else Assets.pbr("stone", 0.4), o + Vector3(c.x * CELL + 2, 0, c.y * CELL + 2), dx, dz, hh, style)
 	# soft fill light in every room so the rooms read even without torches nearby
 	for r in plan["rooms"]:
 		var sx: float = (r[2] - r[0]) * CELL
@@ -693,7 +727,11 @@ func _decorate(iid: String, root: Node3D, plan: Dictionary, cells: Dictionary, s
 					pr = ["nature", "mushrooms"]
 				else:
 					break
-			var p := o + Vector3(c.x * CELL + 2, 0, c.y * CELL + 2) + Vector3(dv.x, 0, dv.y) * 1.35 + Vector3(dv.y, 0, dv.x) * rng.randf_range(-1.0, 1.0)
+			var side := Vector3(dv.y, 0, dv.x) * rng.randf_range(-1.0, 1.0)
+			var p := o + Vector3(c.x * CELL + 2, 0, c.y * CELL + 2) + Vector3(dv.x, 0, dv.y) * 1.35 + side
+			if style == "cave":   # v0.17: up against the rock skin, wherever it stands
+				var edge_pt := o + Vector3(c.x * CELL + 2, 0, c.y * CELL + 2) + Vector3(dv.x, 0, dv.y) * 2.0 + side
+				p = edge_pt - Vector3(dv.x, 0, dv.y) * (cave_inset(edge_pt) + 0.75)
 			var m := Assets.model(pr[0], pr[1])
 			m.position = p
 			m.rotation.y = atan2(-dv.x, -dv.y) + (rng.randf_range(-0.3, 0.3) if style == "cave" else 0.0)
@@ -791,6 +829,143 @@ func outside_point() -> Vector3:
 
 ## v0.8.1: party members standing in spider webs are slowed.
 var _web_note_t := -100.0
+var _cave_noise: FastNoiseLite
+
+# ================================================================== v0.17 organic caves
+## Dad: "more natural looking instead of square and rectangle shaped rooms". Cave walls are a
+## noise-displaced rock skin over the 4 m grid: they bulge in and out (passages vary in width),
+## lean in towards the top and have ragged crowns; floors are lumpy. Collision follows the skin
+## (three boxes per wall edge, set at the skin's innermost point at body height). Openings stay
+## full width: the skin tapers to the grid line where a wall turns away into a passage.
+const CAVE_INSET := 0.85
+
+func _noise() -> FastNoiseLite:
+	if _cave_noise == null:
+		_cave_noise = FastNoiseLite.new()
+		_cave_noise.seed = 9173
+		_cave_noise.frequency = 0.22
+		_cave_noise.fractal_octaves = 3
+	return _cave_noise
+
+## How far the rock skin stands in from the grid line at a point on the wall (0..CAVE_INSET).
+func cave_inset(p: Vector3) -> float:
+	var n := _noise().get_noise_2d(p.x * 0.7, p.z * 0.7) * 0.5 + 0.5
+	return clampf(0.1 + n * CAVE_INSET, 0.1, CAVE_INSET)
+
+func _cave_wall(st: SurfaceTool, bodies: Node3D, cells: Dictionary, c: Vector2i, dv: Vector2i, e: Vector3, h: float) -> void:
+	var t := Vector3(1, 0, 0) if dv.y != 0 else Vector3(0, 0, 1)
+	var tv := Vector2i(int(t.x), int(t.z))
+	var nrm := -Vector3(dv.x, 0, dv.y)   # into the room
+	# taper ends that open into a passage (the wall turns away there)
+	var open_lo := cells.has(c - tv) and cells.has(c - tv + dv)
+	var open_hi := cells.has(c + tv) and cells.has(c + tv + dv)
+	var nu := 10
+	var nv := 7
+	var grid := []
+	for iu in nu + 1:
+		var u := -2.3 + 4.6 * float(iu) / nu
+		var row := []
+		for iv in nv + 1:
+			var v := h * float(iv) / nv
+			var base := e + t * u
+			var ins := cave_inset(base)
+			var taper := 1.0
+			if open_lo and u < -1.0:
+				taper = clampf((u + 2.0) / 1.0, 0.0, 1.0)
+			if open_hi and u > 1.0:
+				taper = minf(taper, clampf((2.0 - u) / 1.0, 0.0, 1.0))
+			var vf := v / h
+			var bulge := _noise().get_noise_3d(base.x * 1.3, v * 1.1, base.z * 1.3) * 0.35
+			var lean := vf * vf * 1.4          # overhang near the top
+			var d := (ins + bulge * (0.4 + vf)) * taper + lean * maxf(taper, 0.35) - 0.25 * (1.0 - taper)
+			var crown := 0.0
+			if iv == nv:
+				crown = _noise().get_noise_2d(base.x * 2.1, base.z * 2.1) * 1.2
+			var uu := u
+			if (open_lo and u < -2.0) or (open_hi and u > 2.0):
+				uu = clampf(u, -2.0, 2.0)
+			row.append(e + t * uu + Vector3.UP * (v + crown) + nrm * d)
+		grid.append(row)
+	for iu in nu:
+		for iv in nv:
+			var a: Vector3 = grid[iu][iv]
+			var b: Vector3 = grid[iu + 1][iv]
+			var cc: Vector3 = grid[iu + 1][iv + 1]
+			var dd: Vector3 = grid[iu][iv + 1]
+			# wind so the face looks into the room
+			var face := (b - a).cross(dd - a)
+			if face.dot(nrm) < 0.0:
+				st.add_vertex(a); st.add_vertex(b); st.add_vertex(cc)
+				st.add_vertex(a); st.add_vertex(cc); st.add_vertex(dd)
+			else:
+				st.add_vertex(a); st.add_vertex(cc); st.add_vertex(b)
+				st.add_vertex(a); st.add_vertex(dd); st.add_vertex(cc)
+	# collision: three segments, each at the skin's innermost point between ankle and head height
+	for k in 3:
+		var u0 := -2.0 + k * (4.0 / 3.0)
+		var mid := u0 + 2.0 / 3.0
+		var dmin := 99.0
+		for su in 4:
+			var uu2 := u0 + (4.0 / 3.0) * su / 3.0
+			var base2 := e + t * uu2
+			var taper2 := 1.0
+			if open_lo and uu2 < -1.0:
+				taper2 = clampf((uu2 + 2.0) / 1.0, 0.0, 1.0)
+			if open_hi and uu2 > 1.0:
+				taper2 = minf(taper2, clampf((2.0 - uu2) / 1.0, 0.0, 1.0))
+			for vv in [0.3, 1.0, 1.8]:
+				var bl := _noise().get_noise_3d(base2.x * 1.3, vv * 1.1, base2.z * 1.3) * 0.35
+				var vf2 := vv / h
+				var dd2 := (cave_inset(base2) + bl * (0.4 + vf2)) * taper2 + vf2 * vf2 * 1.4 * maxf(taper2, 0.35) - 0.25 * (1.0 - taper2)
+				dmin = minf(dmin, dd2)
+		var b := StaticBody3D.new()
+		b.collision_layer = 1
+		b.collision_mask = 0
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(4.0 / 3.0 + 0.05, h, 1.2)
+		cs.shape = bs
+		b.add_child(cs)
+		b.position = e + t * mid + Vector3.UP * h * 0.5 + nrm * (dmin - 0.6)
+		b.rotation.y = 0.0 if dv.y != 0 else PI * 0.5
+		bodies.add_child(b)
+
+## Lumpy cave floor over the flat collision slabs (dips more than bumps, so feet don't float).
+func _cave_floor(st: SurfaceTool, o: Vector3, c: Vector2i) -> void:
+	var n := 6
+	var pts := []
+	for ix in n + 1:
+		var row := []
+		for iz in n + 1:
+			var x := o.x + c.x * CELL + CELL * float(ix) / n
+			var z := o.z + c.y * CELL + CELL * float(iz) / n
+			var hgt := _noise().get_noise_2d(x * 1.7, z * 1.7) * 0.11 - 0.03
+			row.append(Vector3(x, o.y + hgt, z))
+		pts.append(row)
+	for ix in n:
+		for iz in n:
+			var a: Vector3 = pts[ix][iz]
+			var b: Vector3 = pts[ix + 1][iz]
+			var cc: Vector3 = pts[ix + 1][iz + 1]
+			var d: Vector3 = pts[ix][iz + 1]
+			st.add_vertex(a); st.add_vertex(cc); st.add_vertex(b)
+			st.add_vertex(a); st.add_vertex(d); st.add_vertex(cc)
+
+## v0.17: built rooms (crypts, keeps, houses) lose their square corners: a slanted chamfer in
+## every outside corner, so rooms read as octagonal halls rather than boxes.
+func _chamfer(root: Node3D, mat: Material, center: Vector3, dx: int, dz: int, h: float, style: String) -> void:
+	var corner := center + Vector3(dx * 2.0, 0, dz * 2.0)
+	var inward := -Vector3(dx, 0, dz).normalized()
+	var pos := corner + inward * 0.55
+	var yaw := atan2(float(dx), float(dz)) + PI * 0.5
+	if style == "crypt":
+		var col := Assets.model("dungeon", "pillar")
+		col.position = corner + inward * 0.75
+		root.add_child(col)
+		Assets.cyl_body(root, 0.45, h).position = corner + inward * 0.75
+		return
+	_box(root, Vector3(1.9, h, 0.7), pos + Vector3.UP * h * 0.5, mat, true, yaw)
+
 func _webs_tick() -> void:
 	var webs := get_tree().get_nodes_in_group("webs")
 	if webs.is_empty():

@@ -1494,6 +1494,8 @@ func run(m) -> void:
 	await _inventory_test()
 	print("[v0.15 building and siege]")
 	await _siege_test()
+	print("[v0.17 interiors and camera]")
+	await _interiors17_test()
 
 	print("== RESULT: %d passed, %d failed ==" % [passed, failed])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path))
@@ -2617,3 +2619,87 @@ func _siege_test() -> void:
 
 func ui_open_bench(_wb: BuildPiece) -> void:
 	pass
+
+
+func _interiors17_test() -> void:
+	var lm: Landmarks = world.landmarks
+	var rig: CameraRig = main.rig
+	ok(main.ui.party_frames.size() >= 7, "party frames for you and up to six followers")
+	for iid in ["cave", "spider_lair"]:
+		lm.enter(iid, false)
+		await secs(0.4)
+		var root: Node3D = lm.built[iid]
+		var walls: MeshInstance3D = root.get_node_or_null("CaveWalls")
+		var bodies: Node3D = root.get_node_or_null("CaveWallBodies")
+		ok(walls != null and walls.mesh != null and walls.mesh.get_faces().size() > 3000 and bodies != null and bodies.get_child_count() > 20 and root.get_node_or_null("CaveFloor") != null, "%s: organic rock walls (%d faces) and a lumpy floor" % [iid, (walls.mesh.get_faces().size() / 3) if walls and walls.mesh else 0])
+		# every opening between two open cells stays passable (no rock skin or prop across it)
+		var plan: Dictionary = Landmarks.PLANS[iid]
+		var cells := {}
+		for r in plan["rooms"]:
+			for x in range(r[0], r[2]):
+				for z in range(r[1], r[3]):
+					cells[Vector2i(x, z)] = true
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var space := world.get_world_3d().direct_space_state
+		var blocked := 0
+		var tried := 0
+		var first_block := ""
+		for c in cells.keys():
+			for dv in [Vector2i(1, 0), Vector2i(0, 1)]:
+				if not cells.has(c + dv):
+					continue
+				tried += 1
+				var a := lm.cell_pos(iid, c.x, c.y) + Vector3.UP * 1.0
+				var b := lm.cell_pos(iid, c.x + dv.x, c.y + dv.y) + Vector3.UP * 1.0
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1))
+				if not hit.is_empty():
+					var col: Node = hit.collider
+					if col.get_parent() and (col.get_parent().name == "CaveWallBodies" or col.name == "PropCollider"):
+						blocked += 1
+						if first_block == "":
+							first_block = "%s->%s" % [c, c + dv]
+		ok(tried > 10 and blocked == 0, "%s: all %d cell-to-cell passages stay open (blocked: %d %s)" % [iid, tried, blocked, first_block])
+		# widths vary
+		var ins := []
+		for i in 12:
+			ins.append(lm.cave_inset(lm.origin_of(iid) + Vector3(i * 3.1, 0, i * 1.7)))
+		ok(ins.max() - ins.min() > 0.25, "%s: walls bulge in and out (inset %.2f..%.2f m)" % [iid, ins.min(), ins.max()])
+		lm.leave(false)
+		await secs(0.3)
+	# castle rooms get chamfered corners
+	lm.enter("keep", false)
+	await secs(0.3)
+	# over-the-shoulder camera
+	var keep_g := Game.graphics
+	Game.graphics = 2
+	await secs(1.5)
+	var look := rig.focus + Vector3.UP * 1.65
+	var cam_h := rig.cam.global_position.y - rig.focus.y
+	ok(rig.indoor_k > 0.99 and cam_h < 3.5 and rig.cam.global_position.distance_to(rig.focus) < 7.5, "inside: the camera drops to over the shoulder (%.1f m up, %.1f m back)" % [cam_h, rig.cam.global_position.distance_to(rig.focus)])
+	var space2 := world.get_world_3d().direct_space_state
+	var cam_hit := space2.intersect_ray(PhysicsRayQueryParameters3D.create(look, rig.cam.global_position, 1))
+	ok(cam_hit.is_empty(), "no wall between the camera and the hero")
+	# walk the hero into a corner facing out: the camera pulls in rather than going through rock
+	rig.want_yaw = rig.yaw
+	var wall_test_pos := lm.cell_pos("keep", 0.0, 0.0) + Vector3(-1.2, 0.1, -1.2)
+	world.player.place_at(wall_test_pos)
+	world.player.face_yaw = PI * 0.25 + PI
+	rig.yaw = PI * 1.25
+	rig.want_yaw = PI * 1.25
+	rig._manual_turn_t = 5.0
+	await secs(0.5)
+	var hit2 := space2.intersect_ray(PhysicsRayQueryParameters3D.create(rig.focus + Vector3.UP * 1.65 + Vector3(cos(rig.yaw), 0, -sin(rig.yaw)) * 0.75, rig.cam.global_position, 1))
+	ok(hit2.is_empty(), "with a wall behind, the camera stays on the room side (%.1f m back)" % rig.cam.global_position.distance_to(rig.focus))
+	ok(world.get_meta("indoor_shadows", 0) >= 1 and world.env.ssao_intensity > 2.0 and get_viewport().texture_mipmap_bias < 0.0, "inside: torch shadows (%d), stronger SSAO and sharper textures" % world.get_meta("indoor_shadows", 0))
+	# mouse aim still works: the ray under the screen centre hits the floor in front of the hero
+	var vp_size := get_viewport().get_visible_rect().size
+	var from := rig.cam.project_ray_origin(vp_size * Vector2(0.5, 0.75))
+	var dir := rig.cam.project_ray_normal(vp_size * Vector2(0.5, 0.75))
+	var aim := space2.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + dir * 60.0, 1))
+	ok(not aim.is_empty() and (aim.position as Vector3).distance_to(world.player.global_position) < 15.0, "mouse aim picks the floor near the hero")
+	lm.leave(false)
+	await secs(1.6)
+	ok(rig.indoor_k < 0.01 and rig.cam.global_position.y - rig.focus.y > 6.0, "outside again: back to the overhead view")
+	ok(world.get_meta("indoor_shadows", 0) >= 0 and get_viewport().texture_mipmap_bias == 0.0, "outside: normal graphics settings")
+	Game.graphics = keep_g

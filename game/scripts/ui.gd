@@ -309,7 +309,7 @@ func _refresh_party_frames() -> void:
 	for i in party_frames.size():
 		var a = w.player if i == 0 else (w.companions[i - 1] if i - 1 < w.companions.size() else null)
 		party_frames[i]["actor"] = a
-		party_frames[i]["name"].text = "You" if i == 0 else (a.display_name if a else "")
+		party_frames[i]["name"].text = "You" if i == 0 else ((a.display_name + ("  (home)" if (a as Actor).garrison else "")) if a else "")
 		party_frames[i]["panel"].visible = a != null and is_instance_valid(a)
 	for i in pw_tabs.size():
 		var b: Button = pw_tabs[i]
@@ -338,9 +338,9 @@ func _build_hud() -> void:
 	# --- party frames (top-left)
 	var pv := VBoxContainer.new()
 	pv.position = Vector2(16, 16)
-	pv.add_theme_constant_override("separation", 6)
+	pv.add_theme_constant_override("separation", 4)
 	hud.add_child(pv)
-	for i in 5:
+	for i in 7:   # v0.17: you + every follower (up to six)
 		var p := PanelContainer.new()
 		var sb := Game.panel_style(0.82)
 		sb.set_content_margin_all(8)
@@ -352,7 +352,7 @@ func _build_hud() -> void:
 		p.add_child(v)
 		var top := HBoxContainer.new()
 		v.add_child(top)
-		var nm := _label("", 20 if i == 0 else 17, "title", Color(0.98, 0.86, 0.6))
+		var nm := _label("", 20 if i == 0 else 16, "title", Color(0.98, 0.86, 0.6))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(nm)
 		var lv := _label("", 15, "bold", Color(0.8, 0.75, 0.65))

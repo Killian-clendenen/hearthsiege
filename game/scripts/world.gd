@@ -304,7 +304,69 @@ func _build_environment() -> void:
 var water_normals := []
 var water_mat: ShaderMaterial
 
+## v0.17 (Dad: "sharpen the graphics to make up the difference"): inside, the nearest torches
+## cast real shadows, ambient occlusion is stronger and texture detail is pushed. Outside it's
+## back to the normal settings.
+var _gfx_t := 0.0
+var _indoor_on := false
+var _shadow_lights: Array = []
+func _indoor_gfx(delta: float) -> void:
+	_gfx_t -= delta
+	if _gfx_t > 0.0:
+		return
+	_gfx_t = 0.5
+	var inside := zone == "dungeon"
+	var g := Game.graphics
+	if inside != _indoor_on:
+		_indoor_on = inside
+		env.ssao_intensity = 2.6 if inside else 2.0
+		env.ssao_radius = 1.4 if inside else 1.0
+		env.ssao_detail = 0.8 if inside else 0.5
+		env.ssil_enabled = g >= 2 or (inside and g >= 1)
+		var vp := get_viewport()
+		if vp:
+			vp.texture_mipmap_bias = -0.6 if inside and g >= 1 else 0.0
+			vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if g >= 1 else Viewport.ANISOTROPY_4X
+			if inside and g >= 1:
+				vp.msaa_3d = Viewport.MSAA_4X
+				vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if g == 1 else Viewport.SCREEN_SPACE_AA_DISABLED
+			else:
+				vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][g]
+				vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if g == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
+		if not inside:
+			for l in _shadow_lights:
+				if is_instance_valid(l):
+					(l as Light3D).shadow_enabled = false
+			_shadow_lights.clear()
+	if not inside or landmarks == null:
+		return
+	# torch shadows: the nearest few lights in this interior
+	var want := [0, 3, 6][g]
+	var root: Node3D = landmarks.built.get(landmarks.inside) if landmarks.inside != "" else null
+	if root == null or not is_instance_valid(root):
+		return
+	var lights := root.find_children("*", "OmniLight3D", true, false)
+	var pp := player.global_position
+	lights.sort_custom(func(a, b): return (a as Node3D).global_position.distance_squared_to(pp) < (b as Node3D).global_position.distance_squared_to(pp))
+	var now := []
+	for i in mini(want, lights.size()):
+		var l := lights[i] as OmniLight3D
+		if l.global_position.distance_to(pp) > 26.0:
+			break
+		now.append(l)
+		if not l.shadow_enabled:
+			l.shadow_enabled = true
+			l.shadow_bias = 0.08
+			l.shadow_normal_bias = 1.5
+			l.shadow_blur = 1.2
+	for l in _shadow_lights:
+		if is_instance_valid(l) and not now.has(l):
+			(l as Light3D).shadow_enabled = false
+	_shadow_lights = now
+	set_meta("indoor_shadows", now.size())
+
 func apply_graphics() -> void:
+	_indoor_on = not (zone == "dungeon")   # v0.17: re-apply the indoor settings next tick
 	var g := Game.graphics
 	env.ssao_enabled = g >= 1
 	env.ssil_enabled = g >= 2
@@ -2180,6 +2242,7 @@ func _process(delta: float) -> void:
 		return
 	_update_daylight(delta)
 	_update_zone(delta)
+	_indoor_gfx(delta)
 	build.update_cutaway(player.global_position)
 	if fireflies:
 		fireflies.global_position = player.global_position
