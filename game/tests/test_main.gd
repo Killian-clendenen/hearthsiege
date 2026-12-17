@@ -693,7 +693,7 @@ func run(m) -> void:
 	print("[quest board]")
 	p = world.player
 	ok(world.quest_board != null and Layout.in_safe(world.quest_board.global_position, 0.0), "quest board stands in Hearthvale")
-	ok(Game.BOUNTIES.size() >= 4 and Game.BOUNTIES.size() <= 6, "%d bounties posted" % Game.BOUNTIES.size())
+	ok(Game.BOUNTIES.size() >= 4 and Game.BOUNTIES.size() <= 8, "%d bounties posted" % Game.BOUNTIES.size())
 	world.quest_board.interact(p)
 	ok(ui.board_panel.visible and "Wolf Cull" in ui.board_text, "clicking the board lists the bounties")
 	ok(not ui.dialog_panel.visible and ui.board_panel.size.x <= 900 and ui.board_panel.size.y <= 760, "quest board is a sized window (%s)" % str(ui.board_panel.size))

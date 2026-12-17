@@ -2,10 +2,21 @@
 
 *Defend the Reach. Build a home. Mind the seals.*
 
-**Version 0.19.1**
+**Version 0.19.2**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.19.2 (depth, part three: radiant contracts and the Hollow Peaks)
+- **Radiant contracts** (`Game.RADIANT_POOLS`, `radiant_offer`, `quest_objectives`, `quest_reward`):
+  `r_contract` on the Hearthvale board and `r_patrol` (opens once Corwin is free) roll a quarry
+  group, count, place and purse each time. A fresh offer is posted after each one is done, and the
+  same quarry never comes up twice in a row. Kills count by `Game.radiant_group(enemy_type)`.
+- **Act II, part two** (`scripts/act2b.gd`): Legion milestones from the marsh to a waystation, then
+  Stonemaw (troll boss, regenerates unless burned) and bats in the Hollow Pass on the highest hill
+  ground. Corwin's seal wakes the Seck seal stone, and Corwin waits at the gate of Greyhaven.
+- **Size pass:** marsh vipers 0.62 → 0.44 (their reared pose read as a green column), Viper Queen
+  1.25 → 0.95, green slimes 0.55 → 0.75.
 
 ## What's new in 0.19.1 (depth, part two: deep levels, secrets and puzzles)
 - **Bigger levels:** Greyholm Catacombs (15 rooms, ~164 cells) and Fort Varn Keep (16 rooms) roughly
