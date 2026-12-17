@@ -663,7 +663,9 @@ var poison_dps := 0.0
 var _poison_tick := 0.0
 
 func apply_poison(dps: float, dur: float, src: Actor = null) -> void:
-	if dead:
+	if dead or net_peer != 0 or net_mirror:
+		return
+	if team == Team.PARTY and Game.world and Game.world.god_mode:
 		return
 	if kind == "player":
 		var res := clampf(Game.gear_mod("poison_res") / 100.0, 0.0, 0.85)

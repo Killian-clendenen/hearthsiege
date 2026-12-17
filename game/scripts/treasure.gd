@@ -143,8 +143,56 @@ func _build_model() -> void:
 			dirt.height = 0.08
 			_mesh(model, dirt, _mat(Color(0.3, 0.25, 0.2)), Vector3(0, 0.03, 0))
 
+## v0.18: some chests are locked (Thievery + lockpicking gloves) or hide a poison needle.
+var lock := 0              # 0 none, 1 simple, 2 sturdy, 3 masterwork
+var needle: Trap = null
+var _pick_cd := 0.0
+const LOCK_NAMES := ["", "simple", "sturdy", "masterwork"]
+
+func add_lock(tier: int) -> void:
+	if not Game.flags.get("lock_" + chest_id, false) and not opened:
+		lock = tier
+
+func add_needle(lvl: int) -> void:
+	if opened:
+		return
+	needle = Trap.new()
+	needle.setup("needle_" + chest_id, "needle", lvl)
+	add_child(needle)
+	needle.position = Vector3(0.0, 0.62 if kind == "treasure" else 0.55, 0.42)
+
+func lock_chance() -> float:
+	return clampf(0.4 + 0.06 * Trap.thievery() + Game.gear_mod("lockpick") / 100.0 - 0.12 * lock, 0.08, 0.95)
+
 func interact_name() -> String:
+	if needle and needle.armed and needle.detected:
+		return "Disarm poison needle (%d%%)" % int(round(needle.disarm_chance() * 100.0))
+	if lock > 0:
+		return "Pick %s lock (%d%%)" % [LOCK_NAMES[lock], int(round(lock_chance() * 100.0))]
 	return NAMES.get(kind, "Open")
+
+func _process(delta: float) -> void:
+	if _pick_cd > 0.0:
+		_pick_cd -= delta
+
+func try_pick(_by: Actor) -> bool:
+	if lock <= 0:
+		return true
+	if _pick_cd > 0.0:
+		return false
+	_pick_cd = 1.2
+	if randf() < lock_chance():
+		Game.flags["lock_" + chest_id] = true
+		Game.add_skill_xp("thievery", 10.0 + 6.0 * lock)
+		Game.flags["locks_picked"] = int(Game.flags.get("locks_picked", 0)) + 1
+		Audio.play_at("chain_01", global_position, -4.0, 0.3, 1.4)
+		Fx.number(global_position + Vector3.UP * 1.4, "Unlocked", Color(0.7, 1.0, 0.6))
+		lock = 0
+		return true
+	Game.add_skill_xp("thievery", 2.0)
+	Audio.play_at("ui_click_002", global_position, -2.0, 0.2, 0.7)
+	Fx.number(global_position + Vector3.UP * 1.4, "The pick slips", Color(1, 0.8, 0.5))
+	return false
 
 func interact_reach() -> float:
 	return 2.4 if kind in ["treasure", "sarcophagus"] else 2.0
@@ -152,6 +200,13 @@ func interact_reach() -> float:
 func interact(_by: Actor) -> void:
 	if opened:
 		return
+	if needle and needle.armed and needle.detected:
+		needle.try_disarm(_by)
+		return
+	if lock > 0 and not try_pick(_by):
+		return
+	if needle and needle.armed:
+		needle.trigger(_by)
 	opened = true
 	remove_from_group("interactable")
 	Game.flags["chest_" + chest_id] = true

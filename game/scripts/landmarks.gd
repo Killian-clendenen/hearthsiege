@@ -630,6 +630,7 @@ func ensure_built(iid: String) -> Node3D:
 		var tc := PoiBuilder.container("int_%s_%d" % [iid, k], ch[1], ch[2], p + Vector3(0, 0.01, 0), randf() * 0.4 - 0.2)
 		tc.reparent(root)
 		k += 1
+	_place_traps(iid, plan, root)
 	var item: Array = plan.get("item", [])
 	if not item.is_empty() and not Game.flags.get("got_" + item[0], false) and Game.count_item(item[0]) == 0:
 		var l := world.drop_item(cell_pos(iid, item[1][0] - 0.5, item[1][1] - 0.5), Game.make_item(item[0], 3))
@@ -655,6 +656,82 @@ func ensure_built(iid: String) -> Node3D:
 	Assets.cutaway(root)
 	world.navs.invalidate(Rect2(o.x - 80, o.z - 80, 160, 160))
 	return root
+
+## v0.18: traps. Tripwires across narrow passages, pressure plates in big rooms (clear of chests,
+## spawns and stairs), and locks / poison needles on the better containers. All deterministic per
+## interior so a reload finds the same ones; disarmed or sprung traps stay that way (Game.flags).
+func _place_traps(iid: String, plan: Dictionary, root: Node3D) -> void:
+	if plan.get("no_traps", false):
+		return
+	var lvl := 2
+	for ch in plan["chests"]:
+		lvl = maxi(lvl, int(ch[2]))
+	# containers
+	var k := 0
+	for tc in root.get_children():
+		if tc is TreasureChest:
+			var c := tc as TreasureChest
+			if c.kind in ["treasure", "chest", "sarcophagus"] and not c.opened:
+				var h := absi(hash(c.chest_id))
+				if h % 100 < 35:
+					c.add_needle(c.level)
+				if (h / 100) % 100 < 40:
+					c.add_lock(clampi(1 + c.level / 3, 1, 3))
+			k += 1
+	# keep-clear points (in plan cells)
+	var avoid: Array[Vector2] = [Vector2(0.5, 0.3)]
+	for ch in plan["chests"]:
+		avoid.append(Vector2(ch[0][0], ch[0][1]))
+	for sp in plan["spawns"]:
+		avoid.append(Vector2(sp[1][0], sp[1][1]))
+	for st in plan.get("stairs", []):
+		avoid.append(Vector2(st[1][0], st[1][1]))
+	for stn in plan.get("stones", []):
+		avoid.append(Vector2(stn[0][0], stn[0][1]))
+	if plan.has("secret"):
+		avoid.append(Vector2(plan["secret"]["cell"][0] + 0.5, plan["secret"]["cell"][1] + 0.5))
+	var item: Array = plan.get("item", [])
+	if not item.is_empty():
+		avoid.append(Vector2(item[1][0], item[1][1]))
+	var placed := 0
+	var rooms: Array = plan["rooms"]
+	for i in range(1, rooms.size()):
+		if placed >= 4:
+			break
+		var r: Array = rooms[i]
+		var w := float(r[2] - r[0])
+		var d := float(r[3] - r[1])
+		var roll := absi(hash(iid + "_trap_" + str(i))) % 100
+		var at := Vector2((r[0] + r[2]) * 0.5, (r[1] + r[3]) * 0.5)
+		var tkind := ""
+		var yaw := 0.0
+		if w == 1.0 and d >= 2.0 and roll < 65:
+			tkind = "tripwire"
+		elif d == 1.0 and w >= 2.0 and roll < 65:
+			tkind = "tripwire"
+			yaw = PI * 0.5
+		elif w >= 3.0 and d >= 3.0 and roll < 50:
+			tkind = "plate"
+			at += Vector2(0.6 if roll % 2 == 0 else -0.6, 0.4)
+		if tkind == "":
+			continue
+		var clear := true
+		for av in avoid:
+			if av.distance_to(at) < 1.1:
+				clear = false
+		if not clear:
+			continue
+		var t := Trap.new()
+		t.span = 3.0 if style_of(plan) != "cave" else 2.6
+		t.setup("%s_%d" % [iid, i], tkind, lvl)
+		root.add_child(t)
+		t.global_position = cell_pos(iid, at.x - 0.5, at.y - 0.5) + Vector3(0, 0.02, 0)
+		t.rotation.y = yaw
+		avoid.append(at)
+		placed += 1
+
+func style_of(plan: Dictionary) -> String:
+	return str(plan.get("style", ""))
 
 ## v0.16: clutter that never needs a collider (you can brush past it).
 const SMALL_PROPS := ["candle_triple", "mushrooms", "mushroom_shelf", "banner_thin_green", "banner_red", "chair", "stool", "barrel_small", "cobweb"]
