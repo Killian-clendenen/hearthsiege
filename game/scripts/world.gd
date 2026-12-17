@@ -310,6 +310,7 @@ var water_mat: ShaderMaterial
 var _gfx_t := 0.0
 var _indoor_on := false
 var _shadow_lights: Array = []
+var _lantern: OmniLight3D
 func _indoor_gfx(delta: float) -> void:
 	_gfx_t -= delta
 	if _gfx_t > 0.0:
@@ -338,6 +339,16 @@ func _indoor_gfx(delta: float) -> void:
 				if is_instance_valid(l):
 					(l as Light3D).shadow_enabled = false
 			_shadow_lights.clear()
+	# a soft lantern glow around the hero indoors, so the low camera can read the rock
+	if _lantern == null:
+		_lantern = OmniLight3D.new()
+		_lantern.light_color = Color(1.0, 0.82, 0.6)
+		_lantern.light_energy = 0.9
+		_lantern.omni_range = 10.0
+		_lantern.omni_attenuation = 1.4
+		_lantern.position = Vector3(0, 2.4, 0)
+		player.add_child(_lantern)
+	_lantern.visible = inside
 	if not inside or landmarks == null:
 		return
 	# torch shadows: the nearest few lights in this interior

@@ -434,7 +434,7 @@ func ensure_built(iid: String) -> Node3D:
 	match style:
 		"cave":
 			floor_mat = Assets.pbr("dirt", 0.35, Color(0.55, 0.5, 0.42))
-			wall_mat = Assets.pbr("rock", 0.3, Color(0.5, 0.48, 0.44))
+			wall_mat = Assets.pbr("rock", 0.3, Color(0.72, 0.68, 0.62))
 		"house":
 			floor_mat = Assets.pbr("planks", 0.5, Color(0.7, 0.6, 0.5))
 			wall_mat = Assets.pbr("plaster", 0.5, Color(0.7, 0.64, 0.56))
@@ -904,7 +904,7 @@ func _cave_wall(st: SurfaceTool, bodies: Node3D, cells: Dictionary, c: Vector2i,
 			var dd: Vector3 = grid[iu][iv + 1]
 			# wind so the face looks into the room
 			var face := (b - a).cross(dd - a)
-			if face.dot(nrm) < 0.0:
+			if face.dot(nrm) > 0.0:
 				st.add_vertex(a); st.add_vertex(b); st.add_vertex(cc)
 				st.add_vertex(a); st.add_vertex(cc); st.add_vertex(dd)
 			else:
@@ -958,8 +958,8 @@ func _cave_floor(st: SurfaceTool, o: Vector3, c: Vector2i) -> void:
 			var b: Vector3 = pts[ix + 1][iz]
 			var cc: Vector3 = pts[ix + 1][iz + 1]
 			var d: Vector3 = pts[ix][iz + 1]
-			st.add_vertex(a); st.add_vertex(cc); st.add_vertex(b)
-			st.add_vertex(a); st.add_vertex(d); st.add_vertex(cc)
+			st.add_vertex(a); st.add_vertex(b); st.add_vertex(cc)
+			st.add_vertex(a); st.add_vertex(cc); st.add_vertex(d)
 
 ## v0.17: built rooms (crypts, keeps, houses) lose their square corners: a slanted chamfer in
 ## every outside corner, so rooms read as octagonal halls rather than boxes.
