@@ -2,10 +2,20 @@
 
 *Defend the Reach. Build a home. Mind the seals.*
 
-**Version 0.19.0**
+**Version 0.19.1**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.19.1 (depth, part two: deep levels, secrets and puzzles)
+- **Bigger levels:** Greyholm Catacombs (15 rooms, ~164 cells) and Fort Varn Keep (16 rooms) roughly
+  doubled; the cave gained a grotto. Interiors may now span 24 cells out (nav rebuild rect ±100 m).
+- **Multi-level chains** (`up`/`stairs`): catacombs → Deep Ossuary → Vault of the Ninth (boss: the
+  Ossuary King); keep → Cellars of Fort Varn (Brisk the Gaoler); cave → the Glowing Deep (Old Coil,
+  the Viper Queen). Boss types are in `Landmarks.BOSS_TYPES` (no respawn).
+- **Secrets and puzzles** (`scripts/landmarks.gd`): plans take `secrets` (extra secret walls keyed
+  `<iid>#n`), `puzzles` (`levers` with a code order, `braziers` that must all burn at once, `stones`
+  with an answer) and `inscriptions` (readable clue plaques). Traps and clutter keep off them.
 
 ## What's new in 0.19.0 (depth, part one: the marsh and Act II)
 - **Act II, part one** (`scripts/act2.gd`): starts after Act I. Warden Corwin's camp on the marsh
@@ -17,8 +27,7 @@ Lead a small party across a randomly generated vale: a walled goblin village, wo
 - **Giant bats** fly (hover height with a bob) in caves, catacombs and the spider lair.
 - **Rockfall rocks are solid** (side rocks get colliders, the centre line stays passable);
   **gloves/boots** drop ~35% less often.
-- Next 0.19.x parts: radiant quests, deeper multi-level dungeons, bigger castle, catacombs,
-  secrets/puzzles, the Hollow Peaks and Greyhaven.
+- Next 0.19.x part: radiant quests, the Hollow Peaks toward Greyhaven, monster size pass.
 
 ## What's new in 0.18.0 (traps and gear)
 - **Traps:** tripwire rockfalls across narrow passages, pressure plates with poisoned darts, and

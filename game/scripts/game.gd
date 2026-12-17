@@ -11,7 +11,7 @@ signal notify(text: String, color: Color)
 signal skill_level_up(skill: String, level: int)
 signal graphics_changed
 
-const VERSION := "0.19.0"
+const VERSION := "0.19.1"
 const SAVE_PATH := "user://hearthsiege_save.json"
 const SETTINGS_PATH := "user://settings.cfg"
 ## v0.14: the pack grows with backpack upgrades (40/48/56/64 slots); INV_SIZE is the current size.

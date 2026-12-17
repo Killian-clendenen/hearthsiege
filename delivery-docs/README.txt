@@ -1,4 +1,4 @@
-HEARTHSIEGE 0.19.0 - A TALE OF VAEL - a Dungeon Siege-style action RPG
+HEARTHSIEGE 0.19.1 - A TALE OF VAEL - a Dungeon Siege-style action RPG
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (the game
 data is in Hearthsiege.pck next to it). Needs a Vulkan-capable GPU (any gaming PC
@@ -19,6 +19,22 @@ UNZIP ONCE, THEN THE GAME UPDATES ITSELF
   on the first start of a new version and before a restore (newest 10 kept).
   Main menu > Backups lists them and can restore one.
 
+NEW IN 0.19.1 - THE DEEP PLACES
+- The Greyholm Catacombs are vast now: a west ossuary wing and an east crypt
+  hall. In the west, open stairs go down to the Deep Ossuary, and from
+  there down again to the Vault of the Ninth, where the Ossuary King waits.
+- Fort Varn Keep is twice the size: barracks, a chapel, kitchens and an
+  upper court guarded by an ogre. Stairs in the kitchens lead down to the
+  Cellars of Fort Varn and Brisk the Gaoler.
+- A crack at the back of Mossback Cave drops into the Glowing Deep, home of
+  Old Coil, the Viper Queen.
+- Puzzles open the best treasure rooms. Pull levers in the right order,
+  light every brazier before the first one burns out, or turn the right
+  carved stone. Read the plaques, slates and scratchings nearby (press F):
+  they tell you how.
+- More secret walls: some levels have two now.
+- Bosses of the deep levels stay dead once beaten.
+
 NEW IN 0.19.0 - INTO THE MARSH (ACT II, PART ONE)
 - Act II begins once Act I is done: Lady Vey sends you east toward
   Greyhaven. Find Warden Corwin's abandoned camp on the marsh road, break
@@ -31,9 +47,8 @@ NEW IN 0.19.0 - INTO THE MARSH (ACT II, PART ONE)
 - Rocks from a rockfall trap stay where they land (the ones at the sides
   block the way; the middle stays open).
 - Gloves and boots drop a little less often.
-- Still to come in 0.19.x: repeatable quests, deeper multi-level dungeons,
-  a bigger castle, vast catacombs, more secrets and puzzles, and the road
-  over the Hollow Peaks to Greyhaven.
+- Still to come in 0.19.x: repeatable quests and the road over the Hollow
+  Peaks to Greyhaven.
 
 NEW IN 0.18.0 - TRAPS AND GEAR
 - Dungeons hide traps: tripwires across passages bring the ceiling down,
