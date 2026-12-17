@@ -14,25 +14,48 @@ const WALL_H := 4.0
 ## secret: the hidden cell and the side the secret wall faces (the room it opens from).
 const PLANS := {
 	"catacombs": {"title": "Greyholm Catacombs", "style": "crypt",
-		"rooms": [[0, 0, 2, 3], [0, 3, 1, 5], [-2, 5, 4, 9], [4, 6, 6, 7], [6, 4, 9, 9], [-4, 7, -2, 8], [-7, 5, -4, 10], [6, 10, 9, 12]],
+		"rooms": [[0, 0, 2, 3], [0, 3, 1, 5], [-2, 5, 4, 9], [4, 6, 6, 7], [6, 4, 9, 9], [-4, 7, -2, 8], [-7, 5, -4, 10], [6, 10, 9, 12],
+			# v0.19.1: the vast catacombs - a west ossuary wing down to the Deep Ossuary, an east crypt hall with a lever vault
+			[-6, 10, -5, 13], [-9, 13, -3, 17], [-12, 14, -9, 15], [-15, 12, -12, 18], [9, 5, 12, 6], [12, 2, 17, 8], [13, 9, 16, 12]],
+		"secrets": [{"cell": [14, 8], "from": [0, -1]}],
+		"puzzles": [{"kind": "levers", "at": [[12.5, 3.5], [14.5, 2.5], [16.5, 3.5]], "signs": ["moon", "sun", "star"], "code": [1, 0, 2], "opens": "#1"}],
+		"inscriptions": [[[14.5, 6.5], "A worn plaque", "Here lie the honoured of the Ninth, who marched by day, kept watch by night and slept beneath the stars.\n\n[i]Three iron levers stand along the far wall, each marked with a sign.[/i]"],
+			[[-6.5, 15.5], "Ossuary niche", "Skulls stacked to the ceiling, thousands of them, each with a Legion number painted on the brow. Cold air breathes up from further west, from somewhere deeper."]],
 		"secret": {"cell": [7, 9], "from": [0, -1]},
 		"spawns": [["skeleton", [1, 7], 3, true], ["skeleton_archer", [7, 6], 2, false], ["skeleton_mage", [-5.5, 7.5], 1, false], ["skeleton_warrior", [7.5, 7.5], 1, true], ["skeleton", [-5.5, 6], 2, true],
-			["dark_elf", [2.5, 5.8], 2, false], ["giant_bat", [-5.5, 9.0], 2, false]],   # v0.13: Seck thralls stand watch over the dead
-		"chests": [[[-6.5, 9.4], "sarcophagus", 4], [[-4.5, 9.4], "sarcophagus", 3], [[2.5, 8.4], "urn", 3], [[8.4, 4.6], "bone_pile", 3], [[8.4, 11.4], "treasure", 5]],
+			["dark_elf", [2.5, 5.8], 2, false], ["giant_bat", [-5.5, 9.0], 2, false],   # v0.13: Seck thralls stand watch over the dead
+			["skeleton", [-6.0, 15.0], 3, true], ["skeleton_archer", [-4.0, 13.5], 2, false], ["skeleton_warrior", [-13.5, 13.5], 2, true], ["giant_bat", [-10.5, 14.5], 2, false],
+			["skeleton_mage", [14.5, 5.5], 1, false], ["skeleton", [13.0, 6.5], 3, true], ["skeleton_warrior", [16.0, 6.5], 1, true]],
+		"chests": [[[-6.5, 9.4], "sarcophagus", 4], [[-4.5, 9.4], "sarcophagus", 3], [[2.5, 8.4], "urn", 3], [[8.4, 4.6], "bone_pile", 3], [[8.4, 11.4], "treasure", 5],
+			[[-8.4, 16.4], "sarcophagus", 4], [[-3.6, 16.4], "urn", 4], [[-14.4, 12.6], "bone_pile", 4], [[12.6, 7.4], "sarcophagus", 4],
+			[[13.6, 11.4], "treasure", 6], [[15.4, 11.4], "sarcophagus", 5], [[14.5, 9.6], "urn", 5]],
 		"item": ["heirloom_locket", [7.5, 11.0]],
 		# v0.8.1: behind the hidden room, a barred stair down into the Underhalls (opened by Hessa's quest)
-		"stairs": [["underhalls", [6.5, 11.3], "unlock_deep_catacombs", "A stairway into the dark, barred by a rusted gate. Its lock is shaped like a locket - Old Hessa might know something."]]},
+		"stairs": [["underhalls", [6.5, 11.3], "unlock_deep_catacombs", "A stairway into the dark, barred by a rusted gate. Its lock is shaped like a locket - Old Hessa might know something."],
+			["ossuary", [-13.5, 16.5], "", ""]]},
 	"keep": {"title": "Fort Varn Keep", "style": "castle",
-		"rooms": [[0, 0, 3, 2], [1, 2, 2, 4], [-2, 4, 5, 10], [-6, 5, -3, 8], [-3, 6, -2, 7], [0, 10, 3, 14], [4, 11, 7, 14]],
+		"rooms": [[0, 0, 3, 2], [1, 2, 2, 4], [-2, 4, 5, 10], [-6, 5, -3, 8], [-3, 6, -2, 7], [0, 10, 3, 14], [4, 11, 7, 14],
+			# v0.19.1: the bigger castle - barracks and chapel to the east, the upper court, kitchens over the cellars
+			[5, 6, 7, 7], [7, 3, 12, 9], [12, 5, 14, 6], [14, 2, 18, 9], [9, 9, 10, 17], [3, 17, 10, 21], [-5, 8, -4, 11], [-8, 11, -2, 15], [14, 10, 18, 13]],
 		"secret": {"cell": [3, 12], "from": [-1, 0]},
-		"spawns": [["bandit", [1.5, 6], 3, false], ["bandit_archer", [3.5, 8.5], 2, false], ["bandit", [-4.5, 6.5], 3, false], ["bandit_lord", [1.5, 12.5], 1, false], ["bandit", [0.5, 11.5], 1, false]],
-		"chests": [[[-5.5, 7.4], "chest", 4], [[-0.8, 9.4], "barrel", 3], [[4.5, 9.4], "crate", 3], [[5.5, 13.4], "treasure", 6], [[6.4, 11.6], "treasure", 5]],
+		"secrets": [{"cell": [16, 9], "from": [0, -1]}],
+		"puzzles": [{"kind": "braziers", "at": [[14.5, 2.5], [17.5, 2.5], [14.5, 8.5], [17.5, 8.5]], "time": 25.0, "opens": "#1"}],
+		"inscriptions": [[[16.0, 5.5], "Chapel altar", "Carved along the altar: [i]Four flames for the four gates of Varn. Light them together and the saint's door will open.[/i]\n\nThe braziers in the corners are cold. Lit ones won't stay lit for long on their own."]],
+		"spawns": [["bandit", [1.5, 6], 3, false], ["bandit_archer", [3.5, 8.5], 2, false], ["bandit", [-4.5, 6.5], 3, false], ["bandit_lord", [1.5, 12.5], 1, false], ["bandit", [0.5, 11.5], 1, false],
+			["bandit", [9.5, 5.5], 4, false], ["bandit_archer", [10.5, 3.5], 2, false], ["orc_raider", [16.0, 6.0], 2, false], ["ogre", [6.0, 19.0], 1, false], ["bandit_archer", [4.0, 18.0], 2, false],
+			["bandit", [-5.0, 13.0], 3, false]],
+		"chests": [[[-5.5, 7.4], "chest", 4], [[-0.8, 9.4], "barrel", 3], [[4.5, 9.4], "crate", 3], [[5.5, 13.4], "treasure", 6], [[6.4, 11.6], "treasure", 5],
+			[[7.6, 8.4], "crate", 4], [[11.4, 8.4], "chest", 4], [[8.4, 20.4], "chest", 5], [[3.6, 20.4], "barrel", 4], [[-7.4, 14.4], "barrel", 3],
+			[[14.6, 12.4], "treasure", 7], [[17.4, 12.4], "chest", 6]],
+		"stairs": [["keep_dungeon", [-6.5, 12.5], "", ""]],
 		"item": []},
 	"cave": {"title": "Mossback Cave", "style": "cave",
-		"rooms": [[0, 0, 2, 2], [0, 2, 1, 5], [-3, 5, 3, 9], [3, 6, 6, 7], [6, 4, 9, 8], [-7, 6, -4, 9]],
+		"rooms": [[0, 0, 2, 2], [0, 2, 1, 5], [-3, 5, 3, 9], [3, 6, 6, 7], [6, 4, 9, 8], [-7, 6, -4, 9], [9, 6, 12, 7], [12, 3, 16, 10]],
 		"secret": {"cell": [-4, 7], "from": [1, 0]},
-		"spawns": [["lizardman", [0, 7], 3, false], ["lizardman", [7.5, 5], 2, false], ["lizard_shaman", [7.5, 7], 1, false], ["giant_bat", [-5.5, 7.5], 3, false]],
-		"chests": [[[-6.5, 8.4], "treasure", 5], [[2.4, 8.4], "bone_pile", 3], [[-2.4, 5.4], "urn", 3]],
+		"spawns": [["lizardman", [0, 7], 3, false], ["lizardman", [7.5, 5], 2, false], ["lizard_shaman", [7.5, 7], 1, false], ["giant_bat", [-5.5, 7.5], 3, false],
+			["giant_snake", [14.0, 6.5], 2, false], ["green_slime", [13.5, 4.5], 2, false]],
+		"chests": [[[-6.5, 8.4], "treasure", 5], [[2.4, 8.4], "bone_pile", 3], [[-2.4, 5.4], "urn", 3], [[15.4, 9.4], "bone_pile", 4]],
+		"stairs": [["deep_cave", [14.5, 8.5], "", ""]],
 		"captive": [8.0, 6.5], "item": []},
 	"farmhouse": {"title": "Abandoned Farmhouse", "style": "house",
 		"rooms": [[0, 0, 3, 2], [3, 0, 5, 2], [0, 2, 2, 4], [4, 3, 6, 5]],
@@ -63,8 +86,48 @@ const PLANS := {
 			["giant_spider", [7.5, 15], 2, false], ["broodmother", [9, 16.8], 1, false], ["giant_bat", [-7.5, 9.0], 2, false]],
 		"chests": [[[11.4, 18.4], "treasure", 7], [[6.6, 18.4], "bone_pile", 6], [[-8.6, 9.4], "bone_pile", 5], [[11.4, 4.6], "urn", 5], [[-2.4, 9.4], "bone_pile", 4]],
 		"item": []},
+	# ---- v0.19.1: deeper levels. Catacombs -> Deep Ossuary -> Vault of the Ninth; Fort Varn Keep -> the
+	# cellars and cells; Mossback Cave -> the Glowing Deep. Each has a puzzle-locked secret and a boss.
+	"ossuary": {"title": "The Deep Ossuary", "style": "crypt", "dark": true, "up": ["catacombs", [-13.5, 15.5]],
+		"rooms": [[0, 0, 2, 3], [0, 3, 1, 6], [-3, 6, 4, 11], [4, 8, 8, 9], [8, 5, 13, 12], [9, 12, 10, 15], [6, 15, 13, 20], [-7, 8, -3, 9], [-11, 5, -7, 13], [-3, 12, 1, 15]],
+		"secret": {"cell": [-1, 11], "from": [0, -1], "puzzle": true},
+		"puzzles": [{"kind": "braziers", "at": [[-2.5, 6.5], [3.5, 6.5], [-2.5, 10.5], [3.5, 10.5]], "time": 20.0, "opens": ""}],
+		"inscriptions": [[[0.5, 8.5], "Bone-mosaic floor", "A mosaic of finger bones: four flames around a sealed door. Under it, in Legion script: [i]Light the dead home, all at once.[/i]"]],
+		"spawns": [["skeleton", [0.5, 8.5], 3, true], ["skeleton_archer", [10.5, 6.5], 2, false], ["skeleton_warrior", [10.5, 10.0], 2, true], ["skeleton_mage", [-9.0, 6.5], 1, false],
+			["skeleton", [-9.0, 11.0], 3, true], ["giant_bat", [6.0, 8.5], 3, false], ["green_slime", [-5.0, 8.5], 2, false], ["skeleton_warrior", [9.5, 17.5], 2, true], ["skeleton_mage", [11.5, 17.5], 1, false]],
+		"chests": [[[-10.4, 5.6], "sarcophagus", 5], [[-7.6, 12.4], "urn", 5], [[12.4, 5.6], "bone_pile", 5], [[12.4, 11.4], "sarcophagus", 6],
+			[[-2.6, 14.4], "treasure", 7], [[0.4, 14.4], "sarcophagus", 6], [[6.6, 19.4], "urn", 6]],
+		"stairs": [["bone_vault", [10.5, 19.0], "", ""]],
+		"item": []},
+	"bone_vault": {"title": "Vault of the Ninth", "style": "crypt", "dark": true, "up": ["ossuary", [10.5, 18.0]],
+		"rooms": [[0, 0, 2, 2], [0, 2, 1, 6], [-4, 6, 5, 14], [-8, 8, -4, 10], [5, 9, 9, 11], [0, 14, 1, 16], [-4, 16, 5, 22], [10, 8, 13, 13]],
+		"secret": {"cell": [9, 10], "from": [-1, 0], "puzzle": true},
+		"puzzles": [{"kind": "levers", "at": [[-3.5, 6.5], [0.5, 6.5], [4.5, 6.5]], "signs": ["star", "moon", "sun"], "code": [2, 1, 0], "opens": ""}],
+		"inscriptions": [[[0.5, 12.5], "The Ninth's oath", "Carved over the hall: [i]We rise with the sun, we march by the moon, we rest under the stars. So the Ninth keeps the seals.[/i]\n\nThree levers stand along the entry wall, marked with a sun, a moon and a star."],
+			[[-6.5, 9.5], "A dying soldier's scratching", "[i]The King of Bones was our own captain once. He swore to guard the seal past death. He kept his word. Pray he never wakes.[/i]"]],
+		"spawns": [["skeleton_warrior", [0.5, 9.0], 3, true], ["skeleton_archer", [3.5, 12.5], 2, false], ["skeleton_mage", [-6.5, 8.5], 2, false], ["skeleton", [7.0, 10.0], 3, true],
+			["ossuary_king", [0.5, 19.5], 1, true], ["skeleton_warrior", [-3.0, 20.5], 2, true]],
+		"chests": [[[-7.6, 9.4], "sarcophagus", 6], [[8.4, 9.6], "urn", 6], [[11.5, 12.4], "treasure", 8], [[12.4, 8.6], "sarcophagus", 7], [[4.4, 21.4], "treasure", 8], [[-3.4, 21.4], "sarcophagus", 7]],
+		"item": []},
+	"keep_dungeon": {"title": "Cellars of Fort Varn", "style": "castle", "dark": true, "up": ["keep", [-6.5, 11.5]],
+		"rooms": [[0, 0, 2, 2], [0, 2, 1, 5], [-4, 5, 5, 8], [-4, 8, -3, 10], [-2, 8, -1, 10], [1, 8, 2, 10], [3, 8, 4, 10], [5, 6, 9, 7], [9, 3, 14, 11], [-9, 4, -5, 9]],
+		"secret": {"cell": [-5, 6], "from": [1, 0], "puzzle": true},
+		"puzzles": [{"kind": "levers", "at": [[-3.5, 5.5], [0.5, 5.5], [4.5, 5.5]], "signs": ["key", "chain", "skull"], "code": [1, 0, 2], "opens": ""}],
+		"inscriptions": [[[10.5, 9.5], "The gaoler's slate", "Chalked on a slate by the door: [i]Strongroom - chain first, then the key, then the skull. Forget the order and the bolts slam back. - B.[/i]"]],
+		"spawns": [["bandit", [0.5, 6.5], 3, false], ["bandit_archer", [7.0, 6.5], 2, false], ["orc_raider", [11.5, 5.0], 2, false], ["gaoler", [11.5, 8.0], 1, false], ["green_slime", [-3.5, 9.0], 1, false], ["giant_bat", [1.5, 9.0], 2, false]],
+		"chests": [[[-1.5, 9.4], "crate", 4], [[3.5, 9.4], "barrel", 4], [[13.4, 3.6], "chest", 6], [[13.4, 10.4], "treasure", 7], [[-8.4, 4.6], "treasure", 8], [[-8.4, 8.4], "chest", 7]],
+		"item": []},
+	"deep_cave": {"title": "The Glowing Deep", "style": "cave", "up": ["cave", [13.5, 8.5]],
+		"rooms": [[0, 0, 2, 2], [0, 2, 1, 6], [-4, 6, 4, 11], [4, 8, 8, 9], [8, 5, 13, 13], [-9, 7, -4, 9], [-12, 4, -9, 12], [9, 13, 10, 16], [6, 16, 13, 21], [-12, 13, -9, 16]],
+		"secret": {"cell": [-11, 12], "from": [0, -1], "puzzle": true},
+		"puzzles": [{"kind": "stones", "at": [[[-11.5, 5.0], "moon"], [[-11.5, 7.5], "spider"], [[-11.5, 10.0], "skull"]], "answer": "moon", "opens": ""}],
+		"inscriptions": [[[-10.5, 8.5], "Scratched into the rock", "An old miner's marks: [i]Only the moon sees into the deep. Turn her face to us.[/i]"]],
+		"spawns": [["giant_bat", [0.5, 8.5], 4, false], ["green_slime", [-2.0, 9.5], 2, false], ["giant_snake", [10.5, 7.0], 2, false], ["lizardman", [10.5, 11.0], 3, false],
+			["lizard_shaman", [-10.5, 6.0], 1, false], ["giant_snake", [-7.0, 8.0], 1, false], ["viper_queen", [9.5, 19.0], 1, false], ["giant_snake", [7.5, 17.5], 2, false]],
+		"chests": [[[12.4, 5.6], "bone_pile", 5], [[-11.4, 4.6], "urn", 5], [[12.4, 20.4], "treasure", 7], [[6.6, 20.4], "bone_pile", 6], [[-11.4, 15.4], "treasure", 8], [[-9.6, 15.4], "bone_pile", 7]],
+		"item": []},
 }
-const BOSS_TYPES := ["bandit_lord", "dark_elf_archmage", "broodmother"]   # interior bosses don't respawn
+const BOSS_TYPES := ["bandit_lord", "dark_elf_archmage", "broodmother", "ossuary_king", "gaoler", "viper_queen"]   # interior bosses don't respawn
 const OF_KIND := {"cemetery": "catacombs", "castle": "keep", "cave": "cave", "farmstead": "farmhouse", "cottage": "cottage"}
 
 var world: World
@@ -428,6 +491,8 @@ func ensure_built(iid: String) -> Node3D:
 	if not sec.is_empty():
 		sc = Vector2i(sec["cell"][0], sec["cell"][1])
 		cells[sc] = true
+	for sx in plan.get("secrets", []):
+		cells[Vector2i(sx["cell"][0], sx["cell"][1])] = true
 	var style: String = plan["style"]
 	var floor_mat: Material
 	var wall_mat: Material
@@ -615,9 +680,15 @@ func ensure_built(iid: String) -> Node3D:
 		sw.build()
 		root.add_child(sw)
 		sw.global_position = edge
-		sw.stone_locked = bool(sec.get("stone", false))
+		sw.stone_locked = bool(sec.get("stone", false)) or bool(sec.get("puzzle", false))
 		sw.setup(Game.flags.get("secret_" + iid, false))
 		secret_walls[iid] = sw
+	# v0.19.1: more secret walls per level ("<iid>#1", ...), some opened only by a puzzle
+	var sxi := 1
+	for sx in plan.get("secrets", []):
+		_secret_wall(iid, root, sx, "%s#%d" % [iid, sxi], style)
+		sxi += 1
+	_build_puzzles(iid, plan, root)
 	# v0.8.1: stairs down, the turning stones and spider webs
 	for st in plan.get("stairs", []):
 		var ds := DeepStairs.new()
@@ -677,8 +748,134 @@ func ensure_built(iid: String) -> Node3D:
 			s["interior"] = true
 		gi += 1
 	Assets.cutaway(root)
-	world.navs.invalidate(Rect2(o.x - 80, o.z - 80, 160, 160))
+	world.navs.invalidate(Rect2(o.x - 100, o.z - 100, 200, 200))   # v0.19.1: deep levels reach 24 cells out
 	return root
+
+func _secret_wall(iid: String, root: Node3D, sx: Dictionary, key: String, style: String) -> void:
+	var o := origin_of(iid)
+	var c := Vector2i(sx["cell"][0], sx["cell"][1])
+	var sw := SecretWall.new()
+	sw.lm = self
+	sw.interior = key
+	var from := Vector2i(sx["from"][0], sx["from"][1])
+	sw.yaw = 0.0 if from.y != 0 else PI * 0.5
+	sw.inward = Vector3(from.x, 0, from.y)
+	sw.style = style
+	sw.build()
+	root.add_child(sw)
+	sw.global_position = o + Vector3(c.x * CELL + 2, 0, c.y * CELL + 2) + Vector3(from.x, 0, from.y) * 2.0
+	sw.stone_locked = bool(sx.get("puzzle", false)) or _opened_by_puzzle(iid, key)
+	sw.setup(Game.flags.get("secret_" + key, false))
+	secret_walls[key] = sw
+
+func _opened_by_puzzle(iid: String, key: String) -> bool:
+	for pz in PLANS[iid].get("puzzles", []):
+		if iid + String(pz.get("opens", "")) == key:
+			return true
+	return false
+
+## v0.19.1 puzzles: levers pulled in the right order, braziers lit together before they gutter
+## out, and carved stones (one of them is right). Inscriptions nearby give the clue.
+func _build_puzzles(iid: String, plan: Dictionary, root: Node3D) -> void:
+	var pi_ := 0
+	for pz in plan.get("puzzles", []):
+		var key: String = iid + String(pz.get("opens", ""))
+		var i := 0
+		match String(pz["kind"]):
+			"levers":
+				for at in pz["at"]:
+					var lv := Lever.new()
+					lv.lm = self
+					lv.key = key
+					lv.idx = i
+					lv.code = pz["code"]
+					lv.sigil = pz["signs"][i]
+					lv.build()
+					root.add_child(lv)
+					lv.global_position = cell_pos(iid, at[0] - 0.5, at[1] - 0.5)
+					i += 1
+			"braziers":
+				for at in pz["at"]:
+					var br := Brazier.new()
+					br.lm = self
+					br.key = key
+					br.burn_time = float(pz.get("time", 20.0))
+					br.build()
+					root.add_child(br)
+					br.global_position = cell_pos(iid, at[0] - 0.5, at[1] - 0.5)
+					i += 1
+			"stones":
+				for at in pz["at"]:
+					var ts := TurnStone.new()
+					ts.lm = self
+					ts.interior = iid
+					ts.key = key
+					ts.answer = pz["answer"]
+					ts.sigil = at[1]
+					ts.idx = i
+					ts.build()
+					root.add_child(ts)
+					ts.global_position = cell_pos(iid, at[0][0] - 0.5, at[0][1] - 0.5)
+					ts.rotation.y = PI * 0.5
+					i += 1
+		pi_ += 1
+	for ins in plan.get("inscriptions", []):
+		var sg := Inscription.new()
+		sg.title = ins[1]
+		sg.text = ins[2]
+		sg.build()
+		root.add_child(sg)
+		sg.global_position = cell_pos(iid, ins[0][0] - 0.5, ins[0][1] - 0.5)
+
+## Points (in plan cells) puzzles and signs stand on, so traps and clutter keep off them.
+static func feature_points(plan: Dictionary) -> Array:
+	var out := []
+	for pz in plan.get("puzzles", []):
+		for at in pz["at"]:
+			out.append(at[0] if at[0] is Array else at)
+	for ins in plan.get("inscriptions", []):
+		out.append(ins[0])
+	return out
+
+var lever_seq := {}
+func lever_pulled(lv: Lever) -> void:
+	var sw = secret_walls.get(lv.key)
+	if sw == null or sw.is_open:
+		Game.notify.emit("The lever clanks. Whatever it worked is already open.", Color(0.8, 0.8, 0.8))
+		return
+	var seq: Array = lever_seq.get(lv.key, [])
+	seq.append(lv.idx)
+	lever_seq[lv.key] = seq
+	var code: Array = lv.code
+	if seq != code.slice(0, seq.size()):
+		lever_seq[lv.key] = []
+		Game.notify.emit("The levers snap back with a bang. That wasn't the right order.", Color(1.0, 0.7, 0.5))
+		Audio.play_at("chain_01", lv.global_position, -2.0)
+		for o in get_tree().get_nodes_in_group("levers"):
+			if (o as Lever).key == lv.key:
+				(o as Lever).set_down(false)
+		return
+	if seq.size() == code.size():
+		Game.flags["puzzle_" + lv.key] = true
+		Game.add_skill_xp("thievery", 30.0)
+		sw.open()
+	else:
+		Game.notify.emit("Clunk. Something shifts inside the walls.", Color(0.85, 0.85, 0.75))
+
+func brazier_lit(br: Brazier) -> void:
+	var sw = secret_walls.get(br.key)
+	if sw == null or sw.is_open:
+		return
+	for o in get_tree().get_nodes_in_group("braziers"):
+		var b := o as Brazier
+		if b.key == br.key and not b.lit:
+			return
+	Game.flags["puzzle_" + br.key] = true
+	Game.add_skill_xp("thievery", 30.0)
+	for o in get_tree().get_nodes_in_group("braziers"):
+		if (o as Brazier).key == br.key:
+			(o as Brazier).keep_lit()
+	sw.open()
 
 ## v0.18: traps. Tripwires across narrow passages, pressure plates in big rooms (clear of chests,
 ## spawns and stairs), and locks / poison needles on the better containers. All deterministic per
@@ -712,6 +909,10 @@ func _place_traps(iid: String, plan: Dictionary, root: Node3D) -> void:
 		avoid.append(Vector2(st[1][0], st[1][1]))
 	for stn in plan.get("stones", []):
 		avoid.append(Vector2(stn[0][0], stn[0][1]))
+	for fp in feature_points(plan):
+		avoid.append(Vector2(fp[0], fp[1]))
+	for sx in plan.get("secrets", []):
+		avoid.append(Vector2(sx["cell"][0] + 0.5, sx["cell"][1] + 0.5))
 	if plan.has("secret"):
 		avoid.append(Vector2(plan["secret"]["cell"][0] + 0.5, plan["secret"]["cell"][1] + 0.5))
 	var item: Array = plan.get("item", [])
@@ -808,6 +1009,10 @@ func _decorate(iid: String, root: Node3D, plan: Dictionary, cells: Dictionary, s
 	var keep_clear := {}   # v0.8.1: no clutter in front of stairs or carved stones
 	for st in plan.get("stairs", []) + plan.get("stones", []):
 		keep_clear[Vector2i(floori(st[1][0] if st.size() > 2 else st[0][0]), floori(st[1][1] if st.size() > 2 else st[0][1]))] = true
+	for fp in feature_points(plan):
+		keep_clear[Vector2i(floori(fp[0]), floori(fp[1]))] = true
+	for sx in plan.get("secrets", []):
+		keep_clear[Vector2i(sx["cell"][0], sx["cell"][1])] = true
 	for c in cells.keys():
 		if c == sc or c == Vector2i(0, 0) or keep_clear.has(c) or rng.randf() < 0.45:
 			continue
@@ -1425,6 +1630,8 @@ class TurnStone extends StaticBody3D:
 	var interior := ""
 	var sigil := "moon"
 	var idx := 0
+	var key := ""          # v0.19.1: which secret wall it opens ("" = the level's own)
+	var answer := "spider"
 	var body: Node3D
 	const DESC := {"moon": "a crescent moon", "spider": "a spider", "skull": "a skull"}
 	func build() -> void:
@@ -1493,14 +1700,14 @@ class TurnStone extends StaticBody3D:
 	func interact_reach() -> float:
 		return 2.6
 	func interact(_by: Actor) -> void:
-		var sw = lm.secret_walls.get(interior)
+		var sw = lm.secret_walls.get(key if key != "" else interior)
 		Audio.play_at("mine", global_position, -4.0, 0.2)
 		var tw := create_tween()
 		tw.tween_property(body, "rotation:y", body.rotation.y + PI * 0.5, 0.6)
 		if sw == null or sw.is_open:
 			Game.notify.emit("The stone turns freely. The passage is already open.", Color(0.8, 0.8, 0.8))
 			return
-		if sigil == "spider":
+		if sigil == answer:
 			Game.flags["stone_turned_" + interior] = true
 			tw.tween_callback(sw.open)
 		else:
@@ -1531,3 +1738,182 @@ class WebPatch extends Node3D:
 		web.rotation.x = -PI * 0.5
 		web.position.y = 0.06
 		add_child(web)
+
+
+## v0.19.1: a wall lever marked with a sign. Pull them in the right order.
+class Lever extends StaticBody3D:
+	var lm: Landmarks
+	var key := ""
+	var idx := 0
+	var code: Array = []
+	var sigil := "sun"
+	var arm: Node3D
+	var down := false
+	const DESC := {"sun": "a sun", "moon": "a moon", "star": "a star", "key": "a key", "chain": "a chain", "skull": "a skull"}
+	func build() -> void:
+		collision_layer = 1 | 8
+		collision_mask = 0
+		add_to_group("interactable")
+		add_to_group("levers")
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(0.8, 1.4, 0.5)
+		cs.shape = bs
+		cs.position.y = 0.7
+		add_child(cs)
+		var stone := Assets.pbr("stone", 0.45, Color(0.55, 0.53, 0.52))
+		var base := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.7, 1.2, 0.35)
+		base.mesh = bm
+		base.material_override = stone
+		base.position.y = 0.6
+		add_child(base)
+		arm = Node3D.new()
+		arm.position = Vector3(0, 0.95, 0.2)
+		add_child(arm)
+		var iron := Assets.flat(Color(0.2, 0.18, 0.17), 0.6)
+		iron.metallic = 0.7
+		var rod := MeshInstance3D.new()
+		var rm := CylinderMesh.new()
+		rm.top_radius = 0.04
+		rm.bottom_radius = 0.04
+		rm.height = 0.7
+		rod.mesh = rm
+		rod.material_override = iron
+		rod.position.y = 0.32
+		arm.add_child(rod)
+		var knob := MeshInstance3D.new()
+		var km := SphereMesh.new()
+		km.radius = 0.08
+		km.height = 0.16
+		knob.mesh = km
+		knob.material_override = iron
+		knob.position.y = 0.68
+		arm.add_child(knob)
+		arm.rotation.x = -0.6
+		var lab := Label3D.new()
+		lab.text = sigil.to_upper()
+		lab.font_size = 64
+		lab.pixel_size = 0.004
+		lab.modulate = Color(0.95, 0.85, 0.55)
+		lab.position = Vector3(0, 0.45, 0.18)
+		add_child(lab)
+	func set_down(d: bool) -> void:
+		down = d
+		var tw := create_tween()
+		tw.tween_property(arm, "rotation:x", 0.6 if d else -0.6, 0.25)
+	func interact_name() -> String:
+		return "Pull the lever marked with %s" % DESC.get(sigil, "a sign")
+	func interact_reach() -> float:
+		return 2.6
+	func interact(_by: Actor) -> void:
+		Audio.play_at("chop", global_position, -6.0, 0.3)
+		set_down(true)
+		lm.lever_pulled(self)
+
+## v0.19.1: a cold brazier. Lit ones burn out after a while unless every brazier is lit at once.
+class Brazier extends StaticBody3D:
+	var lm: Landmarks
+	var key := ""
+	var burn_time := 20.0
+	var lit := false
+	var forever := false
+	var _t := 0.0
+	var flame: Node3D
+	func build() -> void:
+		collision_layer = 1 | 8
+		collision_mask = 0
+		add_to_group("interactable")
+		add_to_group("braziers")
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(0.9, 1.2, 0.9)
+		cs.shape = bs
+		cs.position.y = 0.6
+		add_child(cs)
+		var iron := Assets.flat(Color(0.22, 0.2, 0.19), 0.6)
+		iron.metallic = 0.6
+		var leg := MeshInstance3D.new()
+		var lm_ := CylinderMesh.new()
+		lm_.top_radius = 0.1
+		lm_.bottom_radius = 0.25
+		lm_.height = 0.9
+		leg.mesh = lm_
+		leg.material_override = iron
+		leg.position.y = 0.45
+		add_child(leg)
+		var bowl := MeshInstance3D.new()
+		var bwm := CylinderMesh.new()
+		bwm.top_radius = 0.45
+		bwm.bottom_radius = 0.22
+		bwm.height = 0.28
+		bowl.mesh = bwm
+		bowl.material_override = iron
+		bowl.position.y = 1.0
+		add_child(bowl)
+		flame = Fx.fire(0.45, true, 2.0)
+		flame.position.y = 1.12
+		flame.visible = false
+		add_child(flame)
+	func interact_name() -> String:
+		return "The brazier burns" if lit else "Light the brazier"
+	func interact_reach() -> float:
+		return 2.6
+	func interact(_by: Actor) -> void:
+		if lit:
+			return
+		lit = true
+		_t = burn_time
+		flame.visible = true
+		Audio.play_at("fire", global_position, -6.0)
+		lm.brazier_lit(self)
+	func keep_lit() -> void:
+		forever = true
+		lit = true
+		flame.visible = true
+		remove_from_group("interactable")
+	func _process(delta: float) -> void:
+		if not lit or forever:
+			return
+		_t -= delta
+		if _t <= 0.0:
+			lit = false
+			flame.visible = false
+			Game.notify.emit("A brazier gutters out.", Color(0.9, 0.7, 0.5))
+
+## v0.19.1: a carved plaque, a scratched wall, a slate: read it for a clue.
+class Inscription extends StaticBody3D:
+	var title := ""
+	var text := ""
+	func build() -> void:
+		collision_layer = 8
+		collision_mask = 0
+		add_to_group("interactable")
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(0.9, 1.2, 0.5)
+		cs.shape = bs
+		cs.position.y = 0.6
+		add_child(cs)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.8, 1.0, 0.18)
+		mi.mesh = bm
+		mi.material_override = Assets.pbr("stone", 0.45, Color(0.6, 0.58, 0.55))
+		mi.position.y = 0.5
+		mi.rotation.x = -0.25
+		add_child(mi)
+		var glow := OmniLight3D.new()
+		glow.light_color = Color(0.9, 0.8, 0.55)
+		glow.light_energy = 0.5
+		glow.omni_range = 2.5
+		glow.position = Vector3(0, 1.2, 0.4)
+		add_child(glow)
+	func interact_name() -> String:
+		return "Read: " + title
+	func interact_reach() -> float:
+		return 2.6
+	func interact(_by: Actor) -> void:
+		if Game.world and Game.world.ui:
+			Game.world.ui.open_lore(title, text)

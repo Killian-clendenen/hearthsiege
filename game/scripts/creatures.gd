@@ -413,6 +413,43 @@ static func configure(a: Actor, type: String) -> void:
 			hglow.omni_range = 3.5
 			hglow.position = Vector3(0, 1.5, 0.3)
 			a.add_child(hglow)
+		# ---- v0.19.1: the bosses of the deep levels
+		"ossuary_king":
+			a.display_name = "The Ossuary King"
+			a.setup_model("ual:skeleton", 1.7)
+			_tint(a, Color(0.9, 0.8, 0.55))
+			a.height = 3.8
+			a.radius = 1.1
+			a.max_hp = 1900; a.armor = 12; a.dmg_min = 22; a.dmg_max = 34; a.walk_speed = 2.2; a.run_speed = 5.0
+			a.attack_range = 2.8; a.attack_interval = 1.9; a.level = 8; a.xp_value = 900; a.aggro_range = 15.0; a.leash = 60.0
+			a.gold_drop = Vector2i(300, 450); a.loot_level = 7; a.loot_boost = 1.0; a.is_boss = true; a.stagger_resist = 1.0
+			a.set_weapon_model(Assets.model_path("weapons", "Skeleton_Blade"))
+			a.set_offhand_model(Assets.model_path("weapons", "Skeleton_Shield_Large_A"))
+			var crown := OmniLight3D.new()
+			crown.light_color = Color(1.0, 0.8, 0.4)
+			crown.light_energy = 1.0
+			crown.omni_range = 5.0
+			crown.position = Vector3(0, 3.4, 0.3)
+			a.add_child(crown)
+		"gaoler":
+			a.display_name = "Brisk the Gaoler"
+			a.setup_model("human:gaoler", 0.8)
+			a.heavy_weapon = true
+			a.set_weapon_model(Assets.model_path("weapons", "axe_2handed"))
+			a.height = 2.5
+			a.max_hp = 1100; a.armor = 11; a.dmg_min = 20; a.dmg_max = 30; a.walk_speed = 2.3; a.run_speed = 5.0
+			a.attack_range = 2.3; a.attack_interval = 1.7; a.level = 7; a.xp_value = 650; a.aggro_range = 14.0; a.leash = 40.0
+			a.gold_drop = Vector2i(200, 320); a.loot_level = 6; a.loot_boost = 0.9; a.is_boss = true; a.stagger_resist = 0.8
+		"viper_queen":
+			a.display_name = "Old Coil, the Viper Queen"
+			a.setup_model("res://assets/creatures/snake.glb", 1.25)
+			a.height = 2.2
+			a.radius = 1.4
+			a.max_hp = 1400; a.armor = 8; a.dmg_min = 20; a.dmg_max = 30; a.walk_speed = 2.0; a.run_speed = 5.4
+			a.attack_range = 3.2; a.attack_interval = 1.6; a.level = 7; a.xp_value = 700; a.aggro_range = 15.0; a.leash = 45.0
+			a.gold_drop = Vector2i(220, 340); a.loot_level = 6; a.loot_boost = 0.9; a.is_boss = true; a.stagger_resist = 1.0
+			a.set_meta("venom", [10.0, 8.0])
+			a.set_meta("venom_chance", 0.7)
 		"dragon":
 			a.display_name = "Emberwing the Drake"
 			# v0.9: Grab3D "Dragon" (CC0, 24k triangles), animated by the creature_flex shader: it
