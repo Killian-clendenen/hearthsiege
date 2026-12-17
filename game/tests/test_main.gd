@@ -2861,9 +2861,12 @@ func _traps18_test() -> void:
 		var xp1 := float(Game.skills["thievery"]["xp"]) + 1000.0 * int(Game.skills["thievery"]["lvl"])
 		ok(not plate.armed and xp1 > xp0 and int(Game.flags.get("trap_" + plate.trap_id, 0)) == 1, "disarmed with F after %d tries, for Thievery XP" % n)
 		hero.hp = hero.max_hp
+		var sprung0: int = int(Game.flags.get("traps_sprung", 0))
+		for e in get_tree().get_nodes_in_group("enemies"):
+			(e as Actor).ai_enabled = false
 		hero.place_at(plate.global_position + Vector3.UP * 0.3)
 		await secs(0.6)
-		ok(hero.hp >= hero.max_hp - 1.0 and hero.poison_t <= 0.0, "a disarmed plate stays quiet underfoot")
+		ok(hero.poison_t <= 0.0 and not plate.armed and int(Game.flags.get("traps_sprung", 0)) == sprung0, "a disarmed plate stays quiet underfoot")
 		# a live plate fires poisoned darts
 		hero.cure_poison()
 		Game.equipment["gloves"] = null
