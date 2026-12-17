@@ -1,4 +1,4 @@
-HEARTHSIEGE 0.17.0 - A TALE OF VAEL - a Dungeon Siege-style action RPG
+HEARTHSIEGE 0.18.0 - A TALE OF VAEL - a Dungeon Siege-style action RPG
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (the game
 data is in Hearthsiege.pck next to it). Needs a Vulkan-capable GPU (any gaming PC
@@ -18,6 +18,20 @@ UNZIP ONCE, THEN THE GAME UPDATES ITSELF
   them. They are also backed up to its "backups" folder before every update,
   on the first start of a new version and before a restore (newest 10 kept).
   Main menu > Backups lists them and can restore one.
+
+NEW IN 0.18.0 - TRAPS AND GEAR
+- Dungeons hide traps: tripwires across passages bring the ceiling down,
+  pressure plates fire poisoned darts, and some chests have a poison needle.
+- New skill, Perception & Thievery: walk near a hidden trap and you may spot
+  it (better with skill). Spotted traps glow red; press F to disarm (the odds
+  show in the prompt; a slip can set it off). Some chests are locked - press
+  F to pick the lock. All of it raises the skill.
+- Poison: you lose health each second and the health orb turns green. An
+  Antidote cures it (trader, or brew herb + berries + mushroom).
+- Gloves and Boots slots. Gloves: Melee, Ranged, Mining, Thievery,
+  lockpicking, poison resistance. Boots: speed, higher jumps, steeper slopes,
+  no slowdown in webs or water. Found as loot, sold, or crafted.
+- Caves have a dim rock ceiling now instead of pure black overhead.
 
 NEW IN 0.17.0 - INTERIORS AND CAMERA
 - Caves are natural now: rock walls bulge in and out, so passages vary in

@@ -2,10 +2,21 @@
 
 *Defend the Reach. Build a home. Mind the seals.*
 
-**Version 0.17.0**
+**Version 0.18.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.18.0 (traps and gear)
+- **Traps:** tripwire rockfalls across narrow passages, pressure plates with poisoned darts, and
+  poison needles in chest locks, placed deterministically per interior (`scripts/trap.gd`).
+- **Perception & Thievery:** passive trap spotting (red highlight + label), F to disarm with a
+  shown chance, lockpicking on locked chests; all give skill XP.
+- **Poison:** damage over time with green numbers and a green health orb; antidotes cure it,
+  poison resistance gear weakens it; giant spiders and the Broodmother are venomous.
+- **Gloves and Boots:** two new slots with their own affixes (melee/ranged/mining/thievery/
+  lockpicking/poison resistance; speed/jump/slopes/web-walk/water-walk), loot, shop, 8 recipes.
+- **Cave ceiling:** a dim, downward-facing rock roof (invisible from the overhead camera).
 
 ## What's new in 0.17.0 (interiors and camera)
 - **Natural caves:** cave walls are a noise-shaped rock skin over the room grid. They bulge in and
