@@ -546,6 +546,29 @@ func ensure_built(iid: String) -> Node3D:
 		cfm.mesh = fst.commit()
 		cfm.material_override = floor_mat
 		root.add_child(cfm)
+		# v0.18: a dim rock ceiling so caves aren't pure black above. It faces down only, so from the
+		# overhead camera (above it) it's back-face culled and the cutaway view is unchanged.
+		var cst := SurfaceTool.new()
+		cst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for c in cells.keys():
+			_cave_ceiling(cst, o, c)
+		cst.generate_normals()
+		var ccm := MeshInstance3D.new()
+		ccm.name = "CaveCeiling"
+		ccm.mesh = cst.commit()
+		var ceil_mat := StandardMaterial3D.new()
+		ceil_mat.albedo_color = Color(0.42, 0.38, 0.33)
+		ceil_mat.roughness = 1.0
+		ceil_mat.cull_mode = BaseMaterial3D.CULL_BACK
+		ceil_mat.emission_enabled = true   # just enough to read as rock in the gloom
+		ceil_mat.emission = Color(0.12, 0.105, 0.09)
+		if wall_mat is StandardMaterial3D and (wall_mat as StandardMaterial3D).albedo_texture:
+			ceil_mat.albedo_texture = (wall_mat as StandardMaterial3D).albedo_texture
+			ceil_mat.uv1_triplanar = true
+			ceil_mat.uv1_scale = Vector3.ONE * 0.35
+		ccm.material_override = ceil_mat
+		ccm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(ccm)
 	else:
 		# v0.17: chamfer outside corners of built rooms
 		var hh := 6.0 if style == "crypt" else WALL_H
@@ -1037,6 +1060,26 @@ func _cave_floor(st: SurfaceTool, o: Vector3, c: Vector2i) -> void:
 			var d: Vector3 = pts[ix][iz + 1]
 			st.add_vertex(a); st.add_vertex(b); st.add_vertex(cc)
 			st.add_vertex(a); st.add_vertex(cc); st.add_vertex(d)
+
+func _cave_ceiling(st: SurfaceTool, o: Vector3, c: Vector2i) -> void:
+	var n := 4
+	var pts := []
+	for ix in n + 1:
+		var row := []
+		for iz in n + 1:
+			var x := o.x + c.x * CELL + CELL * float(ix) / n
+			var z := o.z + c.y * CELL + CELL * float(iz) / n
+			var hgt := clampf(4.75 + _noise().get_noise_2d(x * 0.9 + 40.0, z * 0.9) * 0.9, 4.4, 5.1)
+			row.append(Vector3(x, o.y + hgt, z))
+		pts.append(row)
+	for ix in n:
+		for iz in n:
+			var a: Vector3 = pts[ix][iz]
+			var b: Vector3 = pts[ix + 1][iz]
+			var cc: Vector3 = pts[ix + 1][iz + 1]
+			var d: Vector3 = pts[ix][iz + 1]
+			st.add_vertex(a); st.add_vertex(cc); st.add_vertex(b)
+			st.add_vertex(a); st.add_vertex(d); st.add_vertex(cc)
 
 ## v0.17: built rooms (crypts, keeps, houses) lose their square corners: a slanted chamfer in
 ## every outside corner, so rooms read as octagonal halls rather than boxes.

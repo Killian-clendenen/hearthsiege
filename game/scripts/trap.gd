@@ -19,6 +19,7 @@ var _rearm_t := 0.0
 var _meshes: Array[MeshInstance3D] = []
 var _label: Label3D
 var _settled := false
+var _settle_frames := 0
 
 const NAMES := {"tripwire": "Tripwire", "plate": "Pressure plate", "needle": "Poison needle"}
 
@@ -98,8 +99,17 @@ func _settle() -> void:
 		return
 	var from := global_position + Vector3.UP * 1.5
 	var q := PhysicsRayQueryParameters3D.create(from, global_position + Vector3.DOWN * 1.5, 1)
+	var base_y := global_position.y
 	var hit := sp.intersect_ray(q)
-	if not hit.is_empty():
+	# a table or crate on top of it? slide to the nearest clear bit of floor
+	if not hit.is_empty() and (hit["position"] as Vector3).y > base_y + 0.3 and kind == "plate":
+		for off in [Vector3(1.2, 0, 0), Vector3(-1.2, 0, 0), Vector3(0, 0, 1.2), Vector3(0, 0, -1.2), Vector3(1.4, 0, 1.4), Vector3(-1.4, 0, -1.4), Vector3(1.4, 0, -1.4), Vector3(-1.4, 0, 1.4)]:
+			var h2 := sp.intersect_ray(PhysicsRayQueryParameters3D.create(from + off, global_position + off + Vector3.DOWN * 1.5, 1))
+			if not h2.is_empty() and (h2["position"] as Vector3).y < base_y + 0.3:
+				global_position += off
+				hit = h2
+				break
+	if not hit.is_empty() and (hit["position"] as Vector3).y < base_y + 0.4:
 		global_position.y = (hit["position"] as Vector3).y
 
 ## Spotted: glow red and show a label (Dad: "highlighted when spotted").
@@ -184,7 +194,9 @@ func try_disarm(by: Actor) -> bool:
 ## ---------------------------------------------------------------- springing
 func _process(delta: float) -> void:
 	if not _settled and kind != "needle":
-		_settle()
+		_settle_frames += 1
+		if _settle_frames >= 3:
+			_settle()
 	if not armed or Game.world == null:
 		return
 	if _rearm_t > 0.0:
@@ -264,7 +276,7 @@ func _rockfall() -> void:
 	for i in 7:
 		var r := MeshInstance3D.new()
 		var sm := SphereMesh.new()
-		sm.radius = randf_range(0.18, 0.4)
+		sm.radius = randf_range(0.25, 0.5)
 		sm.height = sm.radius * 1.6
 		sm.radial_segments = 7
 		sm.rings = 4

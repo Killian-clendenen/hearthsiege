@@ -588,6 +588,7 @@ func _process(delta: float) -> void:
 	var pl := world.player
 	orb_hp.frac = pl.hp / max(pl.max_hp, 1.0)
 	orb_hp.label = "%d" % ceil(pl.hp)
+	orb_hp.color = Color(0.25, 0.62, 0.12) if pl.poison_t > 0.0 else Color(0.78, 0.1, 0.08)   # v0.18: poisoned
 	orb_mp.frac = pl.mana / max(pl.max_mana, 1.0)
 	orb_mp.label = "%d" % floor(pl.mana)
 	for f in party_frames:
@@ -596,6 +597,9 @@ func _process(delta: float) -> void:
 		var a: Actor = f["actor"]
 		f["hp"].max_value = a.max_hp
 		f["hp"].value = a.hp
+		var hfill := f["hp"].get_theme_stylebox("fill") as StyleBoxFlat
+		if hfill:
+			hfill.bg_color = Color(0.3, 0.7, 0.15) if a.poison_t > 0.0 else Color(0.72, 0.12, 0.1)
 		f["mp"].max_value = max(a.max_mana, 1.0)
 		f["mp"].value = a.mana
 		f["mp"].visible = a.max_mana > 0
