@@ -59,11 +59,12 @@ const PIECES := {
 	"palisade": {"name": "Palisade", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"wood": 6}, "desc": "Sharpened logs, 4 m wide. 400 health.", "size": Vector3(4.0, 3.0, 0.7)},
 	"spikes": {"name": "Spike Trap", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"wood": 4, "stone": 1}, "desc": "Stakes that bite whoever steps on them (22 damage). Wears out.", "size": Vector3(1.6, 0.3, 1.6)},
 	"wood_gate": {"name": "Palisade Gate", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"wood": 10, "gold": 10}, "desc": "A double gate in a palisade. Click to open or close. 500 health. Needs a Homestead.", "size": Vector3(4.0, 3.2, 0.7)},
-	"watchtower": {"name": "Watchtower", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"wood": 18, "stone": 4}, "desc": "A timber tower with a crossbow guard on top (two at a Holdfast). 700 health. Needs a Homestead.", "size": Vector3(3.0, 5.6, 3.0)},
+	"watchtower": {"name": "Watchtower", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"wood": 18, "stone": 4}, "desc": "A timber tower; guards you hire from Captain Hale man its platform with crossbows (two at a Holdfast). 700 health. Needs a Homestead.", "size": Vector3(3.0, 5.6, 3.0)},
 	"rampart": {"name": "Stone Rampart", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"stone": 12}, "desc": "A thick fieldstone wall, 4 m wide. 1200 health. Needs a Holdfast.", "size": Vector3(4.0, 3.4, 1.3)},
 	"bear_trap": {"name": "Bear Trap", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"stone": 2, "iron_ingot": 2}, "desc": "Iron jaws: 45 damage and a crippling limp. Needs a Holdfast.", "size": Vector3(1.2, 0.3, 1.2)},
 	"iron_gate": {"name": "Iron-bound Gate", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"stone": 10, "wood": 6, "iron_ingot": 4}, "desc": "A gate of oak and iron set in stone. 1600 health. Needs a Keep.", "size": Vector3(4.0, 3.6, 1.3)},
-	"stone_tower": {"name": "Stone Tower", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"stone": 30, "wood": 6, "iron_ingot": 2}, "desc": "A crenellated stone tower with two crossbow guards. 1800 health. Needs a Keep.", "size": Vector3(3.6, 7.0, 3.6)},
+	"stone_tower": {"name": "Stone Tower", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"stone": 30, "wood": 6, "iron_ingot": 2}, "desc": "A crenellated stone tower with room for two crossbow guards. 1800 health. Needs a Keep.", "size": Vector3(3.6, 7.0, 3.6)},
+	"ballista": {"name": "Ballista", "cat": "Defense", "kind": "free", "outdoor": true, "cost": {"wood": 14, "iron_ingot": 2, "hide": 2}, "desc": "A giant crossbow on a turning mount: heavy bolts at raiders up to 40 m away - but only while a hired guard or a follower on Guard home works it. 600 health. Needs a Homestead.", "size": Vector3(2.0, 1.8, 2.4)},
 	"homesite": {"name": "Homesite Stake", "cat": "Outdoors", "kind": "free", "outdoor": true, "cost": {"wood": 10, "stone": 6}, "desc": "Needs a shovel. Clears trees and rocks and levels a 20 x 20 m plot anywhere in the wilds, so you can build a new home there.", "size": Vector3(20.0, 0.4, 20.0)},
 }
 const HOMESITE_CELLS := 5
@@ -73,7 +74,7 @@ const ORDER := ["foundation", "timber_floor", "wall", "stone_wall", "window_wall
 	"bed", "bed_single", "fireplace", "chest", "bench", "table", "table_long", "table_small", "chair", "stool", "armchair", "couch", "shelf", "shelf_plain", "cabinet",
 	"rug", "rug_oval", "lamp", "wall_torch", "candles", "picture", "books", "banner", "barrel", "keg", "crates",
 	"garden", "campfire", "torch_post", "smelter", "forge", "salvage", "homesite",
-	"workbench", "palisade", "wood_gate", "spikes", "watchtower", "rampart", "bear_trap", "iron_gate", "stone_tower"]
+	"workbench", "palisade", "wood_gate", "spikes", "watchtower", "rampart", "bear_trap", "iron_gate", "stone_tower", "ballista"]
 const CATS := ["Structure", "Furniture", "Decor", "Outdoors", "Defense"]
 const LIGHTS := ["lamp", "wall_torch", "candles", "torch_post"]
 
@@ -564,6 +565,24 @@ func build_visual(id: String, vis: Node3D, body: CollisionObject3D, piece: Build
 				for k4 in 8:
 					var a4 := k4 * PI * 0.25
 					_col_box(body, Vector3(0.6, 0.7, 0.4), Vector3(sin(a4) * 1.75, 6.0, cos(a4) * 1.75), Vector3(0, a4, 0))
+		"ballista":
+			# a turning mount with a big crossbow (the Turret node faces its target)
+			_box(vis, Vector3(1.8, 0.3, 1.8), Vector3(0, 0.15, 0), mats["planks"])
+			_box(vis, Vector3(0.35, 0.8, 0.35), Vector3(0, 0.65, 0), tm)
+			var tur := Node3D.new()
+			tur.name = "Turret"
+			tur.position = Vector3(0, 1.1, 0)
+			vis.add_child(tur)
+			_box(tur, Vector3(0.32, 0.26, 2.4), Vector3(0, 0.1, 0.3), tm)          # stock
+			_box(tur, Vector3(2.4, 0.14, 0.18), Vector3(0, 0.2, 1.2), tm, Vector3(0, 0, 0))   # bow arms
+			for sx in [-1.0, 1.0]:
+				_box(tur, Vector3(0.9, 0.1, 0.12), Vector3(sx * 0.75, 0.2, 0.85), tm, Vector3(0, sx * 0.55, 0))
+			var irn2 := Assets.flat(Color(0.25, 0.25, 0.27), 0.4)
+			irn2.metallic = 0.8
+			_box(tur, Vector3(0.08, 0.08, 1.9), Vector3(0, 0.3, 0.5), irn2)        # the bolt
+			_box(tur, Vector3(0.5, 0.3, 0.3), Vector3(0, 0.05, -0.8), irn2)        # winch
+			if body:
+				_col_box(body, Vector3(1.8, 1.4, 1.8), Vector3(0, 0.7, 0))
 		"spikes", "bear_trap":
 			var jaws := Node3D.new()
 			jaws.name = "Jaws"
@@ -1082,10 +1101,7 @@ func remove(p: BuildPiece) -> String:
 	for k in PIECES[p.def_id]["cost"]:   # v0.15: item costs come back too
 		if not (k in ["wood", "stone", "gold"]):
 			Game.add_item(Game.make_item(k, 0, int(PIECES[p.def_id]["cost"][k])))
-	for g in p.get_meta("guards", []):
-		if is_instance_valid(g):
-			(g as Node).queue_free()
-	Audio.play_at("wood_03", p.global_position, 0.0)
+	Audio.play_at("wood_03", p.global_position, 0.0)   # v0.16: guards just move to another post
 	Fx.chips(p.global_position + Vector3.UP, true)
 	p.queue_free()
 	_after_change()

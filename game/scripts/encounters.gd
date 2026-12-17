@@ -198,6 +198,8 @@ func _check_child() -> void:
 			if not is_instance_valid(n):
 				continue
 			var a := n as Actor
+			if a.follow_target != null:
+				_escort_tick(e, a)
 			if a.follow_target != null and Layout.in_safe(a.global_position, -20.0):
 				a.follow_target = null
 				Game.flags["child_following"] = false
@@ -209,6 +211,28 @@ func _check_child() -> void:
 				a.leash = 6.0
 				a.home = a.global_position
 				e["keep"] = a
+
+## v0.16 fix: the escorted child vanished because the encounter was tidied away once the hero was
+## 170 m from where the child had been found (with the child walking right behind). Now the
+## encounter moves with the escort, and a child that falls far behind or gets stuck catches up.
+func _escort_tick(e: Dictionary, a: Actor) -> void:
+	var pl := world.player
+	e["center"] = pl.global_position
+	var d := a.flat_dist(pl.global_position)
+	var last: Vector3 = a.get_meta("esc_last", a.global_position)
+	var still := float(a.get_meta("esc_still", 0.0))
+	still = still + 1.0 if a.global_position.distance_to(last) < 0.6 and d > 5.0 else 0.0
+	a.set_meta("esc_last", a.global_position)
+	a.set_meta("esc_still", still)
+	if d > 24.0 or still >= 3.0 or absf(a.global_position.y - pl.global_position.y) > 6.0:
+		var back := pl.global_position - Vector3(sin(pl.face_yaw), 0, cos(pl.face_yaw)) * 2.5
+		a.global_position = world.ground_point(back) + Vector3.UP * 0.1
+		a.velocity = Vector3.ZERO
+		a.has_move = false
+		a.set_meta("esc_still", 0.0)
+		a.set_meta("esc_last", a.global_position)
+		a.set_meta("esc_warps", int(a.get_meta("esc_warps", 0)) + 1)
+		Fx.dust(a.global_position + Vector3.UP * 0.2, 6)
 
 # ================================================================== raids
 func _tick_raid(delta: float) -> void:

@@ -1015,6 +1015,9 @@ func _spawn_party() -> void:
 const RECRUITS := {
 	"Garran": {"title": "Garran Tull", "off": Vector3(8.0, 0, -26.5), "yaw": PI * 1.05},
 	"Snikket": {"title": "Snikket", "off": Vector3(15.5, 0, -3.8), "yaw": PI * 0.8},
+	# v0.16: two more who'll take your coin
+	"Kestra": {"title": "Kestra Vane", "off": Vector3(-4.0, 0, -24.0), "yaw": PI * 0.9, "cost": 150},
+	"Wynn": {"title": "Wynn of the Green", "off": Vector3(11.8, 0, 8.6), "yaw": -2.0, "cost": 200},
 }
 var recruits := {}   # name -> Actor, while still waiting in the village
 
@@ -1033,6 +1036,28 @@ func _spawn_recruits() -> void:
 			a.set_meta("def_weapon", Assets.model_path("weapons", "crossbow_1handed")); a.set_meta("def_offhand", "")
 			a.set_meta("base_armor", 5.0)
 			a.slot_index = 2
+		elif n == "Kestra":
+			# a Legion shield-sergeant turned sellsword: sword and board, the toughest of the lot
+			a.setup_model("human:kestra", 0.8, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"])
+			a.set_weapon_model(Assets.model_path("weapons", "sword_1handed"))
+			a.set_offhand_model(Assets.model_path("weapons", "shield_round_color"))
+			a.max_hp = 190; a.hp = 190; a.armor = 11; a.dmg_min = 8; a.dmg_max = 13; a.attack_interval = 1.2
+			a.set_meta("def_kind", "melee"); a.set_meta("def_proj", ""); a.set_meta("def_range", a.attack_range)
+			a.set_meta("def_weapon", Assets.model_path("weapons", "sword_1handed")); a.set_meta("def_offhand", Assets.model_path("weapons", "shield_round_color"))
+			a.set_meta("base_armor", 11.0)
+			a.slot_index = 4
+		elif n == "Wynn":
+			# a hedge-druid Old Hessa taught: thorn bolts and mending
+			a.setup_model("human:wynn", 0.8, ["Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"])
+			a.set_weapon_model(Assets.model_path("weapons", "staff"))
+			a.attack_kind = "magic"; a.projectile = "spark"; a.attack_range = 12.0; a.attack_interval = 1.6
+			a.max_hp = 105; a.hp = 105; a.armor = 3; a.dmg_min = 6; a.dmg_max = 10
+			a.max_mana = 120; a.mana = 120; a.mana_regen = 3.0
+			a.spell_cd = {"heal": 0.0}
+			a.set_meta("def_kind", "magic"); a.set_meta("def_proj", "spark"); a.set_meta("def_range", 12.0)
+			a.set_meta("def_weapon", Assets.model_path("weapons", "staff")); a.set_meta("def_offhand", "")
+			a.set_meta("base_armor", 3.0)
+			a.slot_index = 5
 		else:
 			a.setup_model("ual:goblin", 0.7)
 			a.set_weapon_model(Assets.model_path("weapons", "dagger"))
@@ -1424,7 +1449,10 @@ func respawn() -> void:
 	Game.resources_changed.emit()
 	player.revive(at + Vector3.UP * 0.15)
 	for c in companions:
-		if (c as Actor).waiting:
+		if (c as Actor).waiting or ((c as Actor).garrison and not (c as Actor).dead):
+			continue
+		if (c as Actor).garrison:
+			(c as Actor).revive((c as Actor).home + Vector3.UP * 0.15)
 			continue
 		(c as Actor).revive(at + Vector3(randf_range(-1.0, 1.0), 0.15, randf_range(-1.0, 1.0)))
 	for o in get_tree().get_nodes_in_group("enemies"):
@@ -1534,7 +1562,7 @@ func sleep_in_bed(bed: BuildPiece) -> void:
 		player.mana = player.max_mana
 		for c in companions:
 			if (c as Actor).dead:
-				(c as Actor).revive(ground_point(player.global_position + Vector3(1.5, 0, 1.5)))
+				(c as Actor).revive((c as Actor).home + Vector3.UP * 0.15 if (c as Actor).garrison else ground_point(player.global_position + Vector3(1.5, 0, 1.5)))
 			(c as Actor).hp = (c as Actor).max_hp
 		_update_daylight(0.0, true)
 		Game.set_progress("hearth", "sleep", 1)
@@ -1759,13 +1787,32 @@ func _hale_raid_option(npc: Actor, castle_done := false) -> void:
 		ui.open_dialog(npc.display_name, txt + "The raiders are here - to the gates!", [["Go!", func(): ui.close_dialog()]])
 		return
 	if Game.early_ramp():
-		ui.open_dialog(npc.display_name, txt + "The war bands are licking their wounds for now. Settle in first - learn the village, build yourself a roof. When you're ready, I'll be here with the horn.", [["Train me (gold)", func(): _training_dialog(npc, ["melee", "ranged"])], ["Understood.", func(): ui.close_dialog()]])
+		ui.open_dialog(npc.display_name, txt + "The war bands are licking their wounds for now. Settle in first - learn the village, build yourself a roof. When you're ready, I'll be here with the horn.", [["Train me (gold)", func(): _training_dialog(npc, ["melee", "ranged"])], ["Guards for my home...", func(): _hale_guards(npc)], ["Understood.", func(): ui.close_dialog()]])
 		return
 	ui.open_dialog(npc.display_name, txt + "Our scouts see war bands gathering. If you're ready, I'll sound the horn and we'll meet the next one at the gate instead of waiting for it.", [["Sound the horn - I'm ready.", func():
 		if rs != "active":
 			Game.accept_bounty("raid")
 		encounters.raid_soon(12.0)
-		ui.close_dialog()], ["Train me (gold)", func(): _training_dialog(npc, ["melee", "ranged"])], ["Not yet.", func(): ui.close_dialog()]])
+		ui.close_dialog()], ["Train me (gold)", func(): _training_dialog(npc, ["melee", "ranged"])], ["Guards for my home...", func(): _hale_guards(npc)], ["Not yet.", func(): ui.close_dialog()]])
+
+## v0.16: hire Hearthvale guards to man your towers and ballistas (gold up front plus daily upkeep).
+func _hale_guards(npc: Actor, msg := "") -> void:
+	var n := Siege.hired_count()
+	var cap := Siege.max_guards()
+	var txt := msg if msg != "" else "I can spare Hearthvale men for your walls - %d gold to take one on, and %d a day each to keep him fed and paid. They man your towers and ballistas first, then walk the yard. Your %s can quarter %d." % [Siege.GUARD_HIRE, Siege.GUARD_UPKEEP, Siege.tier_name().to_lower(), cap]
+	txt += "\n\n[Guards at your home: %d / %d]" % [n, cap]
+	ui.open_dialog(npc.display_name, txt, [
+		["Hire a guard (%d gold, %d/day)" % [Siege.GUARD_HIRE, Siege.GUARD_UPKEEP], func():
+			var err := siege.hire_guard()
+			if err == "":
+				Audio.play("handleCoins", -4.0)
+				_hale_guards(npc, "Good man, that one. He'll be at your home by nightfall.")
+			else:
+				_hale_guards(npc, err)],
+		["Dismiss a guard", func():
+			var err2 := siege.dismiss_guard()
+			_hale_guards(npc, "He'll be glad of the rest." if err2 == "" else err2)],
+		["That's all.", func(): ui.close_dialog()]])
 
 func _talk_elder(npc: Actor) -> void:
 	if tutorial and Tutorial.active():
@@ -1850,6 +1897,32 @@ func recruit(a: Actor, silent := false) -> void:
 		Audio.play("ui_select_003", 0.0, 0.0)
 	party_changed.emit()
 
+## v0.16: station a follower at home (or call them back). Their post is picked by Siege.
+func station_home(a: Actor, on: bool) -> void:
+	if on == a.garrison:
+		return
+	a.garrison = on
+	a.target = null
+	a.interact_target = null
+	a.stop()
+	if on:
+		var c := siege.home_center() if siege else Vector3.INF
+		if c != Vector3.INF:
+			a.home = ground_point(c + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)))
+			if is_inside_tree() and a.is_inside_tree():
+				a.place_at(a.home + Vector3.UP * 0.1)
+	else:
+		if a.has_meta("tower"):
+			a.remove_meta("tower")
+		if a.has_meta("post_piece"):
+			a.remove_meta("post_piece")
+		a.run_speed = 6.2
+		a.walk_speed = 3.2
+		a.follow_dist = 0.4
+		if player and a.is_inside_tree():
+			a.place_at(ground_point(player.global_position - Vector3(sin(player.face_yaw), 0, cos(player.face_yaw)) * 2.5) + Vector3.UP * 0.1)
+	party_changed.emit()
+
 func talk_recruit(a: Actor) -> void:
 	a.face_towards(player.global_position, true)
 	if ui == null:
@@ -1863,14 +1936,27 @@ func talk_recruit(a: Actor) -> void:
 	elif a.display_name == "Snikket":
 		txt = "Snikket! Trader, treaty-goblin, honest-ish. My clan signed the Pact of Thornwall like good little neighbours, and look - Grub's lot raid the roads and everyone blames ME. Bad for business. You kill raiders, I sell what they drop, everybody happy. Also I stab. Small knife, very fast. You want?"
 		yes = "Welcome aboard, Snikket."
+	elif a.display_name == "Kestra":
+		txt = "Kestra Vane, shield-sergeant, Ninth Legion - what's left of it. Fort Varn was my posting until Varn's thugs took it and the Legion didn't come. I hold lines. I don't do it for free any more: %d gold and I'm yours, on the road or on your wall." % int(RECRUITS["Kestra"]["cost"])
+		yes = "Done - %d gold." % int(RECRUITS["Kestra"]["cost"])
+	elif a.display_name == "Wynn":
+		txt = "Wynn. Hessa taught me the green way - thorns that bite and moss that mends. The Circle would call it hedge-magic. The Circle can call it what it likes. I need %d gold for my mother's roof before I go anywhere; after that I'll patch you up and sting whatever's chewing on you." % int(RECRUITS["Wynn"]["cost"])
+		yes = "Here's %d gold. Welcome, Wynn." % int(RECRUITS["Wynn"]["cost"])
 	elif a.display_name == "Bryn":
 		txt = "Bryn. My da keeps the Vey flocks up on the east pasture; I grew up chasing his sheep and swinging his hammer. An axe too, when the goblins come calling. Ilse says you're staying. Then you'll want someone to stand in front of you. I'm good at standing in front of things."
 		yes = "Welcome aboard, Bryn."
 	else:
 		txt = "Elara. I was an apprentice of the Circle of the Ashen Staff until I asked my masters why the seals under Greyhaven need mending every year, if the Seck are only a story. They burned my notes and showed me the door. A village with goblins on one side and a waking crypt on the other... I could be useful. If you'll have a mage."
 		yes = "I'd be glad of the company."
+	var cost := int(RECRUITS.get(a.display_name, {}).get("cost", 0))
 	ui.open_dialog(a.display_name, txt, [[yes, func():
 		ui.close_dialog()
+		if cost > 0:
+			if Game.gold < cost:
+				Game.notify.emit("You need %d gold to hire %s." % [cost, a.display_name], Color(1, 0.7, 0.5))
+				return
+			Game.add_gold(-cost)
+			Audio.play("handleCoins", -4.0)
 		recruit(a)], ["Not yet.", func(): ui.close_dialog()]])
 
 ## "to the north-east" style hint for dialogue.
@@ -2083,7 +2169,7 @@ func _update_zone(delta: float) -> void:
 	if not in_combat and not player.dead:
 		for c in companions:
 			var a := c as Actor
-			if a.dead:
+			if a.dead and not a.garrison:
 				a.revive(ground_point(player.global_position - Vector3(sin(player.face_yaw), 0, cos(player.face_yaw)) * 2.0))
 				a.hp = a.max_hp * 0.35
 				Fx.heal(a)

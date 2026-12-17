@@ -71,7 +71,7 @@ func _update_hover() -> void:
 	hover_valid = false
 	if ui_blocking() or ui.mouse_over_ui():
 		return
-	var mask := 1 | 2 | 4 | 8 | 16 | 32
+	var mask := 1 | 2 | 4 | 8 | 16 | 32 | 128
 	if world.zone != "dungeon":
 		mask |= 64   # the crypt roof is ground when you are outside
 	if world.build.active:

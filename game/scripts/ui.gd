@@ -1186,9 +1186,9 @@ func _build_party() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	v.add_child(tabs)
-	for i in 4:
+	for i in 6:
 		var ii := i
-		var b := _button(["Bryn", "Elara", "Garran", "Snikket"][i], func():
+		var b := _button(["Bryn", "Elara", "Garran", "Snikket", "Kestra", "Wynn"][i], func():
 			party_sel = ii
 			_refresh_party(), 150)
 		tabs.add_child(b)
@@ -1254,7 +1254,7 @@ func _build_party() -> void:
 		pw_style[st] = b3
 	var tip := _rich(true)
 	tip.add_theme_font_size_override("normal_font_size", 14)
-	tip.text = "[color=#a89880]Aggressive: attack anything near you.\nDefensive: only fight what attacks the party.\nFollow: never fight, just keep up.\nHold position: stay put and guard this spot (10 m).\nRanged: use the ranged weapon and keep distance; Melee: close in.[/color]"
+	tip.text = "[color=#a89880]Aggressive: attack anything near you.\nDefensive: only fight what attacks the party.\nFollow: never fight, just keep up.\nHold position: stay put and guard this spot (10 m).\nGuard home: go home and defend it (mans a ballista if one is free).\nRanged: use the ranged weapon and keep distance; Melee: close in.[/color]"
 	mid.add_child(tip)
 	# your pack
 	var right := VBoxContainer.new()
@@ -1305,8 +1305,16 @@ func _party_give(i: int) -> void:
 
 func _party_stance(st: String) -> void:
 	var a := _party_actor()
+	if a and st == "home" and (world.siege == null or world.siege.home_center() == Vector3.INF):
+		Game.notify.emit("You need a home to guard first: a workbench and some defences.", Color(1, 0.7, 0.5))
+		return
 	if a:
+		var was_home := a.garrison
 		Party.set_stance(a, st)
+		if st == "home" and not was_home:
+			Game.notify.emit("%s heads home to stand guard." % a.display_name, Color(0.7, 0.9, 1.0))
+		elif was_home and st != "home":
+			Game.notify.emit("%s leaves the garrison and rejoins you." % a.display_name, Color(0.7, 0.9, 1.0))
 		if st == "hold":
 			a.hold_pos = a.global_position
 		Audio.play("ui_switch_002", -6.0, 0.0)
@@ -1763,6 +1771,15 @@ func _refresh_home_box() -> void:
 	else:
 		home_up_btn.disabled = true
 		home_up_btn.text = "Fully upgraded"
+	# v0.16: who's guarding it, and the last raid
+	var sg: Siege = world.siege
+	var names := []
+	for c in sg.garrisoned():
+		names.append((c as Actor).display_name)
+	txt += "\n[color=#9fc8e8]Garrison: %d hired guard%s (%d gold/day)%s[/color]" % [Siege.hired_count(), "" if Siege.hired_count() == 1 else "s", Siege.hired_count() * Siege.GUARD_UPKEEP, (", " + ", ".join(names)) if not names.is_empty() else ""]
+	var rlog: Array = Game.flags.get("raid_log", [])
+	if not rlog.is_empty():
+		txt += "\n[color=#a89880]%s[/color]" % String(rlog[0])
 	home_box.text = txt
 var craft_title: Label
 

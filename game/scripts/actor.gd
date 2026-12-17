@@ -90,6 +90,7 @@ var is_boss := false
 var dormant := false
 var dormant_wake := 9.0
 var behavior := "aggressive"   # companions: aggressive / defensive / passive / hold (v0.5)
+var garrison := false          # v0.16: a follower stationed at home (Party window -> Guard home)
 var hold_pos := Vector3.INF    # v0.5: where a companion on "hold" stands
 var style := "melee"           # v0.5: companion fighting style (melee / ranged)
 var raider := false            # v0.5: village raiders may enter the safe zone
@@ -390,14 +391,22 @@ func _ready() -> void:
 		add_to_group("party")
 	elif team == Team.WILD:
 		add_to_group("wild")
-	collision_layer = 2 if team == Team.PARTY else (4 if team == Team.ENEMY or team == Team.WILD else 2)
-	collision_mask = 1 | 2 | 4 | 16 | 64
+	_set_collision()
+	floor_snap_length = 0.6
+	floor_max_angle = deg_to_rad(52)
+
+## v0.16: layers 2 = the party, 4 = enemies and wildlife, 128 = villagers and other neutrals.
+## The hero and followers never push each other (no getting pinned in a corner), but they still
+## bump into the world, enemies and villagers.
+func _set_collision() -> void:
+	collision_layer = 2 if team == Team.PARTY else (4 if team == Team.ENEMY or team == Team.WILD else 128)
+	collision_mask = 1 | 4 | 16 | 64 | 128
+	if team != Team.PARTY:
+		collision_mask |= 2
 	if kind == "npc":
 		collision_mask = 1 | 16 | 64
 	if team == Team.WILD:
 		collision_mask = 1 | 16 | 64
-	floor_snap_length = 0.6
-	floor_max_angle = deg_to_rad(52)
 	safe_margin = 0.02
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
@@ -958,7 +967,7 @@ func take_damage(amount: float, src: Actor, dkind: String = "melee") -> void:
 		ar = Game.armor()
 	var reduced := amount * (1.0 - float(ar) / (float(ar) + 45.0))
 	reduced = max(1.0, round(reduced)) if amount > 0 else 0.0
-	if kind == "npc" or (kind == "companion" and waiting):
+	if (kind == "npc" and not has_meta("hired")) or (kind == "companion" and waiting):
 		reduced = minf(reduced, maxf(hp - 1.0, 0.0))   # villagers (guards in a raid) are never killed
 	var credited: float = min(reduced, max(hp, 0.0))
 	hp -= reduced
@@ -1068,8 +1077,7 @@ func revive(at: Vector3) -> void:
 	hp = max_hp
 	mana = max_mana
 	global_position = at
-	collision_layer = 2
-	collision_mask = 1 | 2 | 4 | 16
+	_set_collision()
 	if not is_in_group("party") and team == Team.PARTY:
 		add_to_group("party")
 	cur_anim = ""
@@ -1359,6 +1367,17 @@ func _fly_tick(delta: float) -> void:
 
 # ------------------------------------------------------------------ companion AI
 func _ai_companion(_delta: float) -> void:
+	if garrison:
+		if think_t > 0.0:
+			return
+		think_t = 0.4
+		_drink_t -= 0.4
+		if _drink_t <= 0.0:
+			_drink_t = 1.0
+			if Party.maybe_drink(self):
+				_drink_t = 8.0
+		_ai_warden()
+		return
 	if waiting:
 		# not recruited yet: stand at the spot in the village, face passers-by
 		if think_t <= 0.0:

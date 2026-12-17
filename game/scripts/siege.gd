@@ -30,6 +30,7 @@ const DEF := {
 	"bear_trap": {"hp": 200.0, "tier": 3, "repair": "stone", "kind": "trap", "dmg": 45.0, "slow": true},
 	"iron_gate": {"hp": 1600.0, "tier": 4, "repair": "stone", "kind": "gate"},
 	"stone_tower": {"hp": 1800.0, "tier": 4, "repair": "stone", "kind": "tower", "guards": 2, "top": 5.6},
+	"ballista": {"hp": 600.0, "tier": 2, "repair": "wood", "kind": "engine", "range": 40.0, "dmg": 60.0, "every": 3.2},
 }
 const HOME_RAID_EVERY := 2      # days between home raids once you have defences
 const HOME_BANDS := {
@@ -43,6 +44,9 @@ var world: World
 var home_raid := {}             # {actors, center, t, tier}
 var _t := 0.0
 var _trap_cd := {}              # trap piece -> seconds
+var _garrison_t := 0.0
+var hired: Array = []           # v0.16: the Hearthvale guards you pay (Actors)
+var _ballista_cd := {}          # ballista piece -> seconds
 
 # ------------------------------------------------------------------ tiers
 static func home_tier() -> int:
@@ -293,29 +297,24 @@ func _process(delta: float) -> void:
 	if NetSession.is_client():
 		return
 	_tick_traps()
+	_tick_ballistas()
 	_tick_attackers()
 	_tick_home_raid()
 
-## Every tower keeps its guards (spawned on load, replaced a day after they fall).
+## v0.16: towers and ballistas are manned by the guards you hire from Captain Hale and by
+## followers you station at home (Party window -> Guard home). See the garrison section below.
 func _tick_towers() -> void:
-	for p in defences():
-		var bp := p as BuildPiece
-		if DEF[bp.def_id]["kind"] != "tower":
-			continue
-		var want := int(DEF[bp.def_id]["guards"]) + (1 if bp.def_id == "watchtower" and home_tier() >= 3 else 0)
-		var gs: Array = bp.get_meta("guards", []).filter(func(g): return is_instance_valid(g) and not (g as Actor).dead)
-		while gs.size() < want:
-			gs.append(_spawn_guard(bp, gs.size()))
-		bp.set_meta("guards", gs)
+	_garrison_t -= 0.2
+	if _garrison_t > 0.0:
+		return
+	_garrison_t = 1.0
+	_tick_garrison()
 
-func _spawn_guard(p: BuildPiece, idx: int) -> Actor:
-	var top := float(DEF[p.def_id]["top"])
-	var off := Vector3(-0.6 + idx * 1.2, 0, 0)
-	var spot := p.global_transform * (off + Vector3.UP * (top + 0.1))
+func _spawn_guard(spot: Vector3, yaw: float) -> Actor:
 	var a := Actor.new()
 	a.kind = "npc"
 	a.team = Actor.Team.NEUTRAL
-	a.display_name = "Tower Guard"
+	a.display_name = "Hearthvale Guard"
 	a.height = 2.0
 	a.setup_model("human:guard", 0.8, ["1H_Sword_Offhand", "Badge_Shield", "Round_Shield", "Spike_Shield", "2H_Sword", "Knife_Offhand", "Knife"])
 	a.set_weapon_model(Assets.model_path("weapons", "crossbow_1handed"))
@@ -333,8 +332,9 @@ func _spawn_guard(p: BuildPiece, idx: int) -> Actor:
 	a.walk_speed = 0.0
 	a.run_speed = 0.0
 	a.set_meta("warden", true)
-	a.set_meta("tower", true)
-	a.rotation.y = p.global_rotation.y + PI
+	a.set_meta("hired", true)
+	a.rotation.y = yaw
+	a.face_yaw = yaw
 	world.add_child(a)
 	a.global_position = spot
 	a.home = spot
@@ -458,10 +458,22 @@ func _tick_home_raid() -> void:
 				alive += 1
 		if alive == 0:
 			_end_home_raid(true)
-		elif Game.play_time - float(home_raid["t"]) > 600.0 or flat_d(world.player.global_position, home_raid["center"]) > 320.0:
-			_end_home_raid(false)
+		elif Game.play_time - float(home_raid["t"]) > 600.0 or flat_d(world.player.global_position, home_raid["center"]) > 320.0 or Layout.in_interior(world.player.global_position):
+			if garrison_power() > 0.0:
+				# you left: the garrison fights the rest of it out
+				var left := []
+				for a in home_raid["actors"]:
+					if is_instance_valid(a) and not (a as Actor).dead:
+						left.append(String((a as Actor).get_meta("plan_type", (a as Actor).enemy_type)))
+						(a as Node).queue_free()
+				var tier := int(home_raid.get("tier", 1))
+				home_raid = {}
+				Game.flags["home_raid_active"] = false
+				resolve_offline_raid(left, tier)
+			else:
+				_end_home_raid(false)
 		return
-	if Game.test_mode or Game.shot_mode or world.zone == "dungeon" or Game.early_ramp():
+	if Game.test_mode or Game.shot_mode or Game.early_ramp():
 		return
 	var defs := defences()
 	if defs.size() < 3:
@@ -474,7 +486,13 @@ func _tick_home_raid() -> void:
 	if world.encounters and not world.encounters.raid.is_empty():
 		return
 	var c := home_center()
-	if c == Vector3.INF or flat_d(world.player.global_position, c) > 150.0 or Layout.in_interior(world.player.global_position):
+	if c == Vector3.INF:
+		return
+	var away := flat_d(world.player.global_position, c) > 150.0 or Layout.in_interior(world.player.global_position)
+	if away:
+		# v0.16: with a garrison at home the raid comes anyway and is fought without you
+		if garrison_power() > 0.0:
+			resolve_offline_raid()
 		return
 	start_home_raid()
 
@@ -499,6 +517,7 @@ func start_home_raid() -> Dictionary:
 		var real: String = {"breaker_ogre": "ogre", "breaker_troll": "troll", "sapper": "goblin"}.get(typ, typ)
 		var off := Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
 		var en: Actor = world.make_enemy(real, from + off, "raid_home", false, atan2(c.x - from.x, c.z - from.z), c, 200.0)
+		en.set_meta("plan_type", typ)
 		en.raider = true
 		en.home = c
 		en.leash = 400.0
@@ -534,11 +553,16 @@ func _end_home_raid(won: bool) -> void:
 		var g := 40 * tier + 20
 		Game.add_gold(g)
 		Game.flags["home_raids_won"] = int(Game.flags.get("home_raids_won", 0)) + 1
-		Game.notify.emit("Your home held! Salvage from the raiders: %d gold." % g, Color(1.0, 0.85, 0.4))
+		var lost := int(home_raid.get("lost", 0))
+		var msg := "Your home held! Salvage from the raiders: %d gold." % g
+		if lost > 0:
+			msg += "  Losses: %d guard%s fell." % [lost, "" if lost == 1 else "s"]
+		_report(msg, Color(1.0, 0.85, 0.4))
 	home_raid = {}
 	Game.flags["home_raid_active"] = false
 	Game.flags["home_raids"] = int(Game.flags.get("home_raids", 0)) + 1
 	Game.flags["next_home_raid_day"] = Game.day + HOME_RAID_EVERY
+	_revive_garrison()
 
 func home_raid_alive() -> int:
 	var n := 0
@@ -546,3 +570,357 @@ func home_raid_alive() -> int:
 		if is_instance_valid(a) and not (a as Actor).dead:
 			n += 1
 	return n
+
+# ------------------------------------------------------------------ v0.16 garrison
+## Dad: "station followers at home, hire Hearthvale guards to man the towers, a ballista, and a
+## raid on a garrisoned home should be winnable without me there."
+const GUARD_HIRE := 80          # gold to hire one guard
+const GUARD_UPKEEP := 8         # gold per guard per day
+
+static func max_guards() -> int:
+	return 2 + home_tier() * 2
+
+static func hired_count() -> int:
+	return int(Game.flags.get("hired_guards", 0))
+
+func hire_guard() -> String:
+	if home_center() == Vector3.INF:
+		return "You need a home first - put down a workbench and some defences."
+	if hired_count() >= max_guards():
+		return "Your %s can only quarter %d guards. Upgrade it for more." % [tier_name().to_lower(), max_guards()]
+	if Game.gold < GUARD_HIRE:
+		return "Hiring a guard costs %d gold." % GUARD_HIRE
+	Game.add_gold(-GUARD_HIRE)
+	Game.flags["hired_guards"] = hired_count() + 1
+	if not Game.flags.has("upkeep_day"):
+		Game.flags["upkeep_day"] = Game.day
+	_tick_garrison()
+	return ""
+
+func dismiss_guard() -> String:
+	if hired_count() <= 0:
+		return "You have no guards to dismiss."
+	Game.flags["hired_guards"] = hired_count() - 1
+	_tick_garrison()
+	return ""
+
+## Hired guards are paid each morning; if you can't pay, some of them go home.
+func _tick_upkeep() -> void:
+	var last := int(Game.flags.get("upkeep_day", Game.day))
+	if Game.day <= last:
+		return
+	var days := Game.day - last
+	Game.flags["upkeep_day"] = Game.day
+	var n := hired_count()
+	if n <= 0:
+		return
+	var owed := days * n * GUARD_UPKEEP
+	if Game.gold >= owed:
+		Game.add_gold(-owed)
+		Game.notify.emit("Paid %d gold upkeep to your %d home guard%s." % [owed, n, "" if n == 1 else "s"], Color(0.9, 0.85, 0.6))
+		return
+	var can_keep := Game.gold / maxi(days * GUARD_UPKEEP, 1)
+	Game.add_gold(-can_keep * days * GUARD_UPKEEP)
+	Game.flags["hired_guards"] = can_keep
+	Game.notify.emit("%d home guard%s left - unpaid wages." % [n - can_keep, "" if n - can_keep == 1 else "s"], Color(1.0, 0.6, 0.4))
+
+## Followers stationed at home (Party window -> Guard home).
+func garrisoned() -> Array:
+	if world == null:
+		return []
+	return world.companions.filter(func(c): return is_instance_valid(c) and (c as Actor).garrison)
+
+## Every spot someone can hold: tower platforms first, then ballistas, then a ring at home.
+func posts() -> Array:
+	var out := []
+	var engines := []
+	for p in defences():
+		var bp := p as BuildPiece
+		var k: String = DEF[bp.def_id]["kind"]
+		if k == "tower":
+			var n := int(DEF[bp.def_id]["guards"]) + (1 if bp.def_id == "watchtower" and home_tier() >= 3 else 0)
+			var top := float(DEF[bp.def_id]["top"])
+			for i in n:
+				out.append({"pos": bp.global_transform * (Vector3(-0.6 + i * 1.2, 0, 0) + Vector3.UP * (top + 0.1)), "piece": bp, "kind": "tower", "yaw": bp.global_rotation.y + PI})
+		elif k == "engine":
+			engines.append({"pos": world.ground_point(bp.global_transform * Vector3(0, 0, -1.4)), "piece": bp, "kind": "ballista", "yaw": bp.global_rotation.y})
+	var c := home_center()
+	var ring := []
+	if c != Vector3.INF:
+		for i in 8:
+			var a := i * TAU / 8.0 + 0.3
+			ring.append({"pos": world.ground_point(c + Vector3(cos(a), 0, sin(a)) * 4.5), "piece": null, "kind": "ground", "yaw": a + PI * 0.5})
+	return [out, engines, ring]
+
+func _tick_garrison() -> void:
+	if world == null or NetSession.is_client():
+		return
+	_tick_upkeep()
+	# fallen guards are gone for good (that's a loss)
+	var alive := []
+	for g in hired:
+		if not is_instance_valid(g):
+			continue
+		if (g as Actor).dead:
+			Game.flags["hired_guards"] = maxi(hired_count() - 1, 0)
+			if not home_raid.is_empty():
+				home_raid["lost"] = int(home_raid.get("lost", 0)) + 1
+			var gg: Actor = g
+			get_tree().create_timer(6.0).timeout.connect(func():
+				if is_instance_valid(gg):
+					gg.queue_free())
+			continue
+		alive.append(g)
+	hired = alive
+	var want := hired_count()
+	var c := home_center()
+	if c == Vector3.INF:
+		want = 0
+	while hired.size() > want:
+		var g: Actor = hired.pop_back()
+		g.queue_free()
+	var pl := posts()
+	var towers: Array = pl[0]
+	var engines: Array = pl[1]
+	var ring: Array = pl[2]
+	# guards: towers, then ballistas, then the ring
+	var guard_posts: Array = towers + engines + ring
+	while hired.size() < want and hired.size() < guard_posts.size():
+		var post: Dictionary = guard_posts[hired.size()]
+		hired.append(_spawn_guard(post["pos"], post["yaw"]))
+	for i in hired.size():
+		if i >= guard_posts.size():
+			break
+		_take_post(hired[i], guard_posts[i])
+	# stationed followers: free ballistas first, then the ring
+	var free_posts := []
+	for i in range(hired.size(), guard_posts.size()):
+		if (guard_posts[i] as Dictionary)["kind"] != "tower":
+			free_posts.append(guard_posts[i])
+	var gi := 0
+	for a in garrisoned():
+		var ac := a as Actor
+		if ac.dead:
+			continue
+		if gi < free_posts.size():
+			_take_post(ac, free_posts[gi])
+		elif c != Vector3.INF:
+			_take_post(ac, {"pos": world.ground_point(c + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))), "piece": null, "kind": "ground", "yaw": 0.0})
+		gi += 1
+	# who works each ballista
+	for e in engines:
+		var bp: BuildPiece = e["piece"]
+		var op: Actor = null
+		for a in hired + garrisoned():
+			var ac := a as Actor
+			if is_instance_valid(ac) and not ac.dead and ac.get_meta("post_piece", null) == bp and ac.flat_dist(e["pos"]) < 2.5:
+				op = ac
+		bp.set_meta("operator", op)
+	# keep the old "guards" meta on towers (UI and tests read it)
+	for t in towers:
+		(t["piece"] as BuildPiece).set_meta("guards", [])
+	for a in hired:
+		var bp2 = (a as Actor).get_meta("post_piece", null)
+		if bp2 != null and is_instance_valid(bp2) and DEF[(bp2 as BuildPiece).def_id]["kind"] == "tower":
+			var arr: Array = (bp2 as BuildPiece).get_meta("guards", [])
+			arr.append(a)
+			(bp2 as BuildPiece).set_meta("guards", arr)
+	# a downed follower at home gets back up once no raid is on
+	if home_raid.is_empty():
+		_revive_garrison()
+
+func _take_post(a: Actor, post: Dictionary) -> void:
+	var pos: Vector3 = post["pos"]
+	var kind: String = post["kind"]
+	a.set_meta("post_piece", post["piece"])
+	if kind == "tower" or kind == "ballista":
+		a.set_meta("tower", true)
+	elif a.has_meta("tower"):
+		a.remove_meta("tower")
+	if a.home.distance_to(pos) > 0.8:
+		a.home = pos
+		if kind == "tower" or a.flat_dist(pos) > 40.0:
+			a.place_at(pos + Vector3.UP * 0.1)
+			a.face_yaw = float(post["yaw"])
+			a.rotation.y = a.face_yaw
+			a.stop()
+
+func _revive_garrison() -> void:
+	for a in garrisoned():
+		var ac := a as Actor
+		if ac.dead:
+			ac.revive(ac.home if ac.home != Vector3.ZERO else world.ground_point(home_center()))
+			ac.hp = ac.max_hp * 0.5
+
+## Ballistas fire heavy bolts at raiders while someone works them.
+func _tick_ballistas() -> void:
+	for p in defences():
+		var bp := p as BuildPiece
+		if DEF[bp.def_id]["kind"] != "engine":
+			continue
+		var cd := float(_ballista_cd.get(bp, 0.0)) - 0.2
+		_ballista_cd[bp] = cd
+		var op = bp.get_meta("operator", null)
+		if op == null or not is_instance_valid(op) or (op as Actor).dead:
+			continue
+		var rng := float(DEF["ballista"]["range"])
+		var best: Actor = null
+		var bd := rng
+		for o in get_tree().get_nodes_in_group("enemies"):
+			var e := o as Actor
+			if e == null or e.dead or e.team != Actor.Team.ENEMY:
+				continue
+			var d := bp.global_position.distance_to(e.global_position)
+			if d < bd:
+				bd = d
+				best = e
+		var turret: Node3D = bp.find_child("Turret", true, false)
+		if best == null:
+			continue
+		if turret:
+			var to := best.global_position - bp.global_position
+			turret.global_rotation.y = atan2(to.x, to.z)
+		if cd > 0.0:
+			continue
+		_ballista_cd[bp] = float(DEF["ballista"]["every"])
+		var tip := bp.global_position + Vector3.UP * 1.3
+		if turret:
+			tip = turret.global_transform * Vector3(0, 0.25, 1.4)
+		var pr := Projectile.new()
+		world.add_child(pr)
+		pr.global_position = tip
+		pr.setup(op, best, "bolt", float(DEF["ballista"]["dmg"]) * randf_range(0.9, 1.25), "ranged")
+		pr.scale = Vector3.ONE * 2.2
+		Audio.play_at("wood_03", tip, 2.0)
+		bp.set_meta("shots", int(bp.get_meta("shots", 0)) + 1)
+
+# ------------------------------------------------------------------ raids fought without you
+static func _raider_power(t: String) -> float:
+	match t:
+		"breaker_ogre":
+			return 70.0
+		"breaker_troll":
+			return 110.0
+		"sapper":
+			return 22.0
+	return 18.0 if t.ends_with("archer") or t == "goblin_guard" else 14.0
+
+func raid_power(types: Array) -> float:
+	var n := 0.0
+	for t in types:
+		n += _raider_power(String(t))
+	return n
+
+## How strong your home is when you're not there: guards, stationed followers, manned
+## ballistas, towers and walls.
+func garrison_power() -> float:
+	var p := 0.0
+	var people := 0
+	for g in hired:
+		if is_instance_valid(g) and not (g as Actor).dead:
+			p += 45.0 if (g as Actor).has_meta("tower") else 30.0
+			people += 1
+	if hired.is_empty():
+		p += 30.0 * hired_count()   # not spawned yet (just loaded)
+		people += hired_count()
+	for a in garrisoned():
+		var ac := a as Actor
+		if not ac.dead:
+			p += 35.0 + ac.level * 4.0
+			people += 1
+	if people == 0:
+		return 0.0
+	for d in defences():
+		var bp := d as BuildPiece
+		match DEF[bp.def_id]["kind"]:
+			"wall", "gate":
+				p += hp(bp) / 160.0
+			"trap":
+				p += 5.0
+			"engine":
+				p += 40.0 if bp.get_meta("operator", null) != null else 0.0
+	return p
+
+## Resolves a raid on your home while you're away (or after you left mid-fight). Returns
+## {won, lost_guards, destroyed, gold, msg}.
+func resolve_offline_raid(types: Array = [], tier: int = -1) -> Dictionary:
+	if tier < 0:
+		tier = home_tier()
+	var kind := ""
+	if types.is_empty():
+		var plan := band_plan(tier, int(Game.flags.get("home_raids", 0)))
+		kind = plan[0]
+		types = plan[1]
+	var atk := raid_power(types)
+	var dfn := garrison_power()
+	var ratio := dfn / maxf(atk, 1.0)
+	var won := ratio >= 1.15 or (ratio > 0.6 and randf() < (ratio - 0.6) / 0.55)
+	var lost := 0
+	var destroyed := []
+	var damaged := 0
+	var hurt := clampf(atk / maxf(dfn + atk, 1.0), 0.1, 0.9)
+	# walls take a beating either way
+	for d in defences():
+		var bp := d as BuildPiece
+		if DEF[bp.def_id]["kind"] in ["wall", "gate", "engine", "tower"]:
+			var frac := randf_range(0.05, 0.3) * hurt * 2.0 if won else randf_range(0.35, 0.8)
+			if not won and destroyed.size() < 2 and DEF[bp.def_id]["kind"] in ["wall", "gate"] and randf() < 0.5:
+				frac = 2.0
+			var before := is_instance_valid(bp)
+			damage_piece(bp, max_hp(bp) * frac)
+			if before and (not is_instance_valid(bp) or bp.is_queued_for_deletion()):
+				destroyed.append(BuildSystem.PIECES[bp.def_id]["name"])
+			else:
+				damaged += 1
+	# guards
+	var n := hired_count()
+	for i in n:
+		if randf() < (hurt * 0.35 if won else 0.5):
+			lost += 1
+	if lost > 0:
+		Game.flags["hired_guards"] = maxi(n - lost, 0)
+		for i in lost:
+			if not hired.is_empty():
+				(hired.pop_back() as Actor).queue_free()
+	# stationed followers come out bruised (never killed)
+	for a in garrisoned():
+		var ac := a as Actor
+		if not ac.dead:
+			ac.hp = maxf(ac.max_hp * (0.6 if won else 0.25), 1.0)
+	var gold := 0
+	var msg := ""
+	var where := tier_name(tier).to_lower()
+	if won:
+		gold = 40 * tier + 20
+		Game.add_gold(gold)
+		Game.flags["home_raids_won"] = int(Game.flags.get("home_raids_won", 0)) + 1
+		msg = "Your garrison repelled the raid on your %s! (%d raiders)  Salvage: %d gold." % [where, types.size(), gold]
+	else:
+		gold = -mini(Game.gold / 10, 50 * tier)
+		Game.add_gold(gold)
+		msg = "Raiders broke into your %s while you were away." % where
+	var losses := []
+	if lost > 0:
+		losses.append("%d guard%s fell" % [lost, "" if lost == 1 else "s"])
+	for dn in destroyed:
+		losses.append("%s destroyed" % dn)
+	if damaged > 0:
+		losses.append("%d defence%s damaged" % [damaged, "" if damaged == 1 else "s"])
+	if gold < 0:
+		losses.append("%d gold stolen" % -gold)
+	if not losses.is_empty():
+		msg += "  Losses: " + ", ".join(losses) + "."
+	Game.flags["home_raids"] = int(Game.flags.get("home_raids", 0)) + 1
+	Game.flags["next_home_raid_day"] = Game.day + HOME_RAID_EVERY
+	_report(msg, Color(1.0, 0.85, 0.4) if won else Color(1.0, 0.5, 0.4))
+	return {"won": won, "lost_guards": lost, "destroyed": destroyed, "gold": gold, "msg": msg, "kind": kind, "atk": atk, "def": dfn}
+
+## Raid results go to the screen and to a short log (the workbench's home panel shows it).
+func _report(msg: String, col: Color) -> void:
+	Game.notify.emit(msg, col)
+	var rlog: Array = Game.flags.get("raid_log", [])
+	rlog.push_front("Day %d: %s" % [Game.day, msg])
+	if rlog.size() > 6:
+		rlog.resize(6)
+	Game.flags["raid_log"] = rlog
+	Audio.play("ui_select_003" if col.g > 0.7 else "creature_roar_02", -2.0)

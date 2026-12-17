@@ -251,7 +251,7 @@ func start_voyage() -> void:
 	if not can_sail():
 		return
 	_boarding = true
-	_party = [world.player] + world.companions.filter(func(c): return not (c as Actor).waiting)
+	_party = [world.player] + world.companions.filter(func(c): return not (c as Actor).waiting and not (c as Actor).garrison)
 	world.ui.fade_through(func():
 		_boarding = false
 		voyaging = true
@@ -390,7 +390,7 @@ func on_squid_died(a: Actor) -> void:
 func on_helm() -> void:
 	if _phase == "after":
 		helm.set_active(false)
-		_party = [world.player] + world.companions.filter(func(c): return not (c as Actor).waiting and not (c as Actor).dead)
+		_party = [world.player] + world.companions.filter(func(c): return not (c as Actor).waiting and not (c as Actor).garrison and not (c as Actor).dead)
 		_board()
 		_sail_to(moor_pos, false)
 
@@ -400,7 +400,7 @@ func sail_home() -> void:
 		return
 	voyaging = true
 	_phase = "return"
-	_party = [world.player] + world.companions.filter(func(c): return not (c as Actor).waiting)
+	_party = [world.player] + world.companions.filter(func(c): return not (c as Actor).waiting and not (c as Actor).garrison)
 	ship.visible = true
 	_board()
 	var t := 0.0

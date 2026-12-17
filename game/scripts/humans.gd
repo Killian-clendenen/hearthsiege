@@ -14,6 +14,8 @@ const PRESETS := {
 	"hero": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_SimpleParted", "brows": "Eyebrows_Regular", "hair_tint": Color(0.3, 0.2, 0.12)},
 	"bryn": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Long", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tex": "T_Ranger_3_BaseColor", "tint": Color(0.95, 0.82, 0.7), "hair_tint": Color(0.5, 0.28, 0.14)},
 	"elara": {"body": "Female_Ranger", "head": "Female", "hair": "Hair_Long", "brows": "Eyebrows_Female", "tint": Color(0.62, 0.66, 0.95), "hair_tint": Color(0.42, 0.16, 0.09)},
+	"kestra": {"body": "Female_Ranger", "head": "Female", "hair": "Hair_Buns", "brows": "Eyebrows_Female", "tint": Color(0.72, 0.42, 0.36), "hair_tint": Color(0.12, 0.09, 0.08)},
+	"wynn": {"body": "Male_Peasant", "head": "Male", "hair": "Hair_Long", "brows": "Eyebrows_Regular", "hood": true, "tint": Color(0.5, 0.7, 0.45), "hair_tint": Color(0.6, 0.4, 0.2)},
 	"guard": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Buzzed", "brows": "Eyebrows_Regular", "tint": Color(0.75, 0.78, 0.85), "hair_tint": Color(0.2, 0.16, 0.12)},
 	"captain": {"body": "Male_Ranger", "head": "Male", "hair": "Hair_Buzzed", "beard": "Hair_Beard", "brows": "Eyebrows_Regular", "tint": Color(0.7, 0.55, 0.5), "hair_tint": Color(0.55, 0.52, 0.5)},
 	"elder": {"body": "Female_Ranger", "head": "Female", "hair": "Hair_Long", "brows": "Eyebrows_Female", "tex": "T_Ranger_3_BaseColor", "tint": Color(0.55, 0.62, 0.5), "hair_tint": Color(0.36, 0.2, 0.1)},

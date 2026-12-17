@@ -316,7 +316,11 @@ func _cave_mouth(root: Node3D, q: Dictionary, rng: RandomNumberGenerator) -> Vec
 		var p := Vector3(sin(a) * 6.0, 0, -6.0 + cos(a) * 1.0)
 		if abs(p.x) < 1.8:
 			continue
-		_model(root, "nature", "rocks_dark", Vector3(p.x, _y(root, p.x, p.z) - 0.2, p.z), rng.randf() * TAU, rng.randf_range(0.9, 1.4))
+		var rk := _model(root, "nature", "rocks_dark", Vector3(p.x, _y(root, p.x, p.z) - 0.2, p.z), rng.randf() * TAU, rng.randf_range(0.9, 1.4))
+		var ab := Assets.aabb_of(Assets.model_path("nature", "rocks_dark"))
+		var rb := Assets.box_body(root, Vector3(ab.size.x, ab.size.y, ab.size.z) * rk.scale.x * 0.8, Vector3(0, ab.size.y * rk.scale.x * 0.4, 0))
+		rb.position = rk.position
+		rb.rotation.y = rk.rotation.y
 	_box(root, Vector3(3.6, 3.6, 0.2), Vector3(0, cy + 1.6, -1.9), Assets.flat(Color(0.01, 0.012, 0.01)), false)
 	_model(root, "nature", "mushrooms", Vector3(2.6, _y(root, 2.6, -1.0), -1.0), 0.4, 1.4)
 	_model(root, "dungeon", "torch_lit", Vector3(-2.4, _y(root, -2.4, -0.8), -0.8), 0.0, 1.0)
@@ -618,6 +622,42 @@ func ensure_built(iid: String) -> Node3D:
 	world.navs.invalidate(Rect2(o.x - 80, o.z - 80, 160, 160))
 	return root
 
+## v0.16: clutter that never needs a collider (you can brush past it).
+const SMALL_PROPS := ["candle_triple", "mushrooms", "mushroom_shelf", "banner_thin_green", "banner_red", "chair", "stool", "barrel_small", "cobweb"]
+
+## Puts a prop's real bottom on the floor (some models' origins aren't at their base, so they
+## floated or sank) and gives solid props a collider the size and turn of what you see.
+func _seat_and_solidify(root: Node3D, m: Node3D, path: String, solid: bool) -> void:
+	var ab := Assets.aabb_of(path)
+	if ab.size == Vector3.ZERO:
+		return
+	var sc := m.scale.x
+	var floor_y := m.position.y
+	var space := world.get_world_3d().direct_space_state if world and world.is_inside_tree() else null
+	if space:
+		var q := PhysicsRayQueryParameters3D.create(m.position + Vector3.UP * 1.5, m.position + Vector3.DOWN * 3.0, 1)
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			floor_y = hit.position.y
+	m.position.y = floor_y - ab.position.y * sc
+	if not solid:
+		return
+	var b := StaticBody3D.new()
+	b.collision_layer = 1
+	b.collision_mask = 0
+	b.name = "PropCollider"
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(maxf(ab.size.x * sc * 0.85, 0.3), maxf(ab.size.y * sc, 0.5), maxf(ab.size.z * sc * 0.85, 0.3))
+	cs.shape = bs
+	cs.position = (ab.position + ab.size * 0.5) * sc
+	cs.position.y = bs.size.y * 0.5
+	b.add_child(cs)
+	b.position = Vector3(m.position.x, floor_y, m.position.z)
+	b.rotation.y = m.rotation.y
+	root.add_child(b)
+	cs.position = Vector3(cs.position.x, cs.position.y, cs.position.z)
+
 ## Furniture and clutter by style (outside the walking lines where possible).
 func _decorate(iid: String, root: Node3D, plan: Dictionary, cells: Dictionary, sc: Vector2i) -> void:
 	var o := origin_of(iid)
@@ -636,29 +676,31 @@ func _decorate(iid: String, root: Node3D, plan: Dictionary, cells: Dictionary, s
 	for c in cells.keys():
 		if c == sc or c == Vector2i(0, 0) or keep_clear.has(c) or rng.randf() < 0.45:
 			continue
+		# v0.16: corridors (2 or fewer open sides) only get small clutter, so nothing looks like it
+		# blocks a passage; rooms get the big pieces
+		var open_n := 0
+		for dv0 in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
+			if cells.has(c + dv0):
+				open_n += 1
+		var narrow := open_n <= 2
 		# only against a wall: find a missing neighbour
 		for dv in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
 			if cells.has(c + dv):
 				continue
 			var pr: Array = props[rng.randi() % props.size()]
-			var p := o + Vector3(c.x * CELL + 2, 0, c.y * CELL + 2) + Vector3(dv.x, 0, dv.y) * 1.2 + Vector3(dv.y, 0, dv.x) * rng.randf_range(-1.0, 1.0)
+			if narrow and not (pr[1] in SMALL_PROPS):
+				if style == "cave":
+					pr = ["nature", "mushrooms"]
+				else:
+					break
+			var p := o + Vector3(c.x * CELL + 2, 0, c.y * CELL + 2) + Vector3(dv.x, 0, dv.y) * 1.35 + Vector3(dv.y, 0, dv.x) * rng.randf_range(-1.0, 1.0)
 			var m := Assets.model(pr[0], pr[1])
 			m.position = p
 			m.rotation.y = atan2(-dv.x, -dv.y) + (rng.randf_range(-0.3, 0.3) if style == "cave" else 0.0)
 			if style == "cave":
-				m.scale = Vector3.ONE * rng.randf_range(0.8, 1.4)
+				m.scale = Vector3.ONE * (rng.randf_range(0.8, 1.15) if pr[1].begins_with("rock") else rng.randf_range(0.8, 1.3))
 			root.add_child(m)
-			if pr[1] in ["pillar_decorated", "column", "barrel_large", "crates_stacked", "shelves", "rocks_dark", "bed_frame"]:
-				var b := StaticBody3D.new()
-				b.collision_layer = 1
-				var cs := CollisionShape3D.new()
-				var bs := BoxShape3D.new()
-				bs.size = Vector3(1.2, 2.0, 1.2)
-				cs.shape = bs
-				cs.position.y = 1.0
-				b.add_child(cs)
-				b.position = p
-				root.add_child(b)
+			_seat_and_solidify(root, m, Assets.model_path(pr[0], pr[1]), not (pr[1] in SMALL_PROPS))
 			break
 	if style == "castle":
 		# a throne and long tables

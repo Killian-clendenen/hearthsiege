@@ -1217,6 +1217,18 @@ func run(m) -> void:
 	if child5:
 		child5.follow_target = world.player
 		child5.ai_enabled = true
+		# v0.16: the escorted child used to vanish once you'd walked ~170 m from where you found
+		# them. Run ahead (far past that) and the child must still be there and catch up.
+		var child_from := child5.global_position
+		var tov := Layout.VILLAGE - child_from
+		tov.y = 0.0
+		var far := world.ground_point(child_from + tov.normalized() * minf(185.0, tov.length() - 70.0))
+		world.player.stop()
+		world.player.place_at(far + Vector3.UP * 0.1)
+		await secs(2.6)
+		var still_there := is_instance_valid(child5) and enc5.active.any(func(e): return e["kind"] == "lost_child")
+		ok(still_there, "the escorted child doesn't vanish when you get far ahead (%.0f m)" % far.distance_to(child_from))
+		ok(still_there and child5.flat_dist(world.player.global_position) < 12.0 and int(child5.get_meta("esc_warps", 0)) >= 1, "a child left far behind catches up with you (%.1f m)" % (child5.flat_dist(world.player.global_position) if still_there else -1.0))
 		await go(Layout.VILLAGE + Vector3(4, 0, 12))
 		child5.place_at(world.ground_point(Layout.VILLAGE + Vector3(6, 0, 12)))
 		await secs(2.5)
@@ -2467,9 +2479,20 @@ func _siege_test() -> void:
 	var ts := _spot_for("watchtower", o + Vector3(10, 0, 6))
 	var tower: BuildPiece = b.place("watchtower", ts) if not ts.is_empty() else null
 	ok(tower != null, "build a watchtower")
-	await secs(0.6)
+	# v0.16: towers are manned by guards hired from Captain Hale
+	await secs(1.2)
+	ok(tower == null or tower.get_meta("guards", []).is_empty(), "an unmanned watchtower has no free guard any more")
+	Game.gold += 400
+	var gold_h := Game.gold
+	ok(sg.hire_guard() == "" and Siege.hired_count() == 1 and Game.gold == gold_h - Siege.GUARD_HIRE, "hire a Hearthvale guard for %d gold" % Siege.GUARD_HIRE)
+	await secs(1.2)
 	var guards: Array = tower.get_meta("guards", []) if tower else []
-	ok(guards.size() == 1 and (guards[0] as Actor).has_meta("tower") and (guards[0] as Actor).global_position.y > tower.global_position.y + 3.5, "a crossbow guard mans the watchtower platform")
+	ok(guards.size() == 1 and (guards[0] as Actor).has_meta("tower") and (guards[0] as Actor).global_position.y > tower.global_position.y + 3.5, "the hired crossbow guard mans the watchtower platform")
+	# upkeep comes out each day
+	Game.flags["upkeep_day"] = Game.day - 1
+	var gold_u := Game.gold
+	sg._tick_upkeep()
+	ok(Game.gold == gold_u - Siege.GUARD_UPKEEP, "a day's upkeep is paid (%d gold)" % Siege.GUARD_UPKEEP)
 	# traps
 	var sps := _spot_for("spikes", o + Vector3(-8, 0, 8))
 	var spikes: BuildPiece = b.place("spikes", sps) if not sps.is_empty() else null
@@ -2526,6 +2549,58 @@ func _siege_test() -> void:
 		if e["id"] == "wood_gate":
 			gate_hp = float(e["data"].get("hp", -1))
 	ok(int(d["flags"].get("home_tier", 0)) == 2 and gate_hp == 400.0, "the save keeps the home tier and the gate's damage")
+	# ---- v0.16 home garrison: Guard home, a ballista, raids fought without you
+	var bal_s := _spot_for("ballista", o + Vector3(-9, 0, -4))
+	var bal: BuildPiece = b.place("ballista", bal_s) if not bal_s.is_empty() else null
+	ok(bal != null and bal.find_child("Turret", true, false) != null, "build a ballista (Homestead)")
+	var bryn: Actor = world.companions[0]
+	var kept_pos := bryn.global_position
+	ok(world.player.collision_mask & 2 == 0 and bryn.collision_mask & 2 == 0 and bryn.collision_layer == 2 and bryn.collision_mask & 4 != 0 and bryn.collision_mask & 1 != 0, "followers don't bump into you or each other, but still collide with the world and enemies")
+	ok(world.recruits.has("Kestra") and world.recruits.has("Wynn") and (world.recruits["Kestra"] as Actor).waiting and int(World.RECRUITS["Wynn"]["cost"]) > 0, "two new followers wait in Hearthvale for hire (Kestra, Wynn)")
+	main.ui.party_sel = 0
+	main.ui._party_stance("home")
+	ok(bryn.garrison and Party.data("Bryn")["stance"] == "home", "Party window: order Bryn to Guard home")
+	await secs(1.3)
+	ok(bal != null and bal.get_meta("operator", null) == bryn, "Bryn takes the free ballista")
+	if bal:
+		var tgt := world.make_enemy("goblin", world.ground_point(bal.global_position + Vector3(0, 0, 18)), "bal_test", false)
+		tgt.ai_enabled = false
+		tgt.max_hp = 5000.0
+		tgt.hp = 5000.0
+		var hp_t := tgt.hp
+		var shot := await wait_until(func(): return int(bal.get_meta("shots", 0)) >= 1, 6.0)
+		await secs(1.5)
+		ok(shot and tgt.hp < hp_t, "the manned ballista shoots a raider (%d -> %d)" % [hp_t, tgt.hp])
+		tgt.queue_free()
+	# away from home: the raid is fought out by the garrison
+	for i in 3:
+		sg.hire_guard()
+	await secs(1.2)
+	ok(sg.hired.size() == Siege.hired_count() and Siege.hired_count() >= 3, "%d guards on duty" % Siege.hired_count())
+	var pw := sg.garrison_power()
+	var plan_r: Array = Siege.band_plan(Siege.home_tier(), 0)[1]
+	ok(pw > sg.raid_power(plan_r) * 1.15, "a garrisoned Homestead outmatches its raid on paper (%.0f vs %.0f)" % [pw, sg.raid_power(plan_r)])
+	var won0 := int(Game.flags.get("home_raids_won", 0))
+	var res := sg.resolve_offline_raid()
+	ok(res["won"] and int(Game.flags.get("home_raids_won", 0)) == won0 + 1 and String(res["msg"]).begins_with("Your garrison repelled the raid"), "a raid on the garrisoned home is won without you: \"%s\"" % res["msg"])
+	ok(String(Game.flags.get("raid_log", [""])[0]).contains("repelled"), "the raid result is logged (shown at the workbench)")
+	# an ungarrisoned home has no defenders on paper; a thin garrison can lose and reports losses
+	var keep_h := Siege.hired_count()
+	Game.flags["hired_guards"] = 0
+	main.ui._party_stance("aggressive")
+	await secs(1.2)
+	ok(not bryn.garrison and bryn.flat_dist(world.player.global_position) < 8.0, "Bryn rejoins you when ordered back")
+	ok(sg.garrison_power() == 0.0, "with nobody at home there's no garrison")
+	Game.flags["hired_guards"] = 1
+	await secs(1.2)
+	var res2 := sg.resolve_offline_raid(["breaker_troll", "breaker_troll", "orc_raider", "orc_raider", "orc_raider", "sapper", "sapper"], 4)
+	ok(not res2["won"] and String(res2["msg"]).contains("Losses:"), "a lone guard against a Keep-sized raid loses and reports losses: \"%s\"" % res2["msg"])
+	Game.flags["hired_guards"] = 0
+	await secs(1.2)
+	bryn.place_at(kept_pos)
+	if bal:
+		bal.lot.pieces.erase(bal.key)
+		bal.queue_free()
 	# tidy up
 	for bp in [wb, gate, tower, spikes, chest]:
 		if bp != null and is_instance_valid(bp):

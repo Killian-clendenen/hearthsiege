@@ -7,8 +7,8 @@ class_name Party
 const SLOTS := ["weapon", "ranged", "shield", "helmet", "armor"]
 const SLOT_NAMES := {"weapon": "Melee weapon", "ranged": "Ranged weapon", "shield": "Shield", "helmet": "Helmet", "armor": "Armour"}
 const PACK := 4
-const STANCES := ["aggressive", "defensive", "passive", "hold"]
-const STANCE_NAMES := {"aggressive": "Aggressive", "defensive": "Defensive", "passive": "Follow (no fighting)", "hold": "Hold position"}
+const STANCES := ["aggressive", "defensive", "passive", "hold", "home"]
+const STANCE_NAMES := {"aggressive": "Aggressive", "defensive": "Defensive", "passive": "Follow (no fighting)", "hold": "Hold position", "home": "Guard home"}
 const STYLES := ["melee", "ranged"]
 
 static func data(name: String) -> Dictionary:
@@ -21,7 +21,7 @@ static func data(name: String) -> Dictionary:
 			gear[s] = null
 		var pack := []
 		pack.resize(PACK)
-		p[name] = {"gear": gear, "pack": pack, "stance": "aggressive", "style": "ranged" if name in ["Elara", "Garran"] else "melee"}
+		p[name] = {"gear": gear, "pack": pack, "stance": "aggressive", "style": "ranged" if name in ["Elara", "Garran", "Wynn"] else "melee"}
 	return p[name]
 
 ## Which companion slot an item goes in ("" if companions can't use it).
@@ -113,7 +113,9 @@ static func apply(a: Actor) -> void:
 	var d := data(a.display_name)
 	var base_armor := float(a.get_meta("base_armor", a.armor))
 	a.armor = base_armor + armor_of(d)
-	a.behavior = d["stance"]
+	a.behavior = d["stance"] if d["stance"] != "home" else "aggressive"
+	if Game.world and Game.world.has_method("station_home"):
+		Game.world.station_home(a, d["stance"] == "home")
 	if d["stance"] == "hold":
 		if a.hold_pos == Vector3.INF:
 			a.hold_pos = a.global_position
