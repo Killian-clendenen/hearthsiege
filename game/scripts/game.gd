@@ -48,7 +48,7 @@ var gold := 60
 var wood := 12
 var stone := 6
 var inventory: Array = []
-var equipment := {"weapon": null, "shield": null, "helmet": null, "armor": null, "amulet": null, "ring": null}
+var equipment := {"weapon": null, "shield": null, "helmet": null, "armor": null, "amulet": null, "ring": null, "gloves": null, "boots": null}
 var skills := {
 	"melee": {"lvl": 1, "xp": 0.0},
 	"ranged": {"lvl": 1, "xp": 0.0},
@@ -56,6 +56,7 @@ var skills := {
 	"nature_magic": {"lvl": 1, "xp": 0.0},
 	"woodcutting": {"lvl": 1, "xp": 0.0},
 	"mining": {"lvl": 1, "xp": 0.0},
+	"thievery": {"lvl": 1, "xp": 0.0},   # v0.18: spotting and disarming traps, picking locks
 }
 const COMBAT_SKILLS := ["melee", "ranged", "combat_magic", "nature_magic"]
 var world_seed := 1
@@ -70,7 +71,7 @@ var has_bed_respawn := false
 var kills := 0
 var rng := RandomNumberGenerator.new()
 
-const SKILL_NAMES := {"melee": "Melee", "ranged": "Ranged", "combat_magic": "Combat Magic", "nature_magic": "Nature Magic", "woodcutting": "Woodcutting", "mining": "Mining"}
+const SKILL_NAMES := {"melee": "Melee", "ranged": "Ranged", "combat_magic": "Combat Magic", "nature_magic": "Nature Magic", "woodcutting": "Woodcutting", "mining": "Mining", "thievery": "Perception & Thievery"}
 const RARITY_NAMES := ["Common", "Magic", "Rare", "Legendary"]
 const RARITY_COLORS := [Color(0.92, 0.9, 0.86), Color(0.45, 0.65, 1.0), Color(1.0, 0.84, 0.3), Color(1.0, 0.52, 0.12)]
 
@@ -94,6 +95,16 @@ const BASES := {
 	"mail": {"name": "Knight's Mail & Cloak", "slot": "armor", "armor": 10, "value": 48, "visual": "cape", "req": {"melee": 2}},
 	"amulet": {"name": "Amulet", "slot": "amulet", "value": 35},
 	"ring": {"name": "Ring", "slot": "ring", "value": 30},
+	# ---- v0.18: hands and feet (Dad: "gloves (and Boots!)")
+	"leather_gloves": {"name": "Leather Gloves", "slot": "gloves", "armor": 1, "value": 14},
+	"thief_gloves": {"name": "Thief's Gloves", "slot": "gloves", "armor": 1, "value": 40, "mods": {"skill_thievery": 1}},
+	"iron_gauntlets": {"name": "Iron Gauntlets", "slot": "gloves", "armor": 3, "value": 34, "req": {"melee": 2}},
+	"steel_gauntlets": {"name": "Steel Gauntlets", "slot": "gloves", "armor": 5, "value": 70, "req": {"melee": 4}},
+	"leather_boots": {"name": "Leather Boots", "slot": "boots", "armor": 1, "value": 14},
+	"travel_boots": {"name": "Traveller's Boots", "slot": "boots", "armor": 1, "value": 40, "mods": {"move_pct": 6}},
+	"iron_boots": {"name": "Iron-shod Boots", "slot": "boots", "armor": 3, "value": 34, "req": {"melee": 2}},
+	"steel_greaves": {"name": "Steel Greaves", "slot": "boots", "armor": 5, "value": 70, "req": {"melee": 4}},
+	"antidote": {"name": "Antidote", "slot": "", "consumable": true, "stackable": true, "cure_poison": true, "heal": 10, "value": 10},
 	"potion_health": {"name": "Health Potion", "slot": "", "consumable": true, "stackable": true, "heal": 70, "value": 12},
 	"potion_mana": {"name": "Mana Potion", "slot": "", "consumable": true, "stackable": true, "mana": 60, "value": 12},
 	"potion_greater": {"name": "Greater Health Potion", "slot": "", "consumable": true, "stackable": true, "heal": 150, "value": 30},
@@ -214,6 +225,17 @@ const PREFIXES := [
 	{"name": "Sturdy", "mod": "armor", "v": [2, 6], "slots": ["shield", "helmet", "armor"]},
 	{"name": "Gleaming", "mod": "mana", "v": [10, 30], "slots": ["amulet", "ring", "helmet"]},
 	{"name": "Hale", "mod": "hp", "v": [15, 40], "slots": ["armor", "amulet", "ring", "shield"]},
+	# v0.18 gloves: things you do with your hands
+	{"name": "Brawler's", "mod": "skill_melee", "v": [1, 2], "slots": ["gloves"]},
+	{"name": "Archer's", "mod": "skill_ranged", "v": [1, 2], "slots": ["gloves"]},
+	{"name": "Miner's", "mod": "skill_mining", "v": [1, 3], "slots": ["gloves"]},
+	{"name": "Nimble", "mod": "skill_thievery", "v": [1, 3], "slots": ["gloves"]},
+	{"name": "Picklock", "mod": "lockpick", "v": [10, 25], "slots": ["gloves"]},
+	# v0.18 boots: getting about
+	{"name": "Fleet", "mod": "move_pct", "v": [5, 12], "slots": ["boots"]},
+	{"name": "Springheel", "mod": "jump", "v": [15, 35], "slots": ["boots"]},
+	{"name": "Goat-foot", "mod": "climb", "v": [6, 14], "slots": ["boots"]},
+	{"name": "Sturdy", "mod": "armor", "v": [1, 4], "slots": ["gloves", "boots"]},
 ]
 const SUFFIXES := [
 	{"name": "of the Bear", "mod": "hp", "v": [10, 35], "slots": ["weapon", "shield", "helmet", "armor", "amulet", "ring"]},
@@ -224,11 +246,20 @@ const SUFFIXES := [
 	{"name": "of the Grove", "mod": "skill_nature_magic", "v": [1, 2], "slots": ["weapon", "amulet", "ring", "armor"]},
 	{"name": "of Warding", "mod": "armor", "v": [2, 5], "slots": ["amulet", "ring", "armor", "shield"]},
 	{"name": "of Mending", "mod": "regen", "v": [1, 3], "slots": ["amulet", "ring", "armor"]},
+	{"name": "of the Adder", "mod": "poison_res", "v": [20, 45], "slots": ["gloves", "boots", "ring", "amulet", "armor"]},
+	{"name": "of Shadows", "mod": "skill_thievery", "v": [1, 2], "slots": ["gloves", "boots", "ring"]},
+	{"name": "of the Spider", "mod": "web_walk", "v": [1, 1], "slots": ["boots"]},
+	{"name": "of the Heron", "mod": "water_walk", "v": [1, 1], "slots": ["boots"]},
+	{"name": "of the Hare", "mod": "move_pct", "v": [4, 9], "slots": ["boots"]},
+	{"name": "of Pockets", "mod": "lockpick", "v": [8, 18], "slots": ["gloves", "ring"]},
 ]
 const MOD_LABELS := {
 	"dmg_pct": "+%d%% damage", "speed_pct": "+%d%% attack speed", "armor": "+%d armor", "hp": "+%d health",
 	"mana": "+%d mana", "skill_melee": "+%d Melee", "skill_ranged": "+%d Ranged",
 	"skill_combat_magic": "+%d Combat Magic", "skill_nature_magic": "+%d Nature Magic", "regen": "+%d health regen/s",
+	"skill_mining": "+%d Mining", "skill_thievery": "+%d Perception & Thievery (find and disarm traps)", "lockpick": "+%d%% lockpicking",
+	"poison_res": "%d%% poison resistance", "move_pct": "+%d%% move speed", "jump": "+%d%% jump height", "climb": "+%d° steeper slopes",
+	"web_walk": "No slowdown in webs", "water_walk": "No slowdown in water",
 }
 
 ## Quest definitions. Progress counters live in quests[id]["progress"].
@@ -524,9 +555,10 @@ func roll_loot(level: int, boost: float = 0.0) -> Dictionary:
 		rarity = 2
 	elif r < 0.28 + boost:
 		rarity = 1
-	var keys := ["sword", "axe", "dagger", "crossbow", "wand", "staff", "round_shield", "badge_shield", "helm", "leather", "amulet", "ring"]
+	var keys := ["sword", "axe", "dagger", "crossbow", "wand", "staff", "round_shield", "badge_shield", "helm", "leather", "amulet", "ring",
+		"leather_gloves", "leather_boots"]
 	if level >= 2:
-		keys += ["greatsword", "heavy_crossbow", "tower_shield", "mail"]
+		keys += ["greatsword", "heavy_crossbow", "tower_shield", "mail", "iron_gauntlets", "iron_boots", "thief_gloves", "travel_boots"]
 	if level >= 3:
 		keys += ["greataxe", "spike_shield"]
 	var base: String = keys[rng.randi() % keys.size()]
@@ -585,7 +617,8 @@ func item_tooltip(it: Dictionary) -> String:
 			parts.append(BUFF_LABELS[k] % bf[3][k])
 		lines.append("[color=#9ad48a]%s for %d s: %s[/color]" % [bf[1], int(bf[2]), ", ".join(parts)])
 	for m in it["mods"]:
-		lines.append("[color=#8fb4ff]" + (MOD_LABELS[m] % it["mods"][m]) + "[/color]")
+		var lab: String = MOD_LABELS.get(m, m + " %d")
+		lines.append("[color=#8fb4ff]" + ((lab % it["mods"][m]) if lab.contains("%") else lab) + "[/color]")
 	var req: Dictionary = it.get("req", b.get("req", {}))
 	for s in req:
 		var ok := skill_level(s) >= int(req[s])
@@ -728,7 +761,7 @@ func put_into(arr: Array, it: Dictionary) -> bool:
 	arr[f] = it
 	return true
 
-const _SORT_SLOTS := ["weapon", "shield", "helmet", "armor", "amulet", "ring"]
+const _SORT_SLOTS := ["weapon", "shield", "helmet", "armor", "gloves", "boots", "amulet", "ring"]
 
 func _sort_group(it: Dictionary) -> int:
 	var b := base_of(it)

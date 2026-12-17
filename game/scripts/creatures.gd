@@ -337,6 +337,7 @@ static func configure(a: Actor, type: String) -> void:
 			a.max_hp = 140; a.armor = 4; a.dmg_min = 11; a.dmg_max = 17; a.walk_speed = 2.6; a.run_speed = 7.0
 			a.attack_range = 1.8; a.attack_interval = 1.1; a.level = 5; a.xp_value = 58; a.aggro_range = 15.0
 			a.gold_drop = Vector2i(0, 0); a.loot_level = 4
+			a.set_meta("venom", [8.0 if bm_ else 4.0, 6.0])   # v0.18
 			if bm_:
 				a.max_hp = 1400; a.armor = 9; a.dmg_min = 26; a.dmg_max = 38; a.walk_speed = 2.2; a.run_speed = 5.4
 				a.attack_range = 3.4; a.attack_interval = 1.8; a.level = 7; a.xp_value = 800; a.aggro_range = 16.0; a.leash = 45.0

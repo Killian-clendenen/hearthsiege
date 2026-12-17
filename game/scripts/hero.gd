@@ -304,6 +304,9 @@ func drink(base_id: String) -> bool:
 	if b.has("buff"):
 		var bf: Array = b["buff"]
 		Game.add_buff(bf[0], bf[1], float(bf[2]), bf[3])
+	if b.get("cure_poison", false):
+		cure_poison()
+		Fx.burst(center(), Color(0.5, 1.0, 0.5), 14, 1.5, 0.15, 0.6, 1.0, true)
 	if b.has("heal"):
 		heal_amount(float(b["heal"]))
 		Fx.heal(self)

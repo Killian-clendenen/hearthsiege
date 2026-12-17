@@ -987,6 +987,8 @@ func _webs_tick() -> void:
 		for wn in webs:
 			var w := wn as WebPatch
 			if Vector2(a.global_position.x - w.global_position.x, a.global_position.z - w.global_position.z).length() < w.radius:
+				if a == world.player and Game.gear_mod("web_walk") > 0.0:
+					break   # v0.18: spider-silk boots
 				if a == world.player and a.slow_t <= 0.0 and Game.play_time - _web_note_t > 6.0:
 					_web_note_t = Game.play_time
 					Game.notify.emit("Sticky webs - you're slowed", Color(0.85, 0.85, 0.8))

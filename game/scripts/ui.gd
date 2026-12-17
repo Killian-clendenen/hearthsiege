@@ -78,8 +78,8 @@ var map_root: Control
 var level_flash := 0.0
 var map_tex: Texture2D
 
-const EQ_SLOTS := ["helmet", "amulet", "weapon", "armor", "shield", "ring"]
-const EQ_LABELS := {"helmet": "Helm", "amulet": "Amulet", "weapon": "Weapon", "armor": "Armor", "shield": "Shield", "ring": "Ring"}
+const EQ_SLOTS := ["helmet", "amulet", "weapon", "armor", "shield", "ring", "gloves", "boots"]
+const EQ_LABELS := {"helmet": "Helm", "amulet": "Amulet", "weapon": "Weapon", "armor": "Armor", "shield": "Shield", "ring": "Ring", "gloves": "Gloves", "boots": "Boots"}
 
 func _ready() -> void:
 	layer = 10
@@ -1358,10 +1358,10 @@ func _refresh_party() -> void:
 func _build_character() -> void:
 	var v := _window("character", "Character & Skills", Vector2(560, 720), Vector2(40, 90))
 	var intro := _rich(true)
-	intro.text = "[color=#a89880]Hearthsiege has no classes: every skill grows by using it. Swing a blade to raise Melee, shoot to raise Ranged, burn foes for Combat Magic and heal (or forage) for Nature Magic. Chopping and mining raise Woodcutting and Mining: faster swings, bigger yields, hardwood and gems.[/color]"
+	intro.text = "[color=#a89880]Hearthsiege has no classes: every skill grows by using it. Swing a blade to raise Melee, shoot to raise Ranged, burn foes for Combat Magic and heal (or forage) for Nature Magic. Chopping and mining raise Woodcutting and Mining: faster swings, bigger yields, hardwood and gems. Spotting and disarming traps and picking locks raise Perception & Thievery.[/color]"
 	intro.add_theme_font_size_override("normal_font_size", 16)
 	v.add_child(intro)
-	for s in ["melee", "ranged", "combat_magic", "nature_magic", "woodcutting", "mining"]:
+	for s in ["melee", "ranged", "combat_magic", "nature_magic", "woodcutting", "mining", "thievery"]:
 		var row := VBoxContainer.new()
 		var top := HBoxContainer.new()
 		row.add_child(top)
@@ -1370,7 +1370,7 @@ func _build_character() -> void:
 		top.add_child(nm)
 		var lv := _label("", 21, "bold", Color(1, 0.95, 0.85))
 		top.add_child(lv)
-		var cols := {"melee": Color(0.8, 0.3, 0.2), "ranged": Color(0.35, 0.7, 0.3), "combat_magic": Color(0.95, 0.5, 0.15), "nature_magic": Color(0.3, 0.75, 0.6), "woodcutting": Color(0.62, 0.45, 0.25), "mining": Color(0.55, 0.58, 0.65)}
+		var cols := {"melee": Color(0.8, 0.3, 0.2), "ranged": Color(0.35, 0.7, 0.3), "combat_magic": Color(0.95, 0.5, 0.15), "nature_magic": Color(0.3, 0.75, 0.6), "woodcutting": Color(0.62, 0.45, 0.25), "mining": Color(0.55, 0.58, 0.65), "thievery": Color(0.6, 0.45, 0.8)}
 		var bar := _bar(cols[s], 12)
 		row.add_child(bar)
 		var xp := _label("", 14, "body", Color(0.7, 0.62, 0.5))
@@ -1596,7 +1596,8 @@ func open_shop() -> void:
 func _restock() -> void:
 	Game.flags["shop_day"] = Game.day
 	shop_stock = [Game.make_item("potion_health", 0, 5), Game.make_item("potion_mana", 0, 5), Game.make_item("helm", 0), Game.make_item("leather", 0),
-		Game.make_item("crossbow", 0), Game.make_item("staff", 0), Game.make_item("badge_shield", 0)]
+		Game.make_item("crossbow", 0), Game.make_item("staff", 0), Game.make_item("badge_shield", 0),
+		Game.make_item("leather_gloves", 0), Game.make_item("leather_boots", 0), Game.make_item("antidote", 0, 3)]
 	var lvl := 1 + Game.hero_level() / 3
 	for i in 6:
 		shop_stock.append(Game.roll_loot(lvl + 1, 0.35))
@@ -1699,6 +1700,16 @@ const RECIPES := [
 	["Stonebound Helm (Magic)", {"stone": 10, "gold": 30}, "helm", "Crafting", 1, 1],
 	["Gem-set Ring (Rare)", {"gem": 2, "gold": 20}, "ring", "Crafting", 1, 2],
 	["Spidersilk Mantle (Rare)", {"spider_silk": 5, "hide": 2}, "silk_mantle", "Crafting", 1, 2],
+	# ---- v0.18: hands and feet
+	["Leather Gloves (Magic)", {"hide": 2, "gold": 6}, "leather_gloves", "Crafting", 1, 1],
+	["Leather Boots (Magic)", {"hide": 3, "gold": 6}, "leather_boots", "Crafting", 1, 1],
+	["Thief's Gloves (Magic)", {"hide": 2, "spider_silk": 2, "gold": 15}, "thief_gloves", "Crafting", 1, 1],
+	["Traveller's Boots (Magic)", {"hide": 3, "feather": 2, "gold": 15}, "travel_boots", "Crafting", 1, 1],
+	["Iron Gauntlets (Magic)", {"iron_ingot": 3, "hide": 1}, "iron_gauntlets", "Crafting", 1, 1],
+	["Iron-shod Boots (Magic)", {"iron_ingot": 3, "hide": 2}, "iron_boots", "Crafting", 1, 1],
+	["Steel Gauntlets (Rare)", {"steel_ingot": 3, "hide": 1}, "steel_gauntlets", "Crafting", 1, 2],
+	["Steel Greaves (Rare)", {"steel_ingot": 3, "hide": 2}, "steel_greaves", "Crafting", 1, 2],
+	["Antidote ×2", {"herb": 1, "berries": 1, "mushroom": 1}, "antidote", "Alchemy", 2, 0],
 	["Tower Shield (Rare)", {"wood": 10, "stone": 12, "gold": 60}, "tower_shield", "Crafting", 1, 2],
 	# ---- v0.4: lights and more alchemy at the bench
 	["Torch ×3 (carry for light: L)", {"wood": 1, "coal": 1}, "torch", "Crafting", 3, 0],

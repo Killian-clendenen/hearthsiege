@@ -564,6 +564,7 @@ func _physics_process(delta: float) -> void:
 	tactic_t = maxf(tactic_t - delta, 0.0)
 	charge_t = maxf(charge_t - delta, 0.0)
 	auto_jump_cd = max(auto_jump_cd - delta, 0.0)
+	_poison_step(delta)
 	if regen_unless_fire > 0.0 and hp < max_hp and burn_t <= 0.0:
 		hp = min(max_hp, hp + regen_unless_fire * delta)
 	if hit_timer >= 0.0:
@@ -655,6 +656,53 @@ func _combat_tick() -> void:
 				nav.target_position = p
 
 var slow_t := 0.0   # v0.8.1: stuck in spider webs
+# v0.18 poison: damage over time (green numbers, a green tinge); antidotes cure it, poison
+# resistance (gear) shortens and weakens it for the hero
+var poison_t := 0.0
+var poison_dps := 0.0
+var _poison_tick := 0.0
+
+func apply_poison(dps: float, dur: float, src: Actor = null) -> void:
+	if dead:
+		return
+	if kind == "player":
+		var res := clampf(Game.gear_mod("poison_res") / 100.0, 0.0, 0.85)
+		dps *= 1.0 - res
+		dur *= 1.0 - res * 0.6
+	if dps <= 0.05:
+		return
+	var was := poison_t > 0.0
+	poison_dps = maxf(poison_dps if was else 0.0, dps)
+	poison_t = maxf(poison_t, dur)
+	set_meta("poison_src", src)
+	if not was:
+		Fx.number(center() + Vector3.UP * 0.6, "Poisoned!", Color(0.45, 1.0, 0.35))
+		if kind == "player":
+			Game.notify.emit("You are poisoned! An antidote cures it.", Color(0.5, 1.0, 0.4))
+
+func cure_poison() -> void:
+	poison_t = 0.0
+	poison_dps = 0.0
+
+func _poison_step(delta: float) -> void:
+	if poison_t <= 0.0:
+		return
+	poison_t -= delta
+	_poison_tick -= delta
+	if _poison_tick <= 0.0:
+		_poison_tick = 1.0
+		var dmg := poison_dps
+		hp -= dmg
+		Fx.number(center() + Vector3.UP * 0.3, "%d" % ceili(dmg), Color(0.45, 1.0, 0.35))
+		Fx.burst(center(), Color(0.4, 0.9, 0.3), 5, 1.0, 0.08, 0.4, 1.0, true)
+		if hp <= 0.0:
+			if (kind == "npc" and not has_meta("hired")) or (kind == "companion" and waiting):
+				hp = 1.0
+			else:
+				var src = get_meta("poison_src", null) if has_meta("poison_src") else null
+				die(src if src != null and is_instance_valid(src) else null)
+	if poison_t <= 0.0:
+		poison_dps = 0.0
 
 # v0.13.1: per-family tactics (see Families): a short move that overrides the chase
 # (circling, flanking, hopping back, fleeing) and a straight-line charge.
@@ -682,6 +730,12 @@ func _move_tick(delta: float) -> void:
 	if slow_t > 0.0:
 		slow_t -= delta
 		speed *= 0.45
+	if kind == "player":
+		# v0.18 boots: speed, and wading through shallow water slows you unless they're heron boots
+		speed *= 1.0 + Game.gear_mod("move_pct") / 100.0
+		if global_position.y < Layout.WATER_Y + 0.6 and Layout.water_depth(global_position.x, global_position.z) > 0.3 and Game.gear_mod("water_walk") <= 0.0:
+			speed *= 0.7
+		floor_max_angle = deg_to_rad(52.0 + Game.gear_mod("climb"))
 	if charge_t > 0.0:
 		speed *= charge_mul
 	if anim_lock > 0.0:
@@ -728,7 +782,7 @@ func _move_tick(delta: float) -> void:
 	jump_req = max(jump_req - delta, 0.0)
 	if jump_req > 0.0 and (grounded or last_floor_t < 0.12) and anim_lock <= 0.0:
 		jump_req = 0.0
-		velocity.y = JUMP_V
+		velocity.y = JUMP_V * (1.0 + (Game.gear_mod("jump") / 100.0 if kind == "player" else 0.0))
 		last_floor_t = 1.0
 		air_t = 0.01
 		if want.length() > 0.1:
@@ -904,6 +958,10 @@ func _deliver_hit() -> void:
 		"melee":
 			if dist_to(t) <= attack_range + t.radius + 1.2:
 				t.take_damage(dmg, self, "melee")
+				# v0.18: venomous bites (spiders, snakes...)
+				if has_meta("venom") and not t.dead and randf() < float(get_meta("venom_chance", 0.45)):
+					var vn: Array = get_meta("venom")
+					t.apply_poison(float(vn[0]), float(vn[1]), self)
 				if hit_cleave:
 					for o in get_tree().get_nodes_in_group("actors"):
 						var oa := o as Actor

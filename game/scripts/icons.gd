@@ -90,8 +90,8 @@ func _make(entry: Array) -> Node3D:
 			root.add_child(g)
 		elif _extra_item(id, root):
 			pass
-		elif id.begins_with("potion"):
-			var col: Color = {"potion_health": Color(0.95, 0.15, 0.15), "potion_mana": Color(0.2, 0.45, 1.0), "potion_greater": Color(0.6, 0.02, 0.1),
+		elif id.begins_with("potion") or id == "antidote":
+			var col: Color = {"antidote": Color(0.55, 1.0, 0.3), "potion_health": Color(0.95, 0.15, 0.15), "potion_mana": Color(0.2, 0.45, 1.0), "potion_greater": Color(0.6, 0.02, 0.1),
 				"potion_mending": Color(0.25, 0.9, 0.35), "potion_clarity": Color(0.7, 0.85, 1.0), "potion_stoneskin": Color(0.6, 0.58, 0.5),
 				"potion_might": Color(1.0, 0.3, 0.05), "potion_swift": Color(0.85, 0.9, 0.95), "potion_regen": Color(0.4, 0.6, 0.15)}.get(id, Color(0.9, 0.5, 0.2))
 			var body := MeshInstance3D.new()
@@ -272,6 +272,9 @@ func _extra_item(id: String, root: Node3D) -> bool:
 		var hm := _prim(root, hd, tc, Vector3(0.42, 0.62, 0) if bb["tool"] != "digging" else Vector3(-0.42, -0.62, 0), Vector3(0, 0, -0.6))
 		(hm.material_override as StandardMaterial3D).metallic = 0.85
 		(hm.material_override as StandardMaterial3D).roughness = 0.3
+		return true
+	if bb.get("slot", "") == "gloves" or bb.get("slot", "") == "boots":
+		_hand_foot(id, bb["slot"], root)
 		return true
 	if bb.has("tint") and bb.get("slot", "") == "helmet":
 		var kh := Assets.inst("res://assets/chars/Knight.glb")
@@ -473,3 +476,43 @@ func _run() -> void:
 			vp.queue_free()
 	busy = false
 	ready_all.emit()
+
+
+## v0.18: gloves and boots drawn from primitives (no CC0 model fits well at icon size)
+func _hand_foot(id: String, slot: String, root: Node3D) -> void:
+	var col := Color(0.5, 0.33, 0.2)
+	if id.begins_with("iron"):
+		col = Color(0.55, 0.56, 0.6)
+	elif id.begins_with("steel"):
+		col = Color(0.78, 0.8, 0.86)
+	elif id.begins_with("thief"):
+		col = Color(0.22, 0.2, 0.26)
+	elif id.begins_with("travel"):
+		col = Color(0.45, 0.4, 0.3)
+	var metal := id.begins_with("iron") or id.begins_with("steel")
+	var parts: Array[MeshInstance3D] = []
+	if slot == "gloves":
+		var palm := BoxMesh.new(); palm.size = Vector3(0.62, 0.62, 0.26)
+		parts.append(_prim(root, palm, col, Vector3(0, -0.05, 0), Vector3(0, 0.4, 0.12)))
+		for f in 4:
+			var fm := CapsuleMesh.new(); fm.radius = 0.07; fm.height = 0.42
+			parts.append(_prim(root, fm, col, Vector3(-0.22 + f * 0.145, 0.44, 0), Vector3(0, 0.4, 0.12 - f * 0.06)))
+		var th := CapsuleMesh.new(); th.radius = 0.08; th.height = 0.36
+		parts.append(_prim(root, th, col, Vector3(-0.42, 0.05, 0.05), Vector3(0, 0.4, 0.9)))
+		var cuff := CylinderMesh.new(); cuff.top_radius = 0.36; cuff.bottom_radius = 0.42; cuff.height = 0.3
+		parts.append(_prim(root, cuff, col.darkened(0.25), Vector3(0, -0.5, 0), Vector3(0, 0, 0.12)))
+	else:
+		var shaft := CylinderMesh.new(); shaft.top_radius = 0.24; shaft.bottom_radius = 0.26; shaft.height = 0.8
+		parts.append(_prim(root, shaft, col, Vector3(-0.12, 0.2, 0), Vector3(0, 0.5, 0)))
+		var foot := BoxMesh.new(); foot.size = Vector3(0.75, 0.3, 0.46)
+		parts.append(_prim(root, foot, col, Vector3(0.1, -0.3, 0.05), Vector3(0, 0.5, 0)))
+		var sole := BoxMesh.new(); sole.size = Vector3(0.8, 0.08, 0.5)
+		parts.append(_prim(root, sole, Color(0.15, 0.1, 0.07), Vector3(0.1, -0.48, 0.05), Vector3(0, 0.5, 0)))
+		var top := CylinderMesh.new(); top.top_radius = 0.3; top.bottom_radius = 0.27; top.height = 0.16
+		parts.append(_prim(root, top, col.darkened(0.3), Vector3(-0.12, 0.62, 0), Vector3(0, 0.5, 0)))
+	if metal:
+		for pm in parts:
+			var sm := pm.material_override as StandardMaterial3D
+			if sm:
+				sm.metallic = 0.85
+				sm.roughness = 0.3
