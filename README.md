@@ -2,10 +2,24 @@
 
 *Defend the Reach. Build a home. Mind the seals.*
 
-**Version 0.16.0**
+**Version 0.17.0**
 
 A Dungeon Siege-style action RPG with a home-building system, made in **Godot 4.7.2** (GDScript, Forward+ renderer, Jolt physics).
 Lead a small party across a randomly generated vale: a walled goblin village, wolf dens in the woods, a bear cave, trolls, werewolves by night, and a crypt. Hunt, forage, cook, brew, loot gear, level skills by using them, and build and furnish your own house in the village of Hearthvale.
+
+## What's new in 0.17.0 (interiors and camera)
+- **Natural caves:** cave walls are a noise-shaped rock skin over the room grid. They bulge in and
+  out (passages vary in width), lean in towards the top and have ragged crowns, and the floors are
+  lumpy. Collision follows the rock, and openings between cells always stay passable. Built rooms
+  (crypts, keeps, houses) get chamfered corners instead of square boxes. Secret walls are unchanged.
+- **Over-the-shoulder camera indoors:** inside any instance the camera eases down to a low view
+  behind the hero's right shoulder. It swings behind you as you walk (unless you just turned it),
+  Q/E and middle-drag still turn it, drag tilts it, the wheel zooms 3-10 m, and a swept sphere
+  keeps it out of the walls. Mouse aim is unchanged. It eases back to the overhead view outside.
+- **Sharper indoor graphics:** the nearest torches cast shadows (3 on Medium, 6 on High),
+  stronger SSAO and SSIL, 16x anisotropic filtering with a sharper mip bias, 4x MSAA, and a soft
+  lantern glow on the hero underground.
+- **Party frames for everyone:** you plus up to six followers; followers on Guard home say so.
 
 ## What's new in 0.16.0 (fixes and home defense)
 - **No more shoving matches:** followers don't collide with you or each other (they still collide

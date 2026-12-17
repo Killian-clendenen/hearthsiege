@@ -1,4 +1,4 @@
-HEARTHSIEGE 0.16.0 - A TALE OF VAEL - a Dungeon Siege-style action RPG
+HEARTHSIEGE 0.17.0 - A TALE OF VAEL - a Dungeon Siege-style action RPG
 ==========================================================================
 Windows 10/11, 64-bit. Unzip everything and run Hearthsiege.exe (the game
 data is in Hearthsiege.pck next to it). Needs a Vulkan-capable GPU (any gaming PC
@@ -18,6 +18,20 @@ UNZIP ONCE, THEN THE GAME UPDATES ITSELF
   them. They are also backed up to its "backups" folder before every update,
   on the first start of a new version and before a restore (newest 10 kept).
   Main menu > Backups lists them and can restore one.
+
+NEW IN 0.17.0 - INTERIORS AND CAMERA
+- Caves are natural now: rock walls bulge in and out, so passages vary in
+  width, lean in overhead and have ragged tops. Cave floors are uneven.
+  Crypts, keeps and houses lose their square corners.
+- Inside caves, crypts and buildings the camera eases down to an
+  over-the-shoulder view behind your hero. It swings behind you as you walk,
+  Q/E or middle-drag still turn it (drag up/down tilts it), the wheel zooms,
+  and it pulls in rather than going through walls. Mouse aim works the same.
+  Outside it's the usual overhead view.
+- Sharper indoors: the nearest torches cast real shadows, ambient occlusion
+  is stronger, textures are crisper and edges smoother. A soft lantern glow
+  follows your hero underground.
+- The party frames (top left) show you and every follower, up to six.
 
 NEW IN 0.16.0 - FIXES AND HOME DEFENSE
 - Followers no longer bump into you or each other (they still collide with
